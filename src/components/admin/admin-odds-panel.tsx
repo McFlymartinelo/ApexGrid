@@ -190,7 +190,78 @@ export function AdminOddsPanel({
         </div>
       )}
 
-      <div className="overflow-x-auto rounded-xl border border-borderSubtle">
+      <div className="space-y-2 md:hidden">
+        {rows.map((row) => {
+          const value = values[row.driver.externalId] ?? {
+            podiumOdd: "",
+            poleOdd: "",
+            fastestLapOdd: "",
+            dnfOdd: "",
+          };
+          return (
+            <article
+              key={row.driver.externalId}
+              className="rounded-xl border border-borderSubtle bg-bgMain p-2.5"
+            >
+              <div className="flex items-center gap-2">
+                <span
+                  aria-hidden="true"
+                  className="h-4 w-1 shrink-0 rounded-full"
+                  style={{ backgroundColor: row.driver.teamColorHex }}
+                />
+                <span className="font-mono text-xs font-bold text-textMain">
+                  {row.driver.code}
+                </span>
+                <span className="min-w-0 truncate text-[11px] text-textMuted">
+                  {row.driver.fullName}
+                </span>
+              </div>
+              <div className="mt-2 grid grid-cols-4 gap-1.5">
+                {(
+                  [
+                    ["podiumOdd", "Podium"],
+                    ["poleOdd", "Pole"],
+                    ["fastestLapOdd", "MT"],
+                    ["dnfOdd", "DNF"],
+                  ] as const
+                ).map(([field, label]) => (
+                  <label
+                    key={field}
+                    className="flex min-w-0 flex-col gap-1 text-[10px] font-bold text-textMuted"
+                  >
+                    {label}
+                    {published ? (
+                      <span className="flex min-h-touch items-center font-mono text-[11px] font-bold text-textMain">
+                        {value[field] || "—"}
+                      </span>
+                    ) : (
+                      <input
+                        type="number"
+                        inputMode="decimal"
+                        min={1.25}
+                        max={15}
+                        step={0.01}
+                        value={value[field]}
+                        aria-label={`${row.driver.code} ${label}`}
+                        onChange={(event) =>
+                          update(
+                            row.driver.externalId,
+                            field,
+                            event.target.value,
+                          )
+                        }
+                        className="h-11 w-full min-w-0 rounded-lg border border-borderSubtle bg-surface px-1.5 text-center font-mono text-xs text-textMain focus:border-telemetry focus:outline-none"
+                      />
+                    )}
+                  </label>
+                ))}
+              </div>
+            </article>
+          );
+        })}
+      </div>
+
+      <div className="hidden w-full max-w-full overflow-x-auto rounded-xl border border-borderSubtle md:block">
         <table className="w-full min-w-[620px] text-left text-[11px]">
           <thead className="bg-bgMain font-mono uppercase text-textMuted">
             <tr>
@@ -294,3 +365,4 @@ export function AdminOddsPanel({
     </section>
   );
 }
+

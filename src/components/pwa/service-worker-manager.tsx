@@ -173,11 +173,11 @@ export function ServiceWorkerManager() {
 
   return (
     <div
-      className="fixed inset-x-3 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-40 mx-auto max-w-md md:bottom-4"
+      className="fixed inset-x-3 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-40 mx-auto max-w-md md:bottom-4"
       aria-live="polite"
     >
-      <div className="flex items-start gap-3 rounded-2xl border border-borderSubtle bg-surface/95 p-3 shadow-2xl shadow-black/40 backdrop-blur-md">
-        <span className="mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-telemetry/30 bg-telemetry/10 text-telemetry">
+      <div className="flex items-center gap-2.5 rounded-2xl border border-borderSubtle bg-surface/95 p-2.5 shadow-2xl shadow-black/40 backdrop-blur-md">
+        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-telemetry/30 bg-telemetry/10 text-telemetry">
           {updateReady ? (
             <RefreshCw className="h-4 w-4" aria-hidden="true" />
           ) : (
@@ -186,36 +186,24 @@ export function ServiceWorkerManager() {
         </span>
 
         <div className="min-w-0 flex-1">
-          <p className="text-[11px] font-extrabold leading-snug text-textMain">
-            {updateReady
-              ? "Nouvelle version disponible"
-              : "Installer APEX GRID"}
+          <p className="truncate text-[11px] font-extrabold leading-snug text-textMain">
+            {updateReady ? "Mise à jour disponible" : "Installer APEX GRID"}
           </p>
-          <p className="mt-0.5 text-[11px] leading-snug text-textMuted">
+          <p className="truncate text-[10px] leading-snug text-textMuted">
             {updateReady
-              ? "Recharge pour charger la dernière version de l'application."
-              : "Accès plein écran, rappels et démarrage plus rapide."}
+              ? "Recharge pour passer à la dernière version."
+              : "Plein écran, rappels et démarrage plus rapide."}
           </p>
-
-          <div className="mt-2 flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={updateReady ? reloadIntoUpdate : install}
-              disabled={busy}
-              className="flex min-h-touch items-center gap-1.5 rounded-lg bg-telemetry px-3 text-[11px] font-extrabold text-bgMain transition hover:bg-[#00b8a6] disabled:opacity-60"
-            >
-              {updateReady ? "Recharger" : "Installer"}
-            </button>
-            <button
-              type="button"
-              onClick={updateReady ? () => setUpdateReady(false) : dismissInstall}
-              disabled={busy}
-              className="flex min-h-touch items-center rounded-lg border border-borderSubtle bg-bgMain px-3 text-[11px] font-bold text-textMuted transition hover:text-textMain disabled:opacity-60"
-            >
-              Plus tard
-            </button>
-          </div>
         </div>
+
+        <button
+          type="button"
+          onClick={updateReady ? reloadIntoUpdate : install}
+          disabled={busy}
+          className="flex min-h-touch shrink-0 items-center gap-1 rounded-lg bg-telemetry px-3 text-[11px] font-extrabold text-bgMain transition hover:bg-[#00b8a6] disabled:opacity-60"
+        >
+          {updateReady ? "Recharger" : "Installer"}
+        </button>
 
         <button
           type="button"

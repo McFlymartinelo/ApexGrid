@@ -37,7 +37,7 @@ export async function AppHeader() {
 
           <Link
             href="/login"
-            className="flex h-11 max-w-[190px] items-center gap-2 rounded-xl border border-borderSubtle bg-surface px-3 transition hover:bg-surfaceAlt"
+            className="flex h-11 max-w-[190px] items-center gap-2 rounded-xl border border-borderSubtle bg-surface px-3 transition hover:bg-surfaceAlt max-[380px]:w-11 max-[380px]:max-w-[44px] max-[380px]:justify-center max-[380px]:px-0"
           >
             <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-gradient-to-tr from-racingRed to-orange-500 text-[11px] font-extrabold text-white">
               {user ? (
@@ -46,7 +46,7 @@ export async function AppHeader() {
                 <UserRound className="h-3.5 w-3.5" aria-hidden="true" />
               )}
             </span>
-            <span className="min-w-0 text-left leading-none">
+            <span className="min-w-0 text-left leading-none max-[380px]:hidden">
               <span className="block font-mono text-[11px] uppercase text-textMuted">
                 {user ? "Compte" : "Session"}
               </span>

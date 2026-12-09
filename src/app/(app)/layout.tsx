@@ -25,11 +25,11 @@ export default async function AppLayout({
         Aller au contenu
       </a>
       <SideNav showAdmin={showAdmin} />
-      <div className="flex min-h-dvh flex-1 flex-col">
+      <div className="flex min-h-dvh min-w-0 flex-1 flex-col">
         <AppHeader />
         <main
           id="main-content"
-          className="bg-telemetry-dots flex-1 px-4 pb-28 pt-4 md:px-8 md:pb-10 md:pt-6"
+          className="bg-telemetry-dots flex-1 min-w-0 px-4 pb-28 pt-4 md:px-8 md:pb-10 md:pt-6"
         >
           <div className="mx-auto w-full max-w-4xl space-y-4">{children}</div>
         </main>

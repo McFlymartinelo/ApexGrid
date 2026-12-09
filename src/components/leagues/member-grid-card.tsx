@@ -49,8 +49,8 @@ export function MemberGridCard({
             {member.avatarSeed.slice(0, 2).toUpperCase()}
           </span>
           <div className="min-w-0">
-            <span className="flex items-center gap-1.5">
-              <span className="truncate text-xs font-extrabold text-textMain">
+            <span className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+              <span className="text-xs font-extrabold leading-tight text-textMain">
                 {member.displayName}
               </span>
               {member.isMe && (

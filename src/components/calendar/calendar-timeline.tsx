@@ -51,22 +51,21 @@ function GrandPrixCard({ grandPrix }: { grandPrix: CalendarGrandPrixView }) {
 
   return (
     <article className="space-y-3 rounded-2xl border border-borderSubtle bg-surface p-4">
-      <div className="flex items-start justify-between gap-2">
-        <div className="flex min-w-0 items-start gap-2.5">
-          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-racingRed/30 bg-racingRed/10 font-mono text-[11px] font-black text-racingRedLight">
-            R{String(grandPrix.round).padStart(2, "0")}
-          </span>
-          <div className="min-w-0">
-            <h3 className="truncate text-sm font-extrabold text-textMain">
-              {grandPrix.name}
-            </h3>
-            <p className="mt-0.5 flex items-center gap-1 truncate text-[11px] text-textMuted">
-              <MapPin className="h-3 w-3 shrink-0" aria-hidden="true" />
+      <div className="flex items-start gap-2.5">
+        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-racingRed/30 bg-racingRed/10 font-mono text-[11px] font-black text-racingRedLight">
+          R{String(grandPrix.round).padStart(2, "0")}
+        </span>
+        <div className="min-w-0">
+          <h3 className="truncate text-[13px] font-extrabold text-textMain sm:text-sm">
+            {grandPrix.name}
+          </h3>
+          <p className="mt-0.5 flex items-start gap-1 text-[11px] leading-snug text-textMuted">
+            <MapPin className="mt-0.5 h-3 w-3 shrink-0" aria-hidden="true" />
+            <span className="min-w-0">
               {grandPrix.circuitName} · {grandPrix.country}
-            </p>
-          </div>
+            </span>
+          </p>
         </div>
-        <StatusBadge status={grandPrix.status} />
       </div>
 
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-y border-borderSubtle py-2 text-[11px] text-textMuted">
@@ -78,6 +77,7 @@ function GrandPrixCard({ grandPrix }: { grandPrix: CalendarGrandPrixView }) {
             className="font-mono text-textMain"
           />
         </span>
+        <StatusBadge status={grandPrix.status} />
         {pointsLabel && (
           <span className="flex items-center gap-1 rounded-lg border border-telemetry/30 bg-telemetry/10 px-2 py-0.5 font-mono font-bold text-telemetry">
             <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />

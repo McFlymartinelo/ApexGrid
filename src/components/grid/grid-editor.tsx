@@ -271,7 +271,7 @@ export function GridEditor({
 
       <section className="space-y-3 rounded-2xl border border-borderSubtle bg-surface p-4">
         <div className="flex items-center justify-between gap-2">
-          <div>
+          <div className="min-w-0">
             <span className="text-xs font-extrabold text-textMain">
               {scored ? "Score réel" : "Gain maximum"}
             </span>
@@ -281,7 +281,7 @@ export function GridEditor({
                 : "Cotes × bases, calcul en centièmes entiers."}
             </p>
           </div>
-          <span className="font-mono text-lg font-black text-telemetry">
+          <span className="shrink-0 whitespace-nowrap font-mono text-lg font-black text-telemetry">
             {scored && session.score
               ? `+${session.score.total} pts`
               : `Max +${potential.total} pts`}

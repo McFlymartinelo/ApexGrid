@@ -20,7 +20,7 @@ export function Brand({
           <span className="text-sm font-black tracking-tight text-textMain">
             APEX<span className="text-racingRedLight">GRID</span>
           </span>
-          <span className="mt-1 font-mono text-[11px] uppercase tracking-[0.16em] text-textMuted">
+          <span className="mt-1 whitespace-nowrap font-mono text-[11px] uppercase tracking-[0.16em] text-textMuted">
             Pronostics F1
           </span>
         </span>

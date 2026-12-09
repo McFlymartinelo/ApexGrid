@@ -10,12 +10,14 @@ import {
 export type NavItem = {
   href: string;
   label: string;
+  /** Compact label for the five-item mobile bottom bar. */
+  shortLabel?: string;
   icon: LucideIcon;
 };
 
 export const NAV_ITEMS: readonly NavItem[] = [
-  { href: "/gp", label: "Week-end GP", icon: Flag },
-  { href: "/grid", label: "Ma Grille", icon: ClipboardList },
+  { href: "/gp", label: "Week-end GP", shortLabel: "Week-end", icon: Flag },
+  { href: "/grid", label: "Ma Grille", shortLabel: "Grille", icon: ClipboardList },
   { href: "/leagues", label: "Ligues", icon: Users },
   { href: "/calendar", label: "Calendrier", icon: CalendarDays },
 ];

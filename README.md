@@ -523,6 +523,9 @@ est « en cours » entre le début de sa première séance et la fin de sa derni
 - **Finitions** : lien d'évitement vers le contenu, page 404 de marque,
   thème sombre déclaré, audit Lighthouse accessibilité / bonnes pratiques /
   SEO à 100 sur `/calendar`.
+- **Mobile** : coque `min-w-0` sans débordement horizontal (vérifié de 320 à
+  390 px), en-tête compact sous 380 px, barre inférieure à libellés courts,
+  cotes admin en cartes sous 768 px, bannière PWA réduite à une ligne.
 
 
 

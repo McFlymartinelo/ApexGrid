@@ -40,8 +40,8 @@ export function BottomNav({ showAdmin }: { showAdmin: boolean }) {
               }`}
             >
               <Icon className="h-5 w-5" aria-hidden="true" />
-              <span className="text-[11px] font-bold leading-none">
-                {item.label}
+              <span className="whitespace-nowrap text-[10px] font-bold leading-none">
+                {item.shortLabel ?? item.label}
               </span>
             </Link>
           );
