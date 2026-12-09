@@ -1,0 +1,2449 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>APEX GRID — Planche de maquettes · Qualifications vs Course</title>
+<style>
+  :root {
+    --bgMain: #0B0D12;
+    --surface: #141821;
+    --surfaceAlt: #1C2230;
+    --border: #232A3B;
+    --racingRed: #E10600;
+    --racingRedLight: #FF4438;
+    --telemetry: #00D2BE;
+    --textMain: #F4F6FA;
+    --textMuted: #94A3B8;
+    --amber: #FBBF24;
+    --violet: #C084FC;
+    --green: #34D399;
+    --rose: #FB7185;
+    --mono: "JetBrains Mono", "Cascadia Code", Consolas, "SFMono-Regular", monospace;
+    --sans: Inter, "Segoe UI", system-ui, -apple-system, sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+  html { color-scheme: dark; scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: #06070A;
+    background-image: radial-gradient(rgba(255,255,255,.028) 1px, transparent 1px);
+    background-size: 19px 19px;
+    color: var(--textMain);
+    font-family: var(--sans);
+    -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
+  }
+  ::selection { background: var(--racingRed); color: #fff; }
+  a { color: inherit; }
+  button { font-family: inherit; }
+
+  .ico { width: 16px; height: 16px; display: block; flex: none; }
+  .ico.lg { width: 20px; height: 20px; }
+  .ico.sm { width: 13px; height: 13px; }
+
+  /* ---------- Board chrome ---------- */
+  .boardbar {
+    position: sticky; top: 0; z-index: 80;
+    border-bottom: 1px solid var(--border);
+    background: rgba(14,17,24,.94);
+    backdrop-filter: blur(14px);
+  }
+  .boardbar-inner {
+    max-width: 1500px; margin: 0 auto; padding: 12px 22px;
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 16px; flex-wrap: wrap;
+  }
+  .boardbar .brand { display: flex; align-items: center; gap: 10px; }
+  .logo {
+    width: 34px; height: 34px; border-radius: 10px; background: var(--racingRed);
+    display: grid; place-items: center; color: #fff; font-weight: 900;
+    font-size: 11px; letter-spacing: -.04em; box-shadow: 0 8px 22px rgba(225,6,0,.35);
+  }
+  .wordmark { font-size: 15px; font-weight: 900; letter-spacing: -.03em; }
+  .wordmark span { color: var(--racingRedLight); }
+  .boardbar .kicker {
+    display: block; margin-top: 2px; font-family: var(--mono); font-size: 9px;
+    text-transform: uppercase; letter-spacing: .17em; color: var(--textMuted);
+  }
+  .boardbar .meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .pill-tag {
+    display: inline-flex; align-items: center; gap: 6px; padding: 5px 9px;
+    border-radius: 8px; border: 1px solid var(--border); background: var(--bgMain);
+    font-family: var(--mono); font-size: 9px; font-weight: 700; color: var(--textMuted);
+  }
+  .pill-tag.teal { color: var(--telemetry); border-color: rgba(0,210,190,.3); background: rgba(0,210,190,.08); }
+  .pill-tag.red { color: var(--racingRedLight); border-color: rgba(225,6,0,.35); background: rgba(225,6,0,.1); }
+
+  .wrap { max-width: 1500px; margin: 0 auto; padding: 26px 22px 80px; }
+  .hero { max-width: 980px; margin: 4px 0 28px; }
+  .hero .eyebrow {
+    font-family: var(--mono); font-size: 10px; text-transform: uppercase;
+    letter-spacing: .18em; color: var(--telemetry); font-weight: 700;
+  }
+  .hero h1 {
+    margin: 8px 0 0; font-size: clamp(26px, 4vw, 44px); line-height: 1.05;
+    letter-spacing: -.04em; font-weight: 900;
+  }
+  .hero h1 span { color: var(--racingRedLight); }
+  .hero p { margin: 12px 0 0; max-width: 780px; font-size: 13px; line-height: 1.65; color: var(--textMuted); }
+  .hero .chips { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 16px; }
+
+  .section { margin-top: 52px; scroll-margin-top: 86px; }
+  .section-head {
+    display: flex; align-items: flex-end; justify-content: space-between;
+    gap: 16px; flex-wrap: wrap; margin-bottom: 18px;
+    padding-bottom: 12px; border-bottom: 1px solid var(--border);
+  }
+  .section-head .index {
+    font-family: var(--mono); font-size: 10px; font-weight: 800; color: var(--racingRedLight);
+    letter-spacing: .16em;
+  }
+  .section-head h2 { margin: 4px 0 0; font-size: 20px; letter-spacing: -.02em; font-weight: 900; }
+  .section-head p { margin: 5px 0 0; font-size: 11.5px; color: var(--textMuted); max-width: 720px; line-height: 1.6; }
+  .section-head .count {
+    font-family: var(--mono); font-size: 10px; color: var(--textMuted);
+    border: 1px solid var(--border); background: var(--surface);
+    padding: 6px 10px; border-radius: 999px; white-space: nowrap;
+  }
+
+  /* ---------- Toolbar ---------- */
+  .toolbar {
+    position: sticky; top: 66px; z-index: 60;
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 10px; margin-bottom: 20px; padding: 10px 14px;
+    border: 1px solid var(--border); border-radius: 16px;
+    background: rgba(11,13,18,.92); backdrop-filter: blur(14px);
+  }
+  .toolbar .tb-label {
+    display: flex; align-items: center; gap: 8px;
+    font-size: 11px; color: var(--textMuted); font-weight: 600;
+  }
+  .toolbar .tb-label b { color: var(--textMain); }
+  .seg {
+    display: inline-flex; align-items: center; gap: 2px; padding: 3px;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 11px;
+  }
+  .seg button {
+    border: 0; background: transparent; color: var(--textMuted);
+    font-family: var(--mono); font-size: 9.5px; font-weight: 700;
+    padding: 7px 11px; border-radius: 8px; cursor: pointer; white-space: nowrap;
+    transition: background .15s, color .15s;
+  }
+  .seg button:hover { color: var(--textMain); }
+  .seg button.on { background: var(--telemetry); color: #07120F; }
+  .seg button.on[data-status="LOCKED"] { background: var(--amber); color: #231A02; }
+  .seg button.on[data-status="PROVISIONAL"] { background: var(--violet); color: #1E0B33; }
+  .seg button.on[data-status="FINAL"] { background: var(--green); color: #062019; }
+
+  /* ---------- Phone ---------- */
+  .gallery {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 390px));
+    gap: 30px; align-items: start; justify-content: center;
+  }
+  .gallery.two { grid-template-columns: repeat(auto-fit, minmax(380px, 390px)); }
+  .phone {
+    width: 390px; max-width: 100%; flex: none;
+    border: 6px solid #1D2330; border-radius: 42px; overflow: hidden;
+    background: var(--bgMain);
+    box-shadow: 0 34px 80px -18px rgba(0,0,0,.95), 0 0 0 1px rgba(35,42,59,.9);
+  }
+  .screen {
+    height: 800px; display: flex; flex-direction: column;
+    background: var(--bgMain); overflow: hidden; position: relative;
+  }
+  .screen.tall { height: 840px; }
+
+  .statusbar {
+    flex: none; height: 34px; padding: 0 20px;
+    display: flex; align-items: center; justify-content: space-between;
+    font-family: var(--mono); font-size: 9.5px; color: var(--textMuted);
+    background: rgba(11,13,18,.95);
+  }
+  .statusbar .notch { width: 88px; height: 17px; border-radius: 99px; background: #000; border: 1px solid var(--border); }
+  .statusbar .sb-right { display: flex; align-items: center; gap: 6px; }
+  .statusbar .sb-right b { color: var(--telemetry); font-size: 8.5px; letter-spacing: .06em; }
+  .battery {
+    width: 17px; height: 9px; border: 1px solid #64748B; border-radius: 3px;
+    padding: 1px; display: inline-flex;
+  }
+  .battery i { width: 100%; height: 100%; background: var(--telemetry); border-radius: 1px; display: block; }
+
+  .apphead {
+    flex: none; height: 58px; padding: 0 13px;
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    border-bottom: 1px solid var(--border); background: rgba(11,13,18,.96);
+  }
+  .head-left { display: flex; align-items: center; gap: 9px; min-width: 0; }
+  .head-left .logo { width: 30px; height: 30px; border-radius: 9px; font-size: 9.5px; box-shadow: none; }
+  .brand-txt { display: flex; flex-direction: column; line-height: 1; min-width: 0; }
+  .brand-txt .wordmark { font-size: 12px; white-space: nowrap; }
+  .brand-txt .tz { margin-top: 4px; font-family: var(--mono); font-size: 8px; color: var(--textMuted); white-space: nowrap; }
+  .head-right { display: flex; align-items: center; gap: 6px; }
+  .iconbtn {
+    width: 38px; height: 38px; border-radius: 11px; border: 1px solid var(--border);
+    background: var(--surface); color: var(--telemetry); display: grid; place-items: center;
+    position: relative; cursor: pointer;
+  }
+  .iconbtn .ping { position: absolute; top: 8px; right: 8px; width: 6px; height: 6px; border-radius: 50%; background: var(--telemetry); }
+  .userpill {
+    height: 38px; max-width: 132px; padding: 0 9px; border-radius: 11px;
+    border: 1px solid var(--border); background: var(--surface);
+    display: flex; align-items: center; gap: 7px; overflow: hidden;
+  }
+  .avatar {
+    width: 23px; height: 23px; border-radius: 50%; flex: none;
+    display: grid; place-items: center; font-size: 8.5px; font-weight: 900; color: #fff;
+    background: linear-gradient(45deg, var(--racingRed), #F97316);
+  }
+  .user-txt { display: flex; flex-direction: column; min-width: 0; line-height: 1; }
+  .user-txt small {
+    font-family: var(--mono); font-size: 7.5px; color: var(--textMuted);
+    text-transform: uppercase; letter-spacing: .05em;
+  }
+  .user-txt b { margin-top: 4px; font-size: 9px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .body {
+    flex: 1; min-height: 0; overflow-y: auto; padding: 13px;
+    background-image: radial-gradient(rgba(255,255,255,.035) 1px, transparent 1px);
+    background-size: 16px 16px;
+    scrollbar-width: thin; scrollbar-color: var(--border) transparent;
+  }
+  .body::-webkit-scrollbar { width: 4px; }
+  .body::-webkit-scrollbar-thumb { background: var(--border); border-radius: 99px; }
+  .body.nopad { padding: 0; }
+
+  .bottomnav {
+    flex: none; display: grid; grid-template-columns: repeat(5, minmax(0,1fr));
+    gap: 3px; padding: 4px 6px 6px;
+    border-top: 1px solid var(--border); background: #0E1118;
+  }
+  .navitem {
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 3px; padding: 6px 2px; border-radius: 10px;
+    font-size: 8.5px; font-weight: 700; color: var(--textMuted);
+  }
+  .navitem .ico { width: 17px; height: 17px; }
+  .navitem.active { color: var(--racingRedLight); background: rgba(225,6,0,.1); }
+
+  /* ---------- App primitives ---------- */
+  .pagehead { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+  .pagehead > div { min-width: 0; }
+  .eyebrow {
+    font-family: var(--mono); font-size: 8.5px; font-weight: 600; text-transform: uppercase;
+    letter-spacing: .16em; color: var(--textMuted); display: block;
+  }
+  .pagehead h1 { margin: 4px 0 0; font-size: 18px; line-height: 1.1; font-weight: 900; letter-spacing: -.025em; }
+  .pagehead p { margin: 4px 0 0; font-size: 9.5px; line-height: 1.45; color: var(--textMuted); }
+  .eyebrow.teal { color: var(--telemetry); }
+
+  .badge {
+    display: inline-flex; align-items: center; gap: 5px; flex: none;
+    padding: 4px 8px; border-radius: 999px; border: 1px solid;
+    font-family: var(--mono); font-size: 8.5px; font-weight: 700; white-space: nowrap;
+  }
+  .badge i { width: 5px; height: 5px; border-radius: 50%; display: block; }
+  .badge.open { color: var(--telemetry); border-color: rgba(0,210,190,.3); background: rgba(0,210,190,.15); }
+  .badge.open i { background: var(--telemetry); }
+  .badge.locked { color: var(--amber); border-color: rgba(251,191,36,.3); background: rgba(251,191,36,.15); }
+  .badge.locked i { background: var(--amber); }
+  .badge.provisional { color: var(--violet); border-color: rgba(192,132,252,.3); background: rgba(192,132,252,.15); }
+  .badge.provisional i { background: var(--violet); }
+  .badge.final { color: var(--green); border-color: rgba(52,211,153,.3); background: rgba(52,211,153,.15); }
+  .badge.final i { background: var(--green); }
+
+  .card {
+    border: 1px solid var(--border); background: var(--surface);
+    border-radius: 16px; padding: 13px; margin-bottom: 11px;
+  }
+  .card:last-child { margin-bottom: 0; }
+  .card.flat { background: var(--bgMain); }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .stack { display: flex; flex-direction: column; gap: 8px; }
+  .grid3 { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 7px; }
+  .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px; }
+  .grid4 { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 6px; }
+  .mono { font-family: var(--mono); }
+  .tiny { font-size: 8.5px; }
+  .muted { color: var(--textMuted); }
+  .teal { color: var(--telemetry); }
+  .strong { font-weight: 800; }
+  .center { text-align: center; }
+  .nowrap { white-space: nowrap; }
+  .truncate { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .divider { height: 1px; background: var(--border); margin: 9px 0; }
+  .mono-label {
+    margin: 0; font-family: var(--mono); font-size: 8.5px; font-weight: 700;
+    text-transform: uppercase; letter-spacing: .12em; color: var(--textMain);
+  }
+  .card-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding-bottom: 9px; border-bottom: 1px solid var(--border); margin-bottom: 9px;
+  }
+  .card-head .meta { font-family: var(--mono); font-size: 8.5px; color: var(--textMuted); text-align: right; }
+
+  /* Pills de séance */
+  .pills { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0,1fr); gap: 7px; margin-bottom: 11px; }
+  .pill {
+    min-height: 61px; padding: 8px 9px; border-radius: 13px;
+    border: 1px solid var(--border); background: var(--surface);
+    display: flex; flex-direction: column; gap: 3px; min-width: 0;
+  }
+  .pill.active { border-color: var(--racingRed); background: var(--surfaceAlt); box-shadow: 0 4px 14px rgba(0,0,0,.35); }
+  .pill .pill-top { display: flex; align-items: center; justify-content: space-between; gap: 4px; font-family: var(--mono); font-size: 7.5px; font-weight: 700; color: var(--textMuted); }
+  .pill.active .pill-top b { color: var(--racingRedLight); }
+  .pill strong { font-size: 9.5px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pill .time { font-family: var(--mono); font-size: 8px; color: var(--textMuted); }
+  .dot { width: 5px; height: 5px; border-radius: 50%; display: inline-block; flex: none; }
+  .dot.open { background: var(--telemetry); }
+  .dot.locked { background: var(--amber); }
+  .dot.provisional { background: var(--violet); }
+  .dot.final { background: var(--green); }
+
+  /* Cartes de pari */
+  .bet {
+    display: flex; align-items: center; gap: 9px; min-height: 56px;
+    padding: 8px 9px; margin-top: 7px;
+    border: 1px solid var(--border); border-radius: 12px; background: var(--bgMain);
+  }
+  .bet:first-of-type { margin-top: 0; }
+  .bet-key {
+    width: 36px; height: 36px; flex: none; border-radius: 10px;
+    border: 1px solid var(--border); background: var(--surface);
+    display: grid; place-items: center; font-family: var(--mono);
+    font-size: 8.5px; font-weight: 800;
+  }
+  .team-bar { width: 5px; height: 29px; border-radius: 99px; flex: none; }
+  .bet-main { flex: 1; min-width: 0; }
+  .bet-name { display: flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 800; line-height: 1.2; }
+  .bet-name em { font-family: var(--mono); font-size: 8px; font-style: normal; font-weight: 600; color: var(--textMuted); }
+  .bet-sub { display: block; margin-top: 2px; font-size: 8.5px; color: var(--textMuted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .bet-right { flex: none; text-align: right; }
+  .odd { display: block; font-family: var(--mono); font-size: 10px; font-weight: 800; color: var(--telemetry); }
+  .pts { display: block; margin-top: 2px; font-family: var(--mono); font-size: 8.5px; color: var(--telemetry); }
+  .pts.dim { color: var(--textMuted); }
+  .pts.warn { color: var(--amber); }
+  .pts.lost { color: var(--textMuted); text-decoration: line-through; }
+
+  /* Breakdown */
+  .bdown { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 5px; }
+  .bdown li {
+    display: flex; align-items: center; gap: 7px;
+    padding: 6px 8px; border-radius: 8px; background: var(--bgMain);
+    font-size: 8.5px; line-height: 1.3;
+  }
+  .bdown .line-main { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .bdown .line-calc { font-family: var(--mono); color: var(--textMuted); flex: none; }
+  .bdown .line-pts { width: 56px; flex: none; text-align: right; font-family: var(--mono); font-weight: 700; color: var(--telemetry); }
+  .bdown .lost .line-main { color: var(--textMuted); text-decoration: line-through; }
+  .bdown .lost .line-pts { color: var(--textMuted); }
+
+  /* Notices / boutons */
+  .notice {
+    padding: 8px 10px; border-radius: 10px; font-size: 8.5px; line-height: 1.55;
+    border: 1px solid rgba(251,191,36,.3); background: rgba(251,191,36,.1); color: #FDE68A;
+  }
+  .notice b { font-weight: 800; }
+  .notice.info { border-color: rgba(0,210,190,.3); background: rgba(0,210,190,.09); color: #A7F3EB; }
+  .notice.violet { border-color: rgba(192,132,252,.3); background: rgba(192,132,252,.1); color: #E9D5FF; }
+  .notice.rose { border-color: rgba(251,113,133,.3); background: rgba(251,113,133,.1); color: #FECDD3; }
+  .notice.plain { border-color: var(--border); background: var(--bgMain); color: var(--textMuted); }
+
+  .btn {
+    display: flex; align-items: center; justify-content: center; gap: 6px;
+    width: 100%; min-height: 42px; padding: 0 12px; border-radius: 11px;
+    border: 0; font-size: 10.5px; font-weight: 800; cursor: pointer;
+    white-space: nowrap;
+  }
+  .btn.red { background: var(--racingRed); color: #fff; box-shadow: 0 8px 20px rgba(225,6,0,.22); }
+  .btn.teal { background: var(--telemetry); color: #07120F; }
+  .btn.ghost { border: 1px solid var(--border); background: var(--bgMain); color: var(--textMuted); }
+  .btn.dark { border: 1px solid var(--border); background: var(--bgMain); color: var(--textMain); }
+  .btn.sm { min-height: 36px; width: auto; padding: 0 11px; font-size: 9.5px; }
+  .btn.rose { border: 1px solid rgba(251,113,133,.3); background: rgba(251,113,133,.1); color: #FDA4AF; }
+  .btn.green { border: 1px solid rgba(52,211,153,.4); background: rgba(52,211,153,.15); color: #6EE7B7; }
+
+  .countdown-row {
+    display: flex; align-items: center; gap: 6px; padding: 8px 9px;
+    border: 1px solid var(--border); border-radius: 10px; background: var(--bgMain);
+    font-size: 8.5px; color: var(--textMuted);
+  }
+  .countdown-row b { margin-left: auto; font-family: var(--mono); font-size: 10px; color: var(--textMain); }
+
+  /* Grand Prix identity */
+  .gp-ident { display: flex; align-items: center; gap: 9px; margin-bottom: 9px; }
+  .gp-flag {
+    width: 36px; height: 36px; flex: none; border-radius: 10px;
+    border: 1px solid var(--border); display: grid; place-items: center; color: #fff;
+    background: linear-gradient(135deg, rgba(225,6,0,.85), rgba(249,115,22,.7));
+  }
+  .gp-ident h2 { margin: 0; font-size: 14px; font-weight: 900; letter-spacing: -.02em; }
+  .gp-ident p { margin: 2px 0 0; font-size: 8.5px; color: var(--textMuted); }
+
+  .mini-bet {
+    min-height: 70px; padding: 8px; border-radius: 11px;
+    border: 1px solid var(--border); background: var(--bgMain);
+  }
+  .mini-bet .mini-top { display: flex; align-items: center; justify-content: space-between; font-family: var(--mono); font-size: 8px; }
+  .mini-bet .mini-top b { color: var(--textMuted); }
+  .mini-bet .mini-top span { color: var(--telemetry); font-weight: 700; }
+  .mini-bet .mini-driver { display: flex; align-items: center; gap: 5px; margin-top: 5px; }
+  .mini-bet .mini-code { font-size: 11px; font-weight: 900; }
+  .mini-bet .mini-team { display: block; margin-top: 2px; font-size: 8px; color: var(--textMuted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mini-bet.empty .mini-code { color: var(--textMuted); }
+
+  /* Ligue / classement */
+  .league-chips { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; margin-bottom: 10px; }
+  .lchip {
+    flex: none; padding: 8px 11px; border-radius: 10px; border: 1px solid var(--border);
+    background: var(--surface); font-size: 9.5px; font-weight: 700; color: var(--textMuted);
+    white-space: nowrap;
+  }
+  .lchip.active { background: var(--racingRed); border-color: var(--racingRed); color: #fff; }
+  .lchip.add { color: #fff; background: var(--racingRed); border-color: var(--racingRed); padding-inline: 9px; }
+  .invite-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+  .invite {
+    display: flex; align-items: center; gap: 7px; padding: 7px 9px;
+    border: 1px solid var(--border); background: var(--surface); border-radius: 9px;
+    font-family: var(--mono); font-size: 9.5px; font-weight: 800; letter-spacing: .08em;
+  }
+  .invite .ico { color: var(--telemetry); }
+
+  .rank-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 8px 0; border-bottom: 1px solid var(--border);
+  }
+  .rank-row:last-child { border-bottom: 0; }
+  .rank-row.me { background: rgba(225,6,0,.08); margin: 0 -13px; padding-inline: 13px; }
+  .rank-left { display: flex; align-items: center; gap: 7px; min-width: 0; }
+  .rank-num { width: 14px; font-family: var(--mono); font-size: 9px; font-weight: 900; color: var(--textMuted); flex: none; }
+  .rank-num.first { color: var(--amber); }
+  .rank-avatar {
+    width: 27px; height: 27px; flex: none; border-radius: 50%;
+    border: 1px solid var(--border); background: var(--bgMain);
+    display: grid; place-items: center; font-size: 8.5px; font-weight: 800;
+  }
+  .rank-avatar.me { background: var(--racingRed); border-color: var(--racingRed); color: #fff; }
+  .rank-name { display: flex; align-items: center; gap: 4px; font-size: 10px; font-weight: 800; }
+  .rank-sub { margin-top: 2px; font-family: var(--mono); font-size: 7.5px; color: var(--textMuted); }
+  .rank-pts { flex: none; font-family: var(--mono); font-size: 10.5px; font-weight: 900; }
+  .tag-me { padding: 1px 4px; border-radius: 4px; background: rgba(0,210,190,.15); color: var(--telemetry); font-family: var(--mono); font-size: 7px; font-weight: 800; }
+  .crown { color: var(--amber); }
+  .rank-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    margin: 0 0 4px; padding: 9px 13px;
+    border-bottom: 1px solid var(--border); background: rgba(11,13,18,.8);
+    font-family: var(--mono); font-size: 7.5px; text-transform: uppercase; color: var(--textMuted);
+  }
+
+  .member {
+    border: 1px solid var(--border); background: var(--bgMain);
+    border-radius: 13px; padding: 10px; margin-top: 8px;
+  }
+  .member.me { border-color: rgba(225,6,0,.4); }
+  .member-head { display: flex; align-items: center; justify-content: space-between; gap: 7px; }
+  .member-id { display: flex; align-items: center; gap: 7px; min-width: 0; }
+  .member-name { display: flex; align-items: center; gap: 4px; font-size: 10px; font-weight: 800; }
+  .member-picks { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 5px; margin-top: 8px; }
+  .pick {
+    display: flex; align-items: center; justify-content: space-between; gap: 4px;
+    padding: 5px 6px; border-radius: 7px; background: var(--surface);
+    font-family: var(--mono); font-size: 8px;
+  }
+  .pick b { color: var(--textMuted); font-weight: 700; }
+  .pick span { display: flex; align-items: center; gap: 3px; font-weight: 800; }
+  .pick .bar { width: 3px; height: 12px; border-radius: 99px; }
+  .chips-line { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+  .fact-chip {
+    padding: 4px 6px; border: 1px solid var(--border); border-radius: 7px;
+    background: var(--surface); font-family: var(--mono); font-size: 7.5px; color: var(--textMuted);
+  }
+  .fact-chip strong { color: var(--textMain); font-weight: 800; }
+  .status-mini { flex: none; padding: 3px 6px; border-radius: 6px; border: 1px solid; font-family: var(--mono); font-size: 7.5px; font-weight: 800; }
+  .status-mini.ok { color: var(--telemetry); border-color: rgba(0,210,190,.3); background: rgba(0,210,190,.1); }
+  .status-mini.wait { color: var(--amber); border-color: rgba(251,191,36,.3); background: rgba(251,191,36,.1); }
+  .status-mini.mask { color: var(--textMuted); border-color: var(--border); background: var(--surface); }
+
+  /* Calendrier */
+  .gp-card { border: 1px solid var(--border); background: var(--surface); border-radius: 15px; padding: 11px; margin-bottom: 9px; }
+  .gp-card:last-child { margin-bottom: 0; }
+  .round {
+    width: 32px; height: 32px; flex: none; border-radius: 10px;
+    border: 1px solid rgba(225,6,0,.3); background: rgba(225,6,0,.1);
+    color: var(--racingRedLight); display: grid; place-items: center;
+    font-family: var(--mono); font-size: 8.5px; font-weight: 900;
+  }
+  .gp-line { display: flex; align-items: flex-start; gap: 8px; }
+  .gp-line h3 { margin: 0; font-size: 11px; font-weight: 800; }
+  .gp-line .loc { display: flex; align-items: flex-start; gap: 3px; margin: 3px 0 0; font-size: 8.5px; color: var(--textMuted); line-height: 1.35; }
+  .gp-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 7px 0; margin-top: 7px; border-block: 1px solid var(--border); font-size: 8.5px; color: var(--textMuted); }
+  .gp-meta .when { display: flex; align-items: center; gap: 4px; }
+  .gp-meta .when b { font-family: var(--mono); color: var(--textMain); font-weight: 600; }
+  .points { display: inline-flex; align-items: center; gap: 4px; padding: 3px 6px; border-radius: 6px; border: 1px solid rgba(0,210,190,.3); background: rgba(0,210,190,.1); color: var(--telemetry); font-family: var(--mono); font-size: 8px; font-weight: 800; }
+  .sessions3 { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 5px; margin-top: 7px; }
+  .sess {
+    min-height: 44px; padding: 5px 6px; border-radius: 8px;
+    border: 1px solid var(--border); background: var(--bgMain); font-size: 7.5px;
+  }
+  .sess.can { border-color: rgba(0,210,190,.3); background: rgba(0,210,190,.05); }
+  .sess-top { display: flex; align-items: center; justify-content: space-between; font-family: var(--mono); font-size: 6.5px; font-weight: 700; color: var(--textMuted); }
+  .sess-name { display: block; margin-top: 2px; font-size: 7.5px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sess-time { display: block; margin-top: 2px; font-family: var(--mono); font-size: 7px; color: var(--textMuted); }
+  .gp-foot { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 8px; }
+  .podium { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+  .podium .plabel { display: flex; align-items: center; gap: 3px; font-family: var(--mono); font-size: 7.5px; text-transform: uppercase; color: var(--textMuted); }
+  .podium .pd { display: flex; align-items: center; gap: 3px; padding: 2px 5px; border: 1px solid var(--border); border-radius: 5px; background: var(--bgMain); font-family: var(--mono); font-size: 7.5px; }
+  .podium .pd i { width: 2px; height: 9px; border-radius: 99px; }
+  .podium .pd small { color: var(--textMuted); }
+  .podium .pd strong { font-weight: 800; }
+  .see-link { display: flex; align-items: center; gap: 2px; margin-left: auto; font-size: 8.5px; font-weight: 700; color: var(--telemetry); white-space: nowrap; }
+  .group-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; margin: 13px 0 7px; }
+  .group-head h2 { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 11px; font-weight: 800; }
+  .group-head p { margin: 2px 0 0; font-size: 8px; color: var(--textMuted); }
+  .group-head .gcount { flex: none; padding: 3px 7px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); font-family: var(--mono); font-size: 8px; font-weight: 700; color: var(--textMuted); }
+  .live-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--telemetry); box-shadow: 0 0 9px #00D2BE; }
+
+  /* Admin */
+  .admin-row { padding: 8px 0; border-bottom: 1px solid var(--border); }
+  .admin-row:last-child { border-bottom: 0; }
+  .admin-driver { display: flex; align-items: center; gap: 6px; }
+  .admin-driver .bar { width: 4px; height: 14px; border-radius: 99px; }
+  .admin-driver b { font-family: var(--mono); font-size: 9px; }
+  .admin-driver span { font-size: 8.5px; color: var(--textMuted); }
+  .odds-grid { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 5px; margin-top: 6px; }
+  .odds-cell { display: flex; flex-direction: column; gap: 2px; }
+  .odds-cell label { font-size: 7px; font-weight: 700; color: var(--textMuted); }
+  .odds-val {
+    min-height: 28px; display: grid; place-items: center; border-radius: 6px;
+    border: 1px solid var(--border); background: var(--bgMain);
+    font-family: var(--mono); font-size: 8.5px; font-weight: 700;
+  }
+  .select {
+    min-height: 34px; display: flex; align-items: center; justify-content: space-between;
+    padding: 0 8px; border: 1px solid var(--border); border-radius: 8px;
+    background: var(--bgMain); font-size: 9px; color: var(--textMain);
+  }
+  .select .ico { color: var(--textMuted); }
+  .actions { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 9px; }
+  .actions .btn { width: auto; }
+
+  /* Login / PWA */
+  .login-body {
+    flex: 1; min-height: 0; overflow-y: auto; padding: 18px;
+    display: flex; flex-direction: column; justify-content: center; gap: 15px;
+    background-image: radial-gradient(rgba(255,255,255,.04) 1px, transparent 1px);
+    background-size: 17px 17px;
+  }
+  .brand-center { display: flex; align-items: center; justify-content: center; gap: 9px; padding-top: 8px; }
+  .brand-center .logo { width: 34px; height: 34px; }
+  .brand-center .wordmark { font-size: 14px; }
+  .brand-center small { display: block; margin-top: 3px; font-family: var(--mono); font-size: 7.5px; text-transform: uppercase; letter-spacing: .16em; color: var(--textMuted); }
+  .auth-card { border: 1px solid var(--border); background: var(--surface); border-radius: 18px; overflow: hidden; }
+  .tabs { display: grid; grid-template-columns: 1fr 1fr; background: var(--bgMain); border-bottom: 1px solid var(--border); }
+  .tab { padding: 12px 6px; text-align: center; font-size: 10px; font-weight: 800; color: var(--textMuted); }
+  .tab.on { color: #fff; box-shadow: inset 0 -2px 0 var(--racingRed); }
+  .tab.on.teal { box-shadow: inset 0 -2px 0 var(--telemetry); }
+  .auth-body { padding: 16px; }
+  .auth-title { margin: 3px 0 0; font-size: 17px; font-weight: 900; letter-spacing: -.025em; }
+  .auth-sub { margin: 4px 0 0; font-size: 9px; line-height: 1.55; color: var(--textMuted); }
+  .label { display: block; margin: 12px 0 5px; font-size: 9px; font-weight: 700; }
+  .input {
+    display: flex; align-items: center; gap: 7px; min-height: 40px; padding: 0 9px;
+    border: 1px solid var(--border); border-radius: 10px; background: var(--bgMain);
+    color: var(--textMuted); font-size: 10px;
+  }
+  .input b { color: var(--textMain); font-weight: 600; }
+  .input.code { justify-content: center; font-family: var(--mono); font-size: 17px; font-weight: 900; letter-spacing: .34em; color: var(--telemetry); }
+  .auth-body .btn { margin-top: 10px; }
+  .auth-foot { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 10px; font-size: 8.5px; font-weight: 700; color: var(--textMuted); }
+  .auth-foot .link { color: var(--telemetry); }
+  .steps { list-style: none; margin: 0; padding: 10px; border: 1px solid var(--border); border-radius: 13px; background: var(--bgMain); display: flex; flex-direction: column; gap: 9px; }
+  .steps li { display: flex; gap: 7px; align-items: flex-start; }
+  .step-ico { width: 26px; height: 26px; flex: none; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); display: grid; place-items: center; color: var(--textMuted); }
+  .steps b { display: block; font-size: 9px; }
+  .steps span { display: block; margin-top: 2px; font-size: 8.5px; line-height: 1.45; color: var(--textMuted); }
+
+  /* Sheet */
+  .sheet-overlay {
+    position: absolute; inset: 0; z-index: 30; display: flex; align-items: flex-end;
+    background: rgba(0,0,0,.8); backdrop-filter: blur(3px);
+  }
+  .sheet {
+    width: 100%; max-height: 84%; display: flex; flex-direction: column;
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 22px 22px 0 0; overflow: hidden;
+  }
+  .sheet-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 9px; padding: 13px; border-bottom: 1px solid var(--border); }
+  .sheet-head h2 { margin: 2px 0 0; font-size: 13px; font-weight: 900; }
+  .sheet-head p { margin: 2px 0 0; font-size: 8.5px; color: var(--textMuted); }
+  .sheet-search { padding: 9px; border-bottom: 1px solid var(--border); background: rgba(11,13,18,.8); }
+  .sheet-list { flex: 1; overflow-y: auto; padding: 9px; display: flex; flex-direction: column; gap: 5px; }
+  .driver-opt {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    min-height: 42px; padding: 7px 9px; border-radius: 10px;
+    border: 1px solid var(--border); background: var(--bgMain);
+  }
+  .driver-opt.selected { border-color: var(--racingRed); background: rgba(225,6,0,.15); }
+  .driver-opt .dleft { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .driver-opt .bar { width: 5px; height: 24px; border-radius: 99px; flex: none; }
+  .driver-opt .dname { display: flex; align-items: center; gap: 4px; font-size: 10px; font-weight: 800; }
+  .driver-opt .dname em { font-family: var(--mono); font-size: 8px; color: var(--textMuted); font-style: normal; }
+  .driver-opt .dteam { display: block; margin-top: 2px; font-size: 8px; color: var(--textMuted); }
+  .driver-opt .dright { flex: none; padding: 4px 7px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface); font-family: var(--mono); font-size: 9px; font-weight: 800; color: var(--telemetry); }
+  .swap { padding: 1px 4px; border-radius: 4px; background: rgba(251,191,36,.2); color: var(--amber); font-family: var(--mono); font-size: 6.5px; font-weight: 800; white-space: nowrap; }
+
+  /* Empty / utility */
+  .utility-body {
+    flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; gap: 14px; padding: 20px;
+    background-image: radial-gradient(rgba(255,255,255,.04) 1px, transparent 1px);
+    background-size: 18px 18px;
+  }
+  .utility-card { width: 100%; border: 1px solid var(--border); background: var(--surface); border-radius: 16px; padding: 18px; text-align: center; }
+  .utility-ico {
+    width: 44px; height: 44px; margin: 0 auto; display: grid; place-items: center;
+    border-radius: 13px; border: 1px solid var(--border); background: var(--bgMain); color: var(--textMuted);
+  }
+  .utility-ico.amber { border-color: rgba(251,191,36,.3); background: rgba(251,191,36,.1); color: #FCD34D; }
+  .utility-ico.rose { border-color: rgba(251,113,133,.35); background: rgba(251,113,133,.12); color: #FDA4AF; }
+  .utility-ico.teal { border-color: rgba(0,210,190,.3); background: rgba(0,210,190,.1); color: var(--telemetry); }
+  .utility-card h1 { margin: 9px 0 0; font-size: 14px; font-weight: 900; }
+  .utility-card p { margin: 5px 0 0; font-size: 8.5px; line-height: 1.6; color: var(--textMuted); }
+  .utility-card .btn { margin-top: 12px; }
+  .utility-note { width: 100%; padding: 9px 10px; border: 1px solid var(--border); border-radius: 10px; background: rgba(20,24,33,.65); font-size: 8px; line-height: 1.55; color: var(--textMuted); text-align: left; }
+  .tag-404 { margin: 9px 0 0; font-family: var(--mono); font-size: 8.5px; text-transform: uppercase; letter-spacing: .16em; color: var(--telemetry); }
+
+  /* Focus layout + annotations */
+  .focus-grid {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 400px));
+    gap: 34px; justify-content: center; align-items: start;
+  }
+  .focus-col { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+  /* Les deux grilles montrent tout leur contenu : le cadre s'adapte au nombre de paris. */
+  .focus-col .screen { height: auto; }
+  .focus-col .body { flex: 0 0 auto; overflow: visible; }
+  .focus-cap {
+    width: 390px; max-width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    font-family: var(--mono); font-size: 9px; font-weight: 700; color: var(--textMuted);
+  }
+  .focus-cap b { color: var(--textMain); }
+  .focus-cap .right { display: flex; align-items: center; gap: 5px; }
+  .annotation {
+    width: 390px; max-width: 100%; border: 1px solid var(--border); background: var(--surface);
+    border-radius: 16px; padding: 14px;
+  }
+  .annotation h3 { margin: 0; display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 900; }
+  .annotation h3 span { font-family: var(--mono); font-size: 8px; color: var(--textMuted); font-weight: 600; }
+  .annotation ul { margin: 9px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
+  .annotation li { position: relative; padding-left: 14px; font-size: 9px; line-height: 1.5; color: var(--textMuted); }
+  .annotation li::before { content: ""; position: absolute; left: 2px; top: 6px; width: 4px; height: 4px; border-radius: 50%; background: var(--racingRedLight); }
+  .annotation li b { color: var(--textMain); }
+  .annotation .tag {
+    display: inline-flex; align-items: center; gap: 4px; margin-top: 9px; padding: 4px 7px;
+    border: 1px solid rgba(0,210,190,.3); background: rgba(0,210,190,.08);
+    border-radius: 6px; font-family: var(--mono); font-size: 8px; font-weight: 700; color: var(--telemetry);
+  }
+
+  /* Spec table */
+  .tablewrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 15px; background: var(--surface); }
+  table.spec { width: 100%; min-width: 680px; border-collapse: collapse; font-size: 11px; }
+  table.spec th, table.spec td { padding: 11px 13px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--border); }
+  table.spec tr:last-child td { border-bottom: 0; }
+  table.spec thead th {
+    background: var(--bgMain); font-family: var(--mono); font-size: 9px;
+    text-transform: uppercase; letter-spacing: .1em; color: var(--textMuted); font-weight: 700;
+  }
+  table.spec tbody td:first-child { color: var(--textMuted); font-weight: 700; white-space: nowrap; }
+  table.spec .qual { color: var(--telemetry); }
+  table.spec .race { color: var(--racingRedLight); }
+  table.spec .sprint { color: var(--amber); }
+  table.spec .note { display: block; margin-top: 3px; font-size: 9px; color: var(--textMuted); }
+
+  /* Desktop frame */
+  .desktop {
+    width: 100%; max-width: 1180px; margin: 0 auto; overflow: hidden;
+    border: 1px solid #2A3346; border-radius: 20px; background: var(--bgMain);
+    box-shadow: 0 34px 80px -20px rgba(0,0,0,.95);
+  }
+  .dtop { height: 36px; display: flex; align-items: center; gap: 6px; padding: 0 14px; background: #0E1118; border-bottom: 1px solid var(--border); }
+  .dtop i { width: 9px; height: 9px; border-radius: 50%; background: #334155; }
+  .dtop .durl {
+    margin-left: 12px; flex: 1; max-width: 380px; padding: 5px 9px; border-radius: 6px;
+    background: var(--bgMain); border: 1px solid var(--border);
+    font-family: var(--mono); font-size: 8.5px; color: var(--textMuted);
+  }
+  .dshell { display: flex; min-height: 640px; }
+  .dside {
+    width: 210px; flex: none; padding: 13px; background: #0E1118;
+    border-right: 1px solid var(--border); display: flex; flex-direction: column; justify-content: space-between;
+  }
+  .dside .brand { display: flex; align-items: center; gap: 8px; padding: 4px 2px 16px; }
+  .dnav { display: flex; flex-direction: column; gap: 4px; }
+  .dnav .navitem { flex-direction: row; justify-content: flex-start; gap: 9px; padding: 9px 11px; font-size: 10px; }
+  .dside .side-note { border: 1px solid var(--border); background: var(--surface); border-radius: 10px; padding: 10px; font-size: 8px; line-height: 1.5; color: var(--textMuted); }
+  .dside .side-note b { display: block; margin-bottom: 3px; font-family: var(--mono); color: var(--telemetry); font-size: 8px; }
+  .dmain { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .dheader { height: 58px; flex: none; display: flex; align-items: center; justify-content: space-between; padding: 0 22px; border-bottom: 1px solid var(--border); }
+  .dcontent {
+    flex: 1; padding: 22px; overflow: hidden;
+    background-image: radial-gradient(rgba(255,255,255,.035) 1px, transparent 1px); background-size: 16px 16px;
+  }
+  .dcontent-inner { max-width: 720px; margin: 0 auto; }
+
+  /* Legend row */
+  .legend { display: flex; flex-wrap: wrap; gap: 14px; padding: 12px 14px; margin-top: 16px; border: 1px solid var(--border); border-radius: 13px; background: var(--surface); }
+  .legend .lg { display: flex; align-items: center; gap: 6px; font-size: 9px; color: var(--textMuted); }
+  .legend .lg b { font-family: var(--mono); font-size: 8.5px; }
+
+  .footnote { margin-top: 20px; padding: 13px 15px; border: 1px solid var(--border); border-radius: 13px; background: rgba(20,24,33,.55); font-size: 10px; line-height: 1.6; color: var(--textMuted); }
+  .footnote b { color: var(--textMain); }
+
+  @media (max-width: 920px) {
+    .focus-grid { grid-template-columns: minmax(0, 400px); }
+    .toolbar { top: 60px; }
+  }
+  @media (max-width: 520px) {
+    .wrap { padding-inline: 12px; }
+    .boardbar-inner { padding-inline: 12px; }
+    .phone { border-width: 4px; border-radius: 34px; }
+    .screen { height: 780px; }
+    .gallery { grid-template-columns: minmax(0, 1fr); }
+  }
+  @media print {
+    body { background: #fff; color: #000; }
+    .boardbar, .toolbar, .hero .chips { display: none; }
+    .phone, .annotation, .desktop, .tablewrap { break-inside: avoid; }
+    .wrap { max-width: none; padding: 0; }
+  }
+</style>
+</head>
+<body>
+
+<!-- SVG sprite -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-flag" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></symbol>
+  <symbol id="i-clipboard" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M12 11h4"/><path d="M12 16h4"/><path d="M8 11h.01"/><path d="M8 16h.01"/></symbol>
+  <symbol id="i-users" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
+  <symbol id="i-calendar" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/><path d="M8 14h.01"/><path d="M12 14h.01"/><path d="M16 14h.01"/><path d="M8 18h.01"/><path d="M12 18h.01"/><path d="M16 18h.01"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol>
+  <symbol id="i-arrow-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></symbol>
+  <symbol id="i-arrow-left" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></symbol>
+  <symbol id="i-chevron-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></symbol>
+  <symbol id="i-trophy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></symbol>
+  <symbol id="i-map-pin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></symbol>
+  <symbol id="i-crown" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m2 4 3 12h14l3-12-6 7-4-7-4 7-6-7z"/><path d="M5 20h14"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+  <symbol id="i-mail" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></symbol>
+  <symbol id="i-key" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1 1 0 0 1 1.52 0C14.5 3.8 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></symbol>
+  <symbol id="i-share" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.59 13.51 6.83 3.98"/><path d="m15.41 6.51-6.82 3.98"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="M5 12h14"/></symbol>
+  <symbol id="i-plus-square" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M8 12h8"/><path d="M12 8v8"/></symbol>
+  <symbol id="i-wifi-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 2l20 20"/><path d="M8.5 16.43a5 5 0 0 1 7 0"/><path d="M5 12.86a10 10 0 0 1 3.5-2.3"/><path d="M2 8.82a15 15 0 0 1 4.2-2.7"/><path d="M12 20h.01"/><path d="M15.5 10.6a10 10 0 0 1 3.5 2.26"/><path d="M19.8 6.1a15 15 0 0 0-3.3-1.9"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></symbol>
+  <symbol id="i-sparkles" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3L12 3Z"/><path d="M5 3v2"/><path d="M19 19v2"/></symbol>
+  <symbol id="i-save" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15.2 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8.8L15.2 3z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></symbol>
+  <symbol id="i-timer" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3z"/><path d="M12 9v4"/><path d="M12 17h.01"/></symbol>
+  <symbol id="i-pencil" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></symbol>
+  <symbol id="i-chevrondown" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></symbol>
+</svg>
+
+<!-- Top bar -->
+<header class="boardbar">
+  <div class="boardbar-inner">
+    <div class="brand">
+      <div class="logo">AG</div>
+      <div>
+        <span class="wordmark">APEX<span>GRID</span></span>
+        <span class="kicker">Planche de maquettes · V1</span>
+      </div>
+    </div>
+    <div class="meta">
+      <span class="pill-tag teal">PWA mobile · 320 → 430 px</span>
+      <span class="pill-tag">14 écrans + variantes</span>
+      <span class="pill-tag red">Qualifications vs Course</span>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+
+  <section class="hero">
+    <span class="eyebrow">Toutes les pages de l'application</span>
+    <h1>APEX GRID — de la connexion<br>au <span>verrouillage</span>.</h1>
+    <p>
+      Planche fidèle aux écrans livrés : mêmes tokens, mêmes libellés, mêmes règles.
+      Le face-à-face <strong>Qualifications / Course</strong> est interactif : change l'état
+      de la séance pour voir la grille passer en lecture seule puis en score final.
+      Aucune donnée de jeu n'est inventée côté métier — les exemples servent uniquement à la maquette.
+    </p>
+    <div class="chips">
+      <span class="pill-tag">OTP e-mail</span>
+      <span class="pill-tag">Week-end GP</span>
+      <span class="pill-tag">Ma Grille</span>
+      <span class="pill-tag">Ligues</span>
+      <span class="pill-tag">Calendrier</span>
+      <span class="pill-tag">Admin</span>
+      <span class="pill-tag">404 / Hors ligne / PWA</span>
+    </div>
+    <div class="legend">
+      <span class="lg"><i class="dot open"></i><b>OPEN</b> pronostics ouverts</span>
+      <span class="lg"><i class="dot locked"></i><b>LOCKED</b> lecture seule</span>
+      <span class="lg"><i class="dot provisional"></i><b>PROVISIONAL</b> score provisoire</span>
+      <span class="lg"><i class="dot final"></i><b>FINAL</b> score figé</span>
+    </div>
+  </section>
+
+  <!-- ============================================================ -->
+  <!-- 01 — FOCUS QUALIFICATIONS VS COURSE                          -->
+  <!-- ============================================================ -->
+  <section class="section" id="modes">
+    <div class="section-head">
+      <div>
+        <span class="index">01 · Le cœur de la question</span>
+        <h2>Qualifications vs Course : ce qui change à l'écran</h2>
+        <p>
+          La même page <code class="mono">/grid</code> ne montre pas les mêmes paris.
+          Qualifications = podium seul. Course = podium + pole + meilleur tour + DNF.
+          Le libellé de la pole et la règle de verrouillage changent aussi.
+        </p>
+      </div>
+      <span class="count">2 écrans · 4 états interactifs</span>
+    </div>
+
+    <div class="toolbar">
+      <div class="tb-label">
+        <span class="dot open"></span>
+        <span>État de la séance — <b id="status-label">OPEN</b></span>
+      </div>
+      <div class="seg" id="status-seg" role="group" aria-label="État de la séance">
+        <button type="button" data-status="OPEN" class="on">OPEN</button>
+        <button type="button" data-status="LOCKED">LOCKED</button>
+        <button type="button" data-status="PROVISIONAL">PROVISIONAL</button>
+        <button type="button" data-status="FINAL">FINAL</button>
+      </div>
+    </div>
+
+    <div class="focus-grid">
+      <div class="focus-col">
+        <div class="focus-cap">
+          <span><b>Mode Qualifications</b></span>
+          <span class="right"><span class="dot open" data-cap-dot="QUALIFYING"></span><span data-cap-status="QUALIFYING">OPEN</span></span>
+        </div>
+        <div class="phone"><div class="screen" data-focus data-session="QUALIFYING"></div></div>
+        <div class="annotation">
+          <h3>Qualifications <span>3 paris</span></h3>
+          <ul>
+            <li><b>P1, P2, P3 uniquement.</b> Aucune section « Faits de séance » sous le podium.</li>
+            <li>Pas de Pole, pas de Meilleur tour, pas de DNF : ces champs sont absents, pas seulement grisés.</li>
+            <li>Référence de la pole : <b>« P1 des qualifications »</b>, rappelée dans l'en-tête.</li>
+            <li>Verrouillage : <b>au début des qualifications</b>.</li>
+            <li>Score max de l'exemple : <b>+239 pts</b> (3 lignes dans le détail).</li>
+          </ul>
+          <span class="tag">Sans doublon · exact 125 % · désordre 60 %</span>
+        </div>
+      </div>
+
+      <div class="focus-col">
+        <div class="focus-cap">
+          <span><b>Mode Course</b></span>
+          <span class="right"><span class="dot open" data-cap-dot="RACE"></span><span data-cap-status="RACE">OPEN</span></span>
+        </div>
+        <div class="phone"><div class="screen" data-focus data-session="RACE"></div></div>
+        <div class="annotation">
+          <h3>Course Principale <span>6 paris</span></h3>
+          <ul>
+            <li><b>Podium + Pole + Meilleur tour + DNF.</b> Une seconde carte « Faits de séance » apparaît.</li>
+            <li>La pole renvoie à <b>« P1 des qualifications »</b> ; le meilleur tour exige un <b>finisher</b>.</li>
+            <li>Le DNF couvre <b>abandon / DNS / DSQ</b>.</li>
+            <li>Verrouillage : <b>au début des qualifications du week-end</b>.</li>
+            <li>Score max de l'exemple : <b>+439 pts</b> (6 lignes dans le détail).</li>
+          </ul>
+          <span class="tag">Fini les paris incomplets : 3 lignes de plus</span>
+        </div>
+      </div>
+    </div>
+
+    <div style="height:16px"></div>
+    <div class="tablewrap">
+      <table class="spec">
+        <thead>
+          <tr>
+            <th>Règle d'affichage</th>
+            <th class="qual">Qualifications</th>
+            <th class="sprint">Course Sprint</th>
+            <th class="race">Course Principale</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Paris visibles</td>
+            <td class="qual">P1 · P2 · P3</td>
+            <td class="sprint">P1 · P2 · P3 · Pole · DNF</td>
+            <td class="race">P1 · P2 · P3 · Pole · MT · DNF</td>
+          </tr>
+          <tr>
+            <td>Sections de la grille</td>
+            <td>Podium seulement<span class="note">Le bloc « Faits de séance » est absent.</span></td>
+            <td>Podium + Faits de séance<span class="note">Pole et DNF, jamais de meilleur tour.</span></td>
+            <td>Podium + Faits de séance<span class="note">Pole, meilleur tour et DNF.</span></td>
+          </tr>
+          <tr>
+            <td>Référence de la pole</td>
+            <td>P1 des qualifications</td>
+            <td>P1 du sprint shootout</td>
+            <td>P1 des qualifications</td>
+          </tr>
+          <tr>
+            <td>Verrouillage</td>
+            <td>Début des qualifications</td>
+            <td>Début du shootout</td>
+            <td>Début des qualifications du week-end</td>
+          </tr>
+          <tr>
+            <td>Score max de l'exemple</td>
+            <td class="qual">+239 pts</td>
+            <td class="sprint">+371 pts</td>
+            <td class="race">+439 pts</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="footnote">
+      <b>À retenir :</b> le type de séance pilote la matrice des paris <em>et</em> le contenu de l'écran.
+      Une qualification n'affiche jamais les champs Pole / MT / DNF ; une course sprint n'affiche jamais le meilleur tour.
+      Ces champs ne sont pas désactivés visuellement : ils ne sont pas rendus.
+    </div>
+  </section>
+
+  <!-- ============================================================ -->
+  <!-- 02 — CONNEXION                                               -->
+  <!-- ============================================================ -->
+  <section class="section" id="connexion">
+    <div class="section-head">
+      <div>
+        <span class="index">02 · Entrer</span>
+        <h2>Connexion sans mot de passe</h2>
+        <p>E-mail → code OTP 6 chiffres → session 30 jours. L'onglet PWA & iOS guide l'installation avant les rappels push.</p>
+      </div>
+      <span class="count">3 écrans</span>
+    </div>
+
+    <div class="gallery">
+
+      <!-- Login e-mail -->
+      <div class="phone">
+        <div class="screen">
+          <div class="statusbar"></div>
+          <main class="login-body">
+            <div class="brand-center">
+              <div class="logo">AG</div>
+              <div>
+                <span class="wordmark">APEX<span>GRID</span></span>
+                <small>Pronostics F1</small>
+              </div>
+            </div>
+
+            <div class="auth-card">
+              <div class="tabs">
+                <div class="tab on">Connexion</div>
+                <div class="tab">PWA &amp; iOS</div>
+              </div>
+              <div class="auth-body">
+                <span class="eyebrow teal">Authentification sans mot de passe</span>
+                <h1 class="auth-title">Connexion par code</h1>
+                <p class="auth-sub">Un code à 6 chiffres, valable 10 minutes, sans magic link : le parcours reste dans la PWA.</p>
+                <label class="label">Adresse e-mail</label>
+                <div class="input">
+                  <svg class="ico"><use href="#i-mail"/></svg>
+                  <b>demo@apexgrid.local</b>
+                </div>
+                <button class="btn red" type="button">Recevoir mon code</button>
+                <div class="notice amber" style="margin-top:10px">
+                  Mode développement : Brevo n'est pas configuré, le code est écrit dans les logs du serveur.
+                </div>
+              </div>
+            </div>
+
+            <p class="tiny muted center" style="margin:0">OTP à usage unique · 5 tentatives · aucune énumération de comptes</p>
+          </main>
+        </div>
+      </div>
+
+      <!-- Login code -->
+      <div class="phone">
+        <div class="screen">
+          <div class="statusbar"></div>
+          <main class="login-body">
+            <div class="brand-center">
+              <div class="logo">AG</div>
+              <div>
+                <span class="wordmark">APEX<span>GRID</span></span>
+                <small>Pronostics F1</small>
+              </div>
+            </div>
+
+            <div class="auth-card">
+              <div class="tabs">
+                <div class="tab on">Connexion</div>
+                <div class="tab">PWA &amp; iOS</div>
+              </div>
+              <div class="auth-body">
+                <span class="eyebrow teal">Authentification sans mot de passe</span>
+                <h1 class="auth-title">Vérifie ton code</h1>
+                <p class="auth-sub">Code envoyé à demo@apexgrid.local. 5 tentatives maximum.</p>
+                <label class="label">Code à 6 chiffres</label>
+                <div class="input code">
+                  <svg class="ico"><use href="#i-key"/></svg>
+                  <span>482913</span>
+                </div>
+                <button class="btn teal" type="button">Valider le code</button>
+                <div class="auth-foot">
+                  <span>Changer d'adresse</span>
+                  <span class="link">Renvoyer dans 24 s</span>
+                </div>
+                <div class="notice info" style="margin-top:10px">
+                  Si cette adresse est valide, un code à 6 chiffres vient d'être envoyé. Il expire dans 10 minutes.
+                </div>
+              </div>
+            </div>
+          </main>
+        </div>
+      </div>
+
+      <!-- PWA guide -->
+      <div class="phone">
+        <div class="screen">
+          <div class="statusbar"></div>
+          <main class="login-body">
+            <div class="brand-center">
+              <div class="logo">AG</div>
+              <div>
+                <span class="wordmark">APEX<span>GRID</span></span>
+                <small>Pronostics F1</small>
+              </div>
+            </div>
+
+            <div class="auth-card">
+              <div class="tabs">
+                <div class="tab">Connexion</div>
+                <div class="tab on teal">PWA &amp; iOS</div>
+              </div>
+              <div class="auth-body">
+                <span class="eyebrow teal">Web Push &amp; iOS 16.4+</span>
+                <h1 class="auth-title">Installer APEX GRID</h1>
+                <p class="auth-sub">Sur iPhone et iPad, les notifications push ne fonctionnent que si l'application est ajoutée à l'écran d'accueil.</p>
+
+                <ol class="steps" style="margin-top:12px">
+                  <li>
+                    <span class="step-ico"><svg class="ico sm"><use href="#i-share"/></svg></span>
+                    <div><b>1. Ouvrir dans Safari</b><span>puis toucher l'icône Partager.</span></div>
+                  </li>
+                  <li>
+                    <span class="step-ico"><svg class="ico sm"><use href="#i-plus-square"/></svg></span>
+                    <div><b>2. Sur l'écran d'accueil</b><span>puis ouvrir l'icône APEX GRID comme une application.</span></div>
+                  </li>
+                  <li>
+                    <span class="step-ico"><svg class="ico sm"><use href="#i-bell"/></svg></span>
+                    <div><b>3. Activer les rappels</b><span>une notification unique si ta grille n'est pas validée avant le verrouillage.</span></div>
+                  </li>
+                </ol>
+
+                <div class="notice plain" style="margin-top:10px">
+                  Sur Android et ordinateur : menu du navigateur → <b>Installer l'application</b>. La demande d'autorisation ne sera faite qu'après une action volontaire.
+                </div>
+                <button class="btn ghost" type="button" style="margin-top:10px">Retour à la connexion</button>
+              </div>
+            </div>
+          </main>
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- ============================================================ -->
+  <!-- 03 — WEEK-END GP                                             -->
+  <!-- ============================================================ -->
+  <section class="section" id="weekend">
+    <div class="section-head">
+      <div>
+        <span class="index">03 · Jouer</span>
+        <h2>Week-end GP : le résumé avant la grille</h2>
+        <p>La carte de séance, le compte à rebours, les pastilles et le résumé de la grille. La version Qualifications ne montre que le top 3.</p>
+      </div>
+      <span class="count">2 écrans</span>
+    </div>
+
+    <div class="gallery">
+
+      <!-- GP course -->
+      <div class="phone">
+        <div class="screen tall">
+          <div class="statusbar"></div>
+          <header class="apphead" data-active="gp"></header>
+          <main class="body">
+            <div class="pagehead">
+              <div>
+                <span class="eyebrow">Manche 8 / 23 · Monaco</span>
+                <h1>Week-end GP</h1>
+                <p>Séance active, verrouillage et gain potentiel du week-end.</p>
+              </div>
+              <span class="badge open"><i></i>OPEN</span>
+            </div>
+
+            <section class="card">
+              <div class="row" style="margin-bottom:9px">
+                <span class="mono tiny muted" style="text-transform:uppercase;letter-spacing:.12em">Course Principale</span>
+                <span class="mono tiny muted">Saison 2026</span>
+              </div>
+
+              <div class="gp-ident">
+                <span class="gp-flag"><svg class="ico lg"><use href="#i-flag"/></svg></span>
+                <div>
+                  <h2>Grand Prix de Monaco</h2>
+                  <p>Circuit de Monaco · Horaire local (dim. 7 juin · 15:00)</p>
+                </div>
+              </div>
+
+              <div class="card flat" style="margin:0;padding:10px;border-radius:10px">
+                <div class="row">
+                  <div>
+                    <span class="mono tiny muted" style="text-transform:uppercase">Verrouillage (Course Principale) dans</span>
+                    <div class="mono strong" style="font-size:16px;margin-top:2px">02:14:36</div>
+                  </div>
+                  <button class="btn red sm" type="button">Éditer ma grille <svg class="ico sm"><use href="#i-arrow-right"/></svg></button>
+                </div>
+                <div class="divider"></div>
+                <p class="tiny muted" style="margin:0"><span class="mono teal strong">Règle :</span> Verrouillage au début des qualifications du week-end.</p>
+              </div>
+            </section>
+
+            <div class="pills">
+              <div class="pill">
+                <span class="pill-top"><b>QUALIFYING</b><i class="dot final"></i></span>
+                <strong>Qualifications</strong>
+                <span class="time">Sam. 6 juin · 16:00</span>
+              </div>
+              <div class="pill">
+                <span class="pill-top"><b>SPRINT</b><i class="dot final"></i></span>
+                <strong>Course Sprint</strong>
+                <span class="time">Sam. 6 juin · 12:00</span>
+              </div>
+              <div class="pill active">
+                <span class="pill-top"><b>RACE</b><i class="dot open"></i></span>
+                <strong>Course Principale</strong>
+                <span class="time">Dim. 7 juin · 15:00</span>
+              </div>
+            </div>
+
+            <section class="card">
+              <div class="row" style="margin-bottom:9px">
+                <div>
+                  <h2 class="strong" style="margin:0;font-size:11px">Ma Grille — Course Principale</h2>
+                  <span class="tiny muted">6 paris actifs sur cette séance</span>
+                </div>
+                <span class="mono strong teal" style="padding:4px 8px;border:1px solid rgba(0,210,190,.3);background:rgba(0,210,190,.12);border-radius:8px;font-size:9px">Max +439 pts</span>
+              </div>
+
+              <div class="grid3">
+                <div class="mini-bet">
+                  <div class="mini-top"><b>P1</b><span>2.10</span></div>
+                  <div class="mini-driver"><span class="bar" style="width:4px;height:14px;border-radius:99px;background:#3671C6"></span><span class="mini-code">VER</span></div>
+                  <span class="mini-team">Red Bull Racing</span>
+                </div>
+                <div class="mini-bet">
+                  <div class="mini-top"><b>P2</b><span>2.35</span></div>
+                  <div class="mini-driver"><span class="bar" style="width:4px;height:14px;border-radius:99px;background:#FF8000"></span><span class="mini-code">NOR</span></div>
+                  <span class="mini-team">McLaren</span>
+                </div>
+                <div class="mini-bet">
+                  <div class="mini-top"><b>P3</b><span>3.20</span></div>
+                  <div class="mini-driver"><span class="bar" style="width:4px;height:14px;border-radius:99px;background:#E8002D"></span><span class="mini-code">LEC</span></div>
+                  <span class="mini-team">Ferrari</span>
+                </div>
+              </div>
+
+              <div class="chips-line" style="padding-top:8px;margin-top:9px;border-top:1px solid var(--border)">
+                <span class="fact-chip">POLE : <strong>VER</strong></span>
+                <span class="fact-chip">MT : <strong>NOR</strong></span>
+                <span class="fact-chip">DNF : <strong>OCO</strong></span>
+              </div>
+            </section>
+          </main>
+          <nav class="bottomnav" data-active="gp"></nav>
+        </div>
+      </div>
+
+      <!-- GP qualifs -->
+      <div class="phone">
+        <div class="screen tall">
+          <div class="statusbar"></div>
+          <header class="apphead" data-active="gp"></header>
+          <main class="body">
+            <div class="pagehead">
+              <div>
+                <span class="eyebrow">Manche 8 / 23 · Monaco</span>
+                <h1>Week-end GP</h1>
+                <p>Séance active, verrouillage et gain potentiel du week-end.</p>
+              </div>
+              <span class="badge open"><i></i>OPEN</span>
+            </div>
+
+            <section class="card">
+              <div class="row" style="margin-bottom:9px">
+                <span class="mono tiny muted" style="text-transform:uppercase;letter-spacing:.12em">Qualifications</span>
+                <span class="mono tiny muted">Saison 2026</span>
+              </div>
+
+              <div class="gp-ident">
+                <span class="gp-flag"><svg class="ico lg"><use href="#i-flag"/></svg></span>
+                <div>
+                  <h2>Grand Prix de Monaco</h2>
+                  <p>Circuit de Monaco · Horaire local (sam. 6 juin · 16:00)</p>
+                </div>
+              </div>
+
+              <div class="card flat" style="margin:0;padding:10px;border-radius:10px">
+                <div class="row">
+                  <div>
+                    <span class="mono tiny muted" style="text-transform:uppercase">Verrouillage (Qualifications) dans</span>
+                    <div class="mono strong" style="font-size:16px;margin-top:2px">00:42:18</div>
+                  </div>
+                  <button class="btn red sm" type="button">Créer ma grille <svg class="ico sm"><use href="#i-arrow-right"/></svg></button>
+                </div>
+                <div class="divider"></div>
+                <p class="tiny muted" style="margin:0"><span class="mono teal strong">Règle :</span> Verrouillage au début des qualifications.</p>
+              </div>
+            </section>
+
+            <div class="pills">
+              <div class="pill active">
+                <span class="pill-top"><b>QUALIFYING</b><i class="dot open"></i></span>
+                <strong>Qualifications</strong>
+                <span class="time">Sam. 6 juin · 16:00</span>
+              </div>
+              <div class="pill">
+                <span class="pill-top"><b>SPRINT</b><i class="dot locked"></i></span>
+                <strong>Course Sprint</strong>
+                <span class="time">Sam. 6 juin · 12:00</span>
+              </div>
+              <div class="pill">
+                <span class="pill-top"><b>RACE</b><i class="dot locked"></i></span>
+                <strong>Course Principale</strong>
+                <span class="time">Dim. 7 juin · 15:00</span>
+              </div>
+            </div>
+
+            <section class="card">
+              <div class="row" style="margin-bottom:9px">
+                <div>
+                  <h2 class="strong" style="margin:0;font-size:11px">Ma Grille — Qualifications</h2>
+                  <span class="tiny muted">3 paris actifs sur cette séance</span>
+                </div>
+                <span class="mono tiny muted" style="padding:4px 8px;border:1px solid var(--border);border-radius:8px">Aucune grille</span>
+              </div>
+
+              <div class="grid3">
+                <div class="mini-bet empty">
+                  <div class="mini-top"><b>P1</b><span>2.10</span></div>
+                  <div class="mini-driver"><span class="mini-code">—</span></div>
+                  <span class="mini-team">Choisir</span>
+                </div>
+                <div class="mini-bet empty">
+                  <div class="mini-top"><b>P2</b><span>2.35</span></div>
+                  <div class="mini-driver"><span class="mini-code">—</span></div>
+                  <span class="mini-team">Choisir</span>
+                </div>
+                <div class="mini-bet empty">
+                  <div class="mini-top"><b>P3</b><span>3.20</span></div>
+                  <div class="mini-driver"><span class="mini-code">—</span></div>
+                  <span class="mini-team">Choisir</span>
+                </div>
+              </div>
+
+              <p class="mono tiny muted" style="margin:8px 0 0;padding:7px 9px;border:1px solid var(--border);border-radius:8px;background:var(--bgMain)">
+                Qualifications : uniquement le top 3 (P1, P2, P3).
+              </p>
+
+              <div class="row" style="margin-top:8px;padding:8px 9px;border:1px dashed var(--border);border-radius:9px;background:var(--bgMain)">
+                <span class="tiny muted">Aucune grille enregistrée pour cette séance.</span>
+                <span class="tiny strong teal nowrap">Commencer →</span>
+              </div>
+            </section>
+          </main>
+          <nav class="bottomnav" data-active="gp"></nav>
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- ============================================================ -->
+  <!-- 04 — MA GRILLE + PICKER                                      -->
+  <!-- ============================================================ -->
+  <section class="section" id="grille">
+    <div class="section-head">
+      <div>
+        <span class="index">04 · Pronostiquer</span>
+        <h2>Ma Grille et la feuille de sélection</h2>
+        <p>Le face-à-face complet est en haut de la planche. Ici, la feuille de pilotes : recherche, cotes triées et échange sans doublon.</p>
+      </div>
+      <span class="count">1 écran + le focus</span>
+    </div>
+
+    <div class="gallery">
+      <div class="phone">
+        <div class="screen tall" style="position:relative">
+          <div class="statusbar"></div>
+          <header class="apphead" data-active="grid"></header>
+          <main class="body">
+            <div class="pagehead">
+              <div>
+                <span class="eyebrow">Vue 02 · Pronostics</span>
+                <h1>Ma Grille — Course Principale</h1>
+                <p>P1 des qualifications · 6 paris disponibles</p>
+              </div>
+              <span class="badge open"><i></i>OPEN</span>
+            </div>
+
+            <div class="pills">
+              <div class="pill"><span class="pill-top"><b>QUALIFYING</b><i class="dot final"></i></span><strong>Qualifications</strong><span class="time">Sam. 6 juin · 16:00</span></div>
+              <div class="pill"><span class="pill-top"><b>SPRINT</b><i class="dot final"></i></span><strong>Course Sprint</strong><span class="time">Sam. 6 juin · 12:00</span></div>
+              <div class="pill active"><span class="pill-top"><b>RACE</b><i class="dot open"></i></span><strong>Course Principale</strong><span class="time">Dim. 7 juin · 15:00</span></div>
+            </div>
+
+            <section class="card">
+              <div class="card-head">
+                <h2 class="mono-label">Podium</h2>
+                <span class="meta">Sans doublon · exact 125 %</span>
+              </div>
+              <div class="bet">
+                <span class="bet-key">P1</span>
+                <span class="team-bar" style="background:#3671C6"></span>
+                <span class="bet-main"><span class="bet-name">Max Verstappen <em>#1</em></span><span class="bet-sub">Red Bull Racing • Base 25 × 125 %</span></span>
+                <span class="bet-right"><b class="odd">2.10</b><span class="pts">+66 pts</span></span>
+              </div>
+              <div class="bet">
+                <span class="bet-key">P2</span>
+                <span class="team-bar" style="background:#FF8000"></span>
+                <span class="bet-main"><span class="bet-name">Lando Norris <em>#4</em></span><span class="bet-sub">McLaren • Base 25 × 125 %</span></span>
+                <span class="bet-right"><b class="odd">2.35</b><span class="pts">+73 pts</span></span>
+              </div>
+              <div class="bet">
+                <span class="bet-key">P3</span>
+                <span class="team-bar" style="background:#E8002D"></span>
+                <span class="bet-main"><span class="bet-name">Charles Leclerc <em>#16</em></span><span class="bet-sub">Ferrari • Base 25 × 125 %</span></span>
+                <span class="bet-right"><b class="odd">3.20</b><span class="pts">+100 pts</span></span>
+              </div>
+            </section>
+
+            <section class="card">
+              <div class="card-head">
+                <h2 class="mono-label">Faits de séance</h2>
+                <span class="meta">P1 des qualifications</span>
+              </div>
+              <div class="bet">
+                <span class="bet-key">POLE</span>
+                <span class="team-bar" style="background:#3671C6"></span>
+                <span class="bet-main"><span class="bet-name">Max Verstappen <em>#1</em></span><span class="bet-sub">Red Bull Racing • Base 15 × 100 %</span></span>
+                <span class="bet-right"><b class="odd">1.85</b><span class="pts">+28 pts</span></span>
+              </div>
+              <div class="bet">
+                <span class="bet-key">MT</span>
+                <span class="team-bar" style="background:#FF8000"></span>
+                <span class="bet-main"><span class="bet-name">Lando Norris <em>#4</em></span><span class="bet-sub">McLaren • Base 15 × 100 % • finisher requis</span></span>
+                <span class="bet-right"><b class="odd">4.50</b><span class="pts">+68 pts</span></span>
+              </div>
+            </section>
+          </main>
+          <nav class="bottomnav" data-active="grid"></nav>
+
+          <!-- Bottom sheet -->
+          <div class="sheet-overlay">
+            <div class="sheet">
+              <div class="sheet-head">
+                <div>
+                  <span class="eyebrow teal">Sélection pilote · POLE</span>
+                  <h2>Pole (P1 des qualifications)</h2>
+                  <p>Base 15 × 100 %</p>
+                </div>
+                <button class="iconbtn" type="button" aria-label="Fermer"><svg class="ico"><use href="#i-x"/></svg></button>
+              </div>
+              <div class="sheet-search">
+                <div class="input">
+                  <svg class="ico"><use href="#i-search"/></svg>
+                  <span style="color:var(--textMain)">ver</span>
+                </div>
+              </div>
+              <div class="sheet-list">
+                <div class="driver-opt selected">
+                  <span class="dleft">
+                    <span class="bar" style="background:#3671C6"></span>
+                    <span>
+                      <span class="dname">Max Verstappen <em>#1</em></span>
+                      <span class="dteam">Red Bull Racing</span>
+                    </span>
+                  </span>
+                  <span class="dright">1.85</span>
+                </div>
+                <div class="driver-opt">
+                  <span class="dleft">
+                    <span class="bar" style="background:#FF8000"></span>
+                    <span>
+                      <span class="dname">Lando Norris <em>#4</em> <span class="swap">Déjà en P2 (échange)</span></span>
+                      <span class="dteam">McLaren</span>
+                    </span>
+                  </span>
+                  <span class="dright">2.60</span>
+                </div>
+                <div class="driver-opt">
+                  <span class="dleft">
+                    <span class="bar" style="background:#E8002D"></span>
+                    <span>
+                      <span class="dname">Charles Leclerc <em>#16</em></span>
+                      <span class="dteam">Ferrari</span>
+                    </span>
+                  </span>
+                  <span class="dright">3.10</span>
+                </div>
+                <div class="driver-opt">
+                  <span class="dleft">
+                    <span class="bar" style="background:#FF8000"></span>
+                    <span>
+                      <span class="dname">Oscar Piastri <em>#81</em></span>
+                      <span class="dteam">McLaren</span>
+                    </span>
+                  </span>
+                  <span class="dright">4.20</span>
+                </div>
+                <div class="driver-opt">
+                  <span class="dleft">
+                    <span class="bar" style="background:#27F4D2"></span>
+                    <span>
+                      <span class="dname">George Russell <em>#63</em></span>
+                      <span class="dteam">Mercedes</span>
+                    </span>
+                  </span>
+                  <span class="dright">4.80</span>
+                </div>
+                <div class="driver-opt">
+                  <span class="dleft">
+                    <span class="bar" style="background:#E8002D"></span>
+                    <span>
+                      <span class="dname">Lewis Hamilton <em>#44</em></span>
+                      <span class="dteam">Ferrari</span>
+                    </span>
+                  </span>
+                  <span class="dright">5.50</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================================================ -->
+  <!-- 05 — LIGUES + CALENDRIER                                     -->
+  <!-- ============================================================ -->
+  <section class="section" id="suivi">
+    <div class="section-head">
+      <div>
+        <span class="index">05 · Suivre</span>
+        <h2>Ligues et calendrier de la saison</h2>
+        <p>Classement, code d'invitation et grilles des membres. Les choix des autres sont masqués tant que la séance est OPEN.</p>
+      </div>
+      <span class="count">2 écrans</span>
+    </div>
+
+    <div class="gallery">
+
+      <!-- Ligues -->
+      <div class="phone">
+        <div class="screen tall" style="height:1020px">
+          <div class="statusbar"></div>
+          <header class="apphead" data-active="leagues"></header>
+          <main class="body">
+            <div class="pagehead">
+              <div>
+                <span class="eyebrow">Vue 03 · Entre amis</span>
+                <h1>Ligues</h1>
+                <p>Classement de la saison et grilles des membres.</p>
+              </div>
+              <span class="mono tiny muted" style="padding:4px 8px;border:1px solid var(--border);border-radius:999px">Saison 2026</span>
+            </div>
+
+            <div class="league-chips">
+              <span class="lchip active">Paddock Trappes</span>
+              <span class="lchip">Les Copains</span>
+              <span class="lchip add">＋ Créer / Rejoindre</span>
+            </div>
+
+            <div class="invite-row">
+              <span class="invite"><svg class="ico sm"><use href="#i-copy"/></svg>TRP26F1A</span>
+              <span class="mono tiny muted">4 membres</span>
+            </div>
+
+            <section class="card" style="padding:0;overflow:hidden">
+              <div class="rank-head">
+                <span>Classement · dernier FINAL, puis A→Z</span>
+                <span>Points saison</span>
+              </div>
+              <div style="padding:0 13px">
+                <div class="rank-row me">
+                  <div class="rank-left">
+                    <span class="rank-num first">1</span>
+                    <span class="rank-avatar me">FL</span>
+                    <div>
+                      <span class="rank-name">Florian <span class="tag-me">Moi</span> <svg class="ico sm crown"><use href="#i-crown"/></svg></span>
+                      <span class="rank-sub">Dernier FINAL : 74 pts</span>
+                    </div>
+                  </div>
+                  <span class="rank-pts">318 pts</span>
+                </div>
+                <div class="rank-row">
+                  <div class="rank-left">
+                    <span class="rank-num">2</span>
+                    <span class="rank-avatar">TH</span>
+                    <div>
+                      <span class="rank-name">Thomas</span>
+                      <span class="rank-sub">Dernier FINAL : 68 pts</span>
+                    </div>
+                  </div>
+                  <span class="rank-pts">296 pts</span>
+                </div>
+                <div class="rank-row">
+                  <div class="rank-left">
+                    <span class="rank-num">3</span>
+                    <span class="rank-avatar">CH</span>
+                    <div>
+                      <span class="rank-name">Chloé</span>
+                      <span class="rank-sub">Dernier FINAL : 61 pts</span>
+                    </div>
+                  </div>
+                  <span class="rank-pts">281 pts</span>
+                </div>
+                <div class="rank-row">
+                  <div class="rank-left">
+                    <span class="rank-num">4</span>
+                    <span class="rank-avatar">AX</span>
+                    <div>
+                      <span class="rank-name">Alex</span>
+                      <span class="rank-sub">Dernier FINAL : 47 pts</span>
+                    </div>
+                  </div>
+                  <span class="rank-pts">240 pts</span>
+                </div>
+              </div>
+            </section>
+
+            <div class="pills">
+              <div class="pill"><span class="pill-top"><b>QUALIFYING</b><i class="dot final"></i></span><strong>Qualifications</strong><span class="time">Sam. 6 juin · 16:00</span></div>
+              <div class="pill"><span class="pill-top"><b>SPRINT</b><i class="dot final"></i></span><strong>Course Sprint</strong><span class="time">Sam. 6 juin · 12:00</span></div>
+              <div class="pill active"><span class="pill-top"><b>RACE</b><i class="dot final"></i></span><strong>Course Principale</strong><span class="time">Dim. 7 juin · 15:00</span></div>
+            </div>
+
+            <section class="card">
+              <div class="row" style="margin-bottom:8px">
+                <div>
+                  <h2 class="strong" style="margin:0;font-size:11px">Grilles — Course Principale</h2>
+                  <p class="tiny muted" style="margin:2px 0 0">Statut FINAL : grilles visibles par les membres de la ligue.</p>
+                </div>
+                <span class="badge final"><i></i>FINAL</span>
+              </div>
+
+              <article class="member me">
+                <div class="member-head">
+                  <div class="member-id">
+                    <span class="rank-num">#1</span>
+                    <span class="rank-avatar me">FL</span>
+                    <div>
+                      <span class="member-name">Florian <span class="tag-me">Moi</span> <svg class="ico sm crown"><use href="#i-crown"/></svg></span>
+                    </div>
+                  </div>
+                  <span class="status-mini ok">Validée</span>
+                </div>
+                <div class="member-picks">
+                  <span class="pick"><b>P1</b><span><i class="bar" style="background:#3671C6"></i>VER</span></span>
+                  <span class="pick"><b>P2</b><span><i class="bar" style="background:#FF8000"></i>NOR</span></span>
+                  <span class="pick"><b>P3</b><span><i class="bar" style="background:#E8002D"></i>LEC</span></span>
+                </div>
+                <div class="chips-line">
+                  <span class="fact-chip">POLE : <strong>VER</strong></span>
+                  <span class="fact-chip">MT : <strong>NOR</strong></span>
+                  <span class="fact-chip">DNF : <strong>OCO</strong></span>
+                </div>
+              </article>
+
+              <article class="member">
+                <div class="member-head">
+                  <div class="member-id">
+                    <span class="rank-num">#2</span>
+                    <span class="rank-avatar">TH</span>
+                    <div><span class="member-name">Thomas</span></div>
+                  </div>
+                  <span class="status-mini ok">Validée</span>
+                </div>
+                <div class="member-picks">
+                  <span class="pick"><b>P1</b><span><i class="bar" style="background:#FF8000"></i>NOR</span></span>
+                  <span class="pick"><b>P2</b><span><i class="bar" style="background:#3671C6"></i>VER</span></span>
+                  <span class="pick"><b>P3</b><span><i class="bar" style="background:#FF8000"></i>PIA</span></span>
+                </div>
+                <div class="chips-line">
+                  <span class="fact-chip">POLE : <strong>NOR</strong></span>
+                  <span class="fact-chip">MT : <strong>PIA</strong></span>
+                  <span class="fact-chip">DNF : <strong>HUL</strong></span>
+                </div>
+              </article>
+
+              <article class="member">
+                <div class="member-head">
+                  <div class="member-id">
+                    <span class="rank-num">#3</span>
+                    <span class="rank-avatar">CH</span>
+                    <div><span class="member-name">Chloé</span></div>
+                  </div>
+                  <span class="status-mini wait">En attente</span>
+                </div>
+                <p class="tiny muted" style="margin:8px 0 0;padding:7px 8px;border:1px dashed var(--border);border-radius:8px;background:var(--surface)">
+                  Aucune grille enregistrée pour cette séance.
+                </p>
+              </article>
+            </section>
+          </main>
+          <nav class="bottomnav" data-active="leagues"></nav>
+        </div>
+      </div>
+
+      <!-- Calendrier -->
+      <div class="phone">
+        <div class="screen tall" style="height:1020px">
+          <div class="statusbar"></div>
+          <header class="apphead" data-active="calendar"></header>
+          <main class="body">
+            <div class="pagehead">
+              <div>
+                <span class="eyebrow">Vue 04 · Saison 2026</span>
+                <h1>Calendrier</h1>
+                <p>Manches passées, en cours et à venir, dans le fuseau de ton navigateur.</p>
+              </div>
+              <span class="mono tiny muted" style="padding:4px 8px;border:1px solid var(--border);border-radius:999px">23 manches</span>
+            </div>
+
+            <div class="group-head">
+              <div>
+                <h2><span class="live-dot"></span>Manche en cours</h2>
+                <p>Séances ouvertes ou en cours de week-end.</p>
+              </div>
+              <span class="gcount">1</span>
+            </div>
+
+            <article class="gp-card">
+              <div class="gp-line">
+                <span class="round">R08</span>
+                <div style="min-width:0">
+                  <h3>Grand Prix de Monaco</h3>
+                  <p class="loc"><svg class="ico sm" style="margin-top:1px"><use href="#i-map-pin"/></svg>Circuit de Monaco · Monaco</p>
+                </div>
+              </div>
+              <div class="gp-meta">
+                <span class="when"><svg class="ico sm"><use href="#i-clock"/></svg><b>dim. 7 juin · 15:00</b></span>
+                <span class="badge open"><i></i>OPEN</span>
+                <span class="points"><svg class="ico sm"><use href="#i-check"/></svg>+38 pts provisoire</span>
+              </div>
+              <div class="sessions3">
+                <div class="sess"><span class="sess-top"><b>QUALIFYING</b><i class="dot final"></i></span><span class="sess-name">Qualifications</span><span class="sess-time">sam. 6 juin · 16:00</span></div>
+                <div class="sess"><span class="sess-top"><b>SPRINT</b><i class="dot final"></i></span><span class="sess-name">Course Sprint</span><span class="sess-time">sam. 6 juin · 12:00</span></div>
+                <div class="sess can"><span class="sess-top"><b>RACE</b><i class="dot open"></i></span><span class="sess-name">Course Principale</span><span class="sess-time">dim. 7 juin · 15:00</span></div>
+              </div>
+              <div class="gp-foot">
+                <span class="see-link">Voir le week-end <svg class="ico sm"><use href="#i-chevron-right"/></svg></span>
+              </div>
+            </article>
+
+            <div class="group-head">
+              <div>
+                <h2><svg class="ico sm muted"><use href="#i-calendar"/></svg>Manches à venir</h2>
+                <p>Verrouillage à l'heure locale de chaque séance.</p>
+              </div>
+              <span class="gcount">2</span>
+            </div>
+
+            <article class="gp-card">
+              <div class="gp-line">
+                <span class="round">R09</span>
+                <div style="min-width:0">
+                  <h3>Grand Prix du Canada</h3>
+                  <p class="loc"><svg class="ico sm" style="margin-top:1px"><use href="#i-map-pin"/></svg>Circuit Gilles Villeneuve · Canada</p>
+                </div>
+              </div>
+              <div class="gp-meta">
+                <span class="when"><svg class="ico sm"><use href="#i-clock"/></svg><b>dim. 14 juin · 20:00</b></span>
+                <span class="badge locked"><i></i>LOCKED</span>
+              </div>
+              <div class="sessions3">
+                <div class="sess"><span class="sess-top"><b>QUALIFYING</b><i class="dot locked"></i></span><span class="sess-name">Qualifications</span><span class="sess-time">sam. 13 juin · 22:00</span></div>
+                <div class="sess"><span class="sess-top"><b>SPRINT</b><i class="dot locked"></i></span><span class="sess-name">Course Sprint</span><span class="sess-time">sam. 13 juin · 18:00</span></div>
+                <div class="sess"><span class="sess-top"><b>RACE</b><i class="dot locked"></i></span><span class="sess-name">Course Principale</span><span class="sess-time">dim. 14 juin · 20:00</span></div>
+              </div>
+            </article>
+
+            <article class="gp-card">
+              <div class="gp-line">
+                <span class="round">R10</span>
+                <div style="min-width:0">
+                  <h3>Grand Prix d'Autriche</h3>
+                  <p class="loc"><svg class="ico sm" style="margin-top:1px"><use href="#i-map-pin"/></svg>Red Bull Ring · Autriche</p>
+                </div>
+              </div>
+              <div class="gp-meta">
+                <span class="when"><svg class="ico sm"><use href="#i-clock"/></svg><b>dim. 21 juin · 15:00</b></span>
+                <span class="badge locked"><i></i>LOCKED</span>
+              </div>
+            </article>
+
+            <div class="group-head">
+              <div>
+                <h2><svg class="ico sm muted"><use href="#i-calendar"/></svg>Manches passées</h2>
+                <p>Résultats et grilles en lecture seule.</p>
+              </div>
+              <span class="gcount">1</span>
+            </div>
+
+            <article class="gp-card">
+              <div class="gp-line">
+                <span class="round">R07</span>
+                <div style="min-width:0">
+                  <h3>Grand Prix d'Espagne</h3>
+                  <p class="loc"><svg class="ico sm" style="margin-top:1px"><use href="#i-map-pin"/></svg>Circuit de Barcelona-Catalunya · Espagne</p>
+                </div>
+              </div>
+              <div class="gp-meta">
+                <span class="when"><svg class="ico sm"><use href="#i-clock"/></svg><b>dim. 31 mai · 15:00</b></span>
+                <span class="badge final"><i></i>FINAL</span>
+                <span class="points"><svg class="ico sm"><use href="#i-check"/></svg>+74 pts</span>
+              </div>
+              <div class="gp-foot">
+                <div class="podium">
+                  <span class="plabel"><svg class="ico sm" style="color:var(--amber)"><use href="#i-trophy"/></svg>Podium</span>
+                  <span class="pd"><i style="background:#3671C6"></i><small>P1</small><strong>VER</strong></span>
+                  <span class="pd"><i style="background:#FF8000"></i><small>P2</small><strong>NOR</strong></span>
+                  <span class="pd"><i style="background:#E8002D"></i><small>P3</small><strong>LEC</strong></span>
+                </div>
+                <span class="see-link">Voir le week-end <svg class="ico sm"><use href="#i-chevron-right"/></svg></span>
+              </div>
+            </article>
+          </main>
+          <nav class="bottomnav" data-active="calendar"></nav>
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- ============================================================ -->
+  <!-- 06 — ADMIN                                                   -->
+  <!-- ============================================================ -->
+  <section class="section" id="admin">
+    <div class="section-head">
+      <div>
+        <span class="index">06 · Administrer</span>
+        <h2>Admin : cotes, résultats, FINAL</h2>
+        <p>Écran réservé aux adresses de <code class="mono">ADMIN_EMAILS</code>. Cotes bornées, immuables après publication, résultat manuel prioritaire.</p>
+      </div>
+      <span class="count">1 écran</span>
+    </div>
+
+    <div class="gallery">
+      <div class="phone">
+        <div class="screen tall" style="height:1090px">
+          <div class="statusbar"></div>
+          <header class="apphead" data-active="admin"></header>
+          <main class="body">
+            <div class="pagehead">
+              <div>
+                <span class="eyebrow">Vue 05 · Restreinte</span>
+                <h1>Administration</h1>
+                <p>Cotes, résultats et passage en FINAL.</p>
+              </div>
+              <span class="mono tiny muted" style="padding:4px 8px;border:1px solid var(--border);border-radius:999px">Saison 2026</span>
+            </div>
+
+            <section class="card">
+              <div class="row">
+                <div>
+                  <span class="mono tiny muted" style="text-transform:uppercase;letter-spacing:.1em">Manche 8 · Course Principale</span>
+                  <h2 class="strong" style="margin:2px 0 0;font-size:11px">Grand Prix de Monaco</h2>
+                  <p class="tiny muted" style="margin:2px 0 0">Verrouillage : dim. 7 juin · 15:00 · Cotes : publiées</p>
+                </div>
+                <span class="badge provisional"><i></i>PROVISIONAL</span>
+              </div>
+            </section>
+
+            <section class="card">
+              <div class="row" style="margin-bottom:8px">
+                <div>
+                  <h2 class="strong" style="margin:0;font-size:11px">1. Cotes pilotes</h2>
+                  <p class="tiny muted" style="margin:2px 0 0">Bornées 1.25 – 15.00 · immuables dès publication. Statut : publiées.</p>
+                </div>
+                <span class="mono tiny" style="padding:4px 7px;border:1px solid rgba(0,210,190,.3);background:rgba(0,210,190,.1);border-radius:7px;color:var(--telemetry)">Immuables</span>
+              </div>
+
+              <div class="admin-row">
+                <div class="admin-driver"><span class="bar" style="background:#3671C6"></span><b>VER</b><span>Max Verstappen</span></div>
+                <div class="odds-grid">
+                  <span class="odds-cell"><label>Podium</label><span class="odds-val">2.10</span></span>
+                  <span class="odds-cell"><label>Pole</label><span class="odds-val">1.85</span></span>
+                  <span class="odds-cell"><label>MT</label><span class="odds-val">3.40</span></span>
+                  <span class="odds-cell"><label>DNF</label><span class="odds-val">9.50</span></span>
+                </div>
+              </div>
+              <div class="admin-row">
+                <div class="admin-driver"><span class="bar" style="background:#FF8000"></span><b>NOR</b><span>Lando Norris</span></div>
+                <div class="odds-grid">
+                  <span class="odds-cell"><label>Podium</label><span class="odds-val">2.35</span></span>
+                  <span class="odds-cell"><label>Pole</label><span class="odds-val">2.60</span></span>
+                  <span class="odds-cell"><label>MT</label><span class="odds-val">4.50</span></span>
+                  <span class="odds-cell"><label>DNF</label><span class="odds-val">8.00</span></span>
+                </div>
+              </div>
+              <div class="admin-row">
+                <div class="admin-driver"><span class="bar" style="background:#E8002D"></span><b>LEC</b><span>Charles Leclerc</span></div>
+                <div class="odds-grid">
+                  <span class="odds-cell"><label>Podium</label><span class="odds-val">3.20</span></span>
+                  <span class="odds-cell"><label>Pole</label><span class="odds-val">3.10</span></span>
+                  <span class="odds-cell"><label>MT</label><span class="odds-val">5.20</span></span>
+                  <span class="odds-cell"><label>DNF</label><span class="odds-val">7.20</span></span>
+                </div>
+              </div>
+              <p class="tiny muted center" style="margin:8px 0 0">+ 17 autres pilotes dans la liste complète</p>
+            </section>
+
+            <section class="card">
+              <div class="row" style="margin-bottom:8px">
+                <div>
+                  <h2 class="strong" style="margin:0;font-size:11px">2. Résultats et scores</h2>
+                  <p class="tiny muted" style="margin:2px 0 0">Dernier résultat JOLPICA · hash 9f2c1a… · 42 grille(s) scorée(s).</p>
+                </div>
+                <span class="mono tiny muted" style="padding:3px 7px;border:1px solid var(--border);border-radius:7px">PROVISIONAL</span>
+              </div>
+
+              <div class="grid3">
+                <div class="odds-cell"><span style="font-size:7.5px;font-weight:700;color:var(--textMuted)">P1 officiel</span><span class="select">VER <svg class="ico sm"><use href="#i-chevrondown"/></svg></span></div>
+                <div class="odds-cell"><span style="font-size:7.5px;font-weight:700;color:var(--textMuted)">P2 officiel</span><span class="select">NOR <svg class="ico sm"><use href="#i-chevrondown"/></svg></span></div>
+                <div class="odds-cell"><span style="font-size:7.5px;font-weight:700;color:var(--textMuted)">P3 officiel</span><span class="select">LEC <svg class="ico sm"><use href="#i-chevrondown"/></svg></span></div>
+              </div>
+
+              <div class="grid2" style="margin-top:6px">
+                <div class="odds-cell"><span style="font-size:7.5px;font-weight:700;color:var(--textMuted)">Pole</span><span class="select">VER <svg class="ico sm"><use href="#i-chevrondown"/></svg></span></div>
+                <div class="odds-cell"><span style="font-size:7.5px;font-weight:700;color:var(--textMuted)">Meilleur tour</span><span class="select">NOR <svg class="ico sm"><use href="#i-chevrondown"/></svg></span></div>
+              </div>
+
+              <div class="chips-line" style="margin-top:8px">
+                <span class="fact-chip" style="border-color:rgba(251,113,133,.4);background:rgba(251,113,133,.1);color:#FECDD3">DNF · <strong>OCO</strong></span>
+                <span class="fact-chip">DNF · <strong>BOR</strong></span>
+              </div>
+
+              <div class="actions">
+                <button class="btn red sm" type="button">Enregistrer le résultat</button>
+                <button class="btn dark sm" type="button">Forcer recalcul</button>
+                <button class="btn dark sm" type="button">Récupérer Jolpica</button>
+                <button class="btn green sm" type="button">Passer en FINAL</button>
+              </div>
+
+              <div class="notice plain" style="margin-top:9px;font-family:var(--mono)">
+                Podium : <strong style="color:var(--textMain)">VER • NOR • LEC</strong> · Pole : <strong style="color:var(--textMain)">VER</strong> · MT : <strong style="color:var(--textMain)">NOR</strong> · DNF : <strong style="color:#FDA4AF">OCO, BOR</strong>
+              </div>
+            </section>
+
+            <div class="notice plain" style="display:flex;gap:7px;align-items:flex-start">
+              <svg class="ico sm teal" style="margin-top:1px"><use href="#i-shield"/></svg>
+              <span>Les cotes publiées sont immuables. Un résultat manuel remplace la récupération Jolpica et sert de référence jusqu'à la prochaine correction admin. Un passage en FINAL n'est plus recalculé automatiquement.</span>
+            </div>
+          </main>
+          <nav class="bottomnav" data-active="admin"></nav>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================================================ -->
+  <!-- 07 — ETATS & ANNEXES                                         -->
+  <!-- ============================================================ -->
+  <section class="section" id="etats">
+    <div class="section-head">
+      <div>
+        <span class="index">07 · Aux limites</span>
+        <h2>États vides, 404, hors ligne</h2>
+        <p>Les écrans que l'on oublie souvent : ligue vide, calendrier vide, page introuvable, repli hors ligne autonome.</p>
+      </div>
+      <span class="count">3 écrans</span>
+    </div>
+
+    <div class="gallery">
+
+      <!-- Empty states -->
+      <div class="phone">
+        <div class="screen">
+          <div class="statusbar"></div>
+          <header class="apphead" data-active="leagues"></header>
+          <main class="body">
+            <div class="pagehead">
+              <div>
+                <span class="eyebrow">Vue 03 · Entre amis</span>
+                <h1>Ligues</h1>
+                <p>Classement de la saison et grilles des membres.</p>
+              </div>
+              <span class="mono tiny muted" style="padding:4px 8px;border:1px solid var(--border);border-radius:999px">Saison 2026</span>
+            </div>
+
+            <section class="card">
+              <span style="display:grid;place-items:center;width:40px;height:40px;border-radius:11px;border:1px solid rgba(0,210,190,.3);background:rgba(0,210,190,.1);color:var(--telemetry)">
+                <svg class="ico lg"><use href="#i-users"/></svg>
+              </span>
+              <h2 class="strong" style="margin:9px 0 0;font-size:12px">Aucune ligue pour l'instant</h2>
+              <p class="tiny muted" style="margin:4px 0 0;line-height:1.55">Crée une ligue privée ou rejoins tes amis avec un code à 8 caractères. Les grilles des membres sont masquées avant le verrouillage.</p>
+              <button class="btn red sm" type="button" style="margin-top:10px">＋ Créer / Rejoindre</button>
+            </section>
+
+            <section class="card">
+              <span style="display:grid;place-items:center;width:40px;height:40px;border-radius:11px;border:1px solid var(--border);background:var(--bgMain);color:var(--textMuted)">
+                <svg class="ico lg"><use href="#i-calendar"/></svg>
+              </span>
+              <h2 class="strong" style="margin:9px 0 0;font-size:12px">Calendrier vide</h2>
+              <p class="tiny muted" style="margin:4px 0 0;line-height:1.55">La synchronisation Jolpica remplira la saison 2026. En développement, lance <span class="mono" style="color:var(--textMain)">npm run db:seed</span>.</p>
+            </section>
+
+            <div class="notice plain">
+              Aucune donnée fictive n'est affichée : un état vide reste un état vide.
+            </div>
+          </main>
+          <nav class="bottomnav" data-active="leagues"></nav>
+        </div>
+      </div>
+
+      <!-- 404 -->
+      <div class="phone">
+        <div class="screen">
+          <div class="statusbar"></div>
+          <main class="utility-body">
+            <div class="brand-center" style="padding:0">
+              <div class="logo">AG</div>
+              <div>
+                <span class="wordmark">APEX<span>GRID</span></span>
+                <small>Pronostics F1</small>
+              </div>
+            </div>
+
+            <div class="utility-card">
+              <span class="utility-ico"><svg class="ico lg"><use href="#i-search"/></svg></span>
+              <p class="tag-404">Erreur 404</p>
+              <h1>Page introuvable</h1>
+              <p>Cette adresse n'existe pas ou a changé. Retourne au week-end en cours pour reprendre tes pronostics.</p>
+              <button class="btn red" type="button"><svg class="ico sm"><use href="#i-arrow-left"/></svg>Retour à l'application</button>
+            </div>
+          </main>
+        </div>
+      </div>
+
+      <!-- Offline -->
+      <div class="phone">
+        <div class="screen">
+          <div class="statusbar"></div>
+          <main class="utility-body">
+            <div class="brand-center" style="padding:0">
+              <div class="logo">AG</div>
+              <div>
+                <span class="wordmark">APEX<span>GRID</span></span>
+                <small>Pronostics F1</small>
+              </div>
+            </div>
+
+            <div class="utility-card">
+              <span class="utility-ico amber"><svg class="ico lg"><use href="#i-wifi-off"/></svg></span>
+              <h1>Hors ligne</h1>
+              <p>Impossible de joindre APEX GRID. Vérifie ta connexion, puis réessaie : les grilles et résultats sont chargés depuis le serveur.</p>
+              <button class="btn red" type="button">Réessayer</button>
+              <button class="btn ghost" type="button" style="margin-top:7px">Ouvrir APEX GRID</button>
+            </div>
+
+            <div class="utility-note">
+              Aucune page privée n'est mise en cache sur cet appareil. C'est volontaire : les données de compte restent protégées.
+            </div>
+          </main>
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- ============================================================ -->
+  <!-- 08 — DESKTOP                                                 -->
+  <!-- ============================================================ -->
+  <section class="section" id="desktop">
+    <div class="section-head">
+      <div>
+        <span class="index">08 · Grand écran</span>
+        <h2>La même app sur desktop</h2>
+        <p>À partir de 768 px, la barre du bas disparaît au profit d'une sidebar. Le contenu reste centré en une colonne lisible.</p>
+      </div>
+      <span class="count">1 écran</span>
+    </div>
+
+    <div class="desktop">
+      <div class="dtop">
+        <i></i><i></i><i></i>
+        <span class="durl">apexgrid.local/gp</span>
+      </div>
+      <div class="dshell">
+        <aside class="dside">
+          <div>
+            <div class="brand">
+              <div class="logo">AG</div>
+              <div>
+                <span class="wordmark">APEX<span>GRID</span></span>
+                <span class="kicker" style="display:block;margin-top:2px">Pronostics F1</span>
+              </div>
+            </div>
+            <nav class="dnav">
+              <span class="navitem active"><svg class="ico"><use href="#i-flag"/></svg>Week-end GP</span>
+              <span class="navitem"><svg class="ico"><use href="#i-clipboard"/></svg>Ma Grille</span>
+              <span class="navitem"><svg class="ico"><use href="#i-users"/></svg>Ligues</span>
+              <span class="navitem"><svg class="ico"><use href="#i-calendar"/></svg>Calendrier</span>
+              <span class="navitem"><svg class="ico"><use href="#i-settings"/></svg>Admin</span>
+            </nav>
+          </div>
+          <div class="side-note">
+            <b>Architecture V1</b>
+            Calcul déterministe en centièmes entiers. Zéro publicité, zéro tracking.
+          </div>
+        </aside>
+        <div class="dmain">
+          <div class="dheader">
+            <span class="mono tiny muted">APEX GRID · UTC → Europe/Paris</span>
+            <div class="head-right">
+              <button class="iconbtn" type="button"><svg class="ico"><use href="#i-bell"/></svg><i class="ping"></i></button>
+              <div class="userpill"><span class="avatar">FL</span><span class="user-txt"><small>Compte</small><b>Florian</b></span></div>
+            </div>
+          </div>
+          <div class="dcontent">
+            <div class="dcontent-inner">
+              <div class="pagehead">
+                <div>
+                  <span class="eyebrow">Manche 8 / 23 · Monaco</span>
+                  <h1 style="font-size:24px">Week-end GP</h1>
+                  <p style="font-size:11px">Séance active, verrouillage et gain potentiel du week-end.</p>
+                </div>
+                <span class="badge open"><i></i>OPEN</span>
+              </div>
+
+              <section class="card" style="padding:16px">
+                <div class="row" style="margin-bottom:10px">
+                  <span class="mono tiny muted" style="text-transform:uppercase;letter-spacing:.12em">Course Principale</span>
+                  <span class="mono tiny muted">Saison 2026</span>
+                </div>
+                <div class="gp-ident">
+                  <span class="gp-flag" style="width:42px;height:42px"><svg class="ico lg"><use href="#i-flag"/></svg></span>
+                  <div>
+                    <h2 style="font-size:18px">Grand Prix de Monaco</h2>
+                    <p style="font-size:10px">Circuit de Monaco · Horaire local (dim. 7 juin · 15:00)</p>
+                  </div>
+                </div>
+                <div class="card flat" style="margin:0;padding:12px;border-radius:11px">
+                  <div class="row">
+                    <div>
+                      <span class="mono tiny muted" style="text-transform:uppercase">Verrouillage (Course Principale) dans</span>
+                      <div class="mono strong" style="font-size:21px;margin-top:2px">02:14:36</div>
+                    </div>
+                    <button class="btn red sm" type="button">Éditer ma grille <svg class="ico sm"><use href="#i-arrow-right"/></svg></button>
+                  </div>
+                  <div class="divider"></div>
+                  <p class="tiny muted" style="margin:0"><span class="mono teal strong">Règle :</span> Verrouillage au début des qualifications du week-end.</p>
+                </div>
+              </section>
+
+              <div class="pills">
+                <div class="pill"><span class="pill-top"><b>QUALIFYING</b><i class="dot final"></i></span><strong>Qualifications</strong><span class="time">Sam. 6 juin · 16:00</span></div>
+                <div class="pill"><span class="pill-top"><b>SPRINT</b><i class="dot final"></i></span><strong>Course Sprint</strong><span class="time">Sam. 6 juin · 12:00</span></div>
+                <div class="pill active"><span class="pill-top"><b>RACE</b><i class="dot open"></i></span><strong>Course Principale</strong><span class="time">Dim. 7 juin · 15:00</span></div>
+              </div>
+
+              <section class="card" style="padding:16px">
+                <div class="row" style="margin-bottom:10px">
+                  <div>
+                    <h2 class="strong" style="margin:0;font-size:13px">Ma Grille — Course Principale</h2>
+                    <span class="tiny muted">6 paris actifs sur cette séance</span>
+                  </div>
+                  <span class="mono strong teal" style="padding:5px 9px;border:1px solid rgba(0,210,190,.3);background:rgba(0,210,190,.12);border-radius:8px;font-size:10px">Max +439 pts</span>
+                </div>
+                <div class="grid3">
+                  <div class="mini-bet" style="padding:10px"><div class="mini-top"><b>P1</b><span>2.10</span></div><div class="mini-driver"><span class="bar" style="width:4px;height:15px;border-radius:99px;background:#3671C6"></span><span class="mini-code" style="font-size:12px">VER</span></div><span class="mini-team">Red Bull Racing</span></div>
+                  <div class="mini-bet" style="padding:10px"><div class="mini-top"><b>P2</b><span>2.35</span></div><div class="mini-driver"><span class="bar" style="width:4px;height:15px;border-radius:99px;background:#FF8000"></span><span class="mini-code" style="font-size:12px">NOR</span></div><span class="mini-team">McLaren</span></div>
+                  <div class="mini-bet" style="padding:10px"><div class="mini-top"><b>P3</b><span>3.20</span></div><div class="mini-driver"><span class="bar" style="width:4px;height:15px;border-radius:99px;background:#E8002D"></span><span class="mini-code" style="font-size:12px">LEC</span></div><span class="mini-team">Ferrari</span></div>
+                </div>
+                <div class="chips-line" style="padding-top:8px;margin-top:10px;border-top:1px solid var(--border)">
+                  <span class="fact-chip">POLE : <strong>VER</strong></span>
+                  <span class="fact-chip">MT : <strong>NOR</strong></span>
+                  <span class="fact-chip">DNF : <strong>OCO</strong></span>
+                </div>
+              </section>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="footnote" style="margin-top:34px">
+    <b>Lecture de la planche :</b> les écrans en cadre téléphone sont des maquettes statiques fidèles au rendu livré,
+    sauf le face-à-face du haut qui est interactif. Les cotes, scores, pilotes et classements sont des exemples visuels :
+    l'application réelle ne fabrique aucune donnée et charge les vraies séances, cotes et résultats depuis la base.
+  </div>
+
+</main>
+
+<script>
+  /* ------------------------------------------------------------------ */
+  /* Données d'exemple (visuel uniquement)                              */
+  /* ------------------------------------------------------------------ */
+  const DRIVERS = {
+    VER: { code: "VER", name: "Max Verstappen", team: "Red Bull Racing", num: 1, color: "#3671C6" },
+    NOR: { code: "NOR", name: "Lando Norris", team: "McLaren", num: 4, color: "#FF8000" },
+    LEC: { code: "LEC", name: "Charles Leclerc", team: "Ferrari", num: 16, color: "#E8002D" },
+    PIA: { code: "PIA", name: "Oscar Piastri", team: "McLaren", num: 81, color: "#FF8000" },
+    RUS: { code: "RUS", name: "George Russell", team: "Mercedes", num: 63, color: "#27F4D2" },
+    HAM: { code: "HAM", name: "Lewis Hamilton", team: "Ferrari", num: 44, color: "#E8002D" },
+    OCO: { code: "OCO", name: "Esteban Ocon", team: "Haas", num: 31, color: "#B6BABD" }
+  };
+
+  const ODDS = {
+    VER: { podium: "2.10", pole: "1.85", mt: "3.40", dnf: "9.50" },
+    NOR: { podium: "2.35", pole: "2.60", mt: "4.50", dnf: "8.00" },
+    LEC: { podium: "3.20", pole: "3.10", mt: "5.20", dnf: "7.20" },
+    PIA: { podium: "4.20", pole: "4.20", mt: "6.10", dnf: "6.80" },
+    RUS: { podium: "4.80", pole: "4.80", mt: "7.20", dnf: "6.20" },
+    HAM: { podium: "5.50", pole: "5.50", mt: "8.00", dnf: "5.80" },
+    OCO: { podium: "12.00", pole: "13.00", mt: "11.00", dnf: "5.20" }
+  };
+
+  const BET_META = {
+    p1: { short: "P1", label: "Position P1", base: 25, pct: 125, group: "podium", subtitle: "Base 25 × 125 %" },
+    p2: { short: "P2", label: "Position P2", base: 25, pct: 125, group: "podium", subtitle: "Base 25 × 125 %" },
+    p3: { short: "P3", label: "Position P3", base: 25, pct: 125, group: "podium", subtitle: "Base 25 × 125 %" },
+    pole: { short: "POLE", label: "Pole", base: 15, pct: 100, group: "other", subtitle: "Base 15 × 100 %" },
+    fastest_lap: { short: "MT", label: "Meilleur tour", base: 15, pct: 100, group: "other", subtitle: "Base 15 × 100 % • finisher requis" },
+    dnf: { short: "DNF", label: "Abandon", base: 20, pct: 100, group: "other", subtitle: "Base 20 × 100 % • DNF / DNS / DSQ" }
+  };
+
+  const SESSIONS = {
+    QUALIFYING: {
+      label: "Qualifications",
+      time: "Sam. 6 juin · 16:00",
+      bets: ["p1", "p2", "p3"],
+      rule: "Verrouillage au début des qualifications",
+      poleRef: "P1 des qualifications"
+    },
+    SPRINT: {
+      label: "Course Sprint",
+      time: "Sam. 6 juin · 12:00",
+      bets: ["p1", "p2", "p3", "pole", "dnf"],
+      rule: "Verrouillage au début de la qualification sprint (shootout)",
+      poleRef: "P1 du sprint shootout"
+    },
+    RACE: {
+      label: "Course Principale",
+      time: "Dim. 7 juin · 15:00",
+      bets: ["p1", "p2", "p3", "pole", "fastest_lap", "dnf"],
+      rule: "Verrouillage au début des qualifications du week-end",
+      poleRef: "P1 des qualifications"
+    }
+  };
+
+  const PICKS = {
+    QUALIFYING: { p1: "VER", p2: "NOR", p3: "LEC" },
+    SPRINT: { p1: "VER", p2: "NOR", p3: "LEC", pole: "VER", dnf: "OCO" },
+    RACE: { p1: "VER", p2: "NOR", p3: "LEC", pole: "VER", fastest_lap: "NOR", dnf: "OCO" }
+  };
+
+  const OTHER_STATUS = {
+    QUALIFYING: { SPRINT: "FINAL", RACE: "LOCKED" },
+    SPRINT: { QUALIFYING: "FINAL", RACE: "LOCKED" },
+    RACE: { QUALIFYING: "FINAL", SPRINT: "FINAL" }
+  };
+
+  /* ------------------------------------------------------------------ */
+  /* Helpers                                                            */
+  /* ------------------------------------------------------------------ */
+  const $ = (sel, root = document) => root.querySelector(sel);
+  const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+
+  function icon(id, cls = "") {
+    return `<svg class="ico ${cls}" aria-hidden="true"><use href="#i-${id}"></use></svg>`;
+  }
+
+  function statusBadge(status) {
+    const cls = status.toLowerCase();
+    return `<span class="badge ${cls}"><i></i>${status}</span>`;
+  }
+
+  function oddFor(driverCode, bet) {
+    const row = ODDS[driverCode] || {};
+    if (bet === "p1" || bet === "p2" || bet === "p3") return row.podium || "—";
+    if (bet === "pole") return row.pole || "—";
+    if (bet === "fastest_lap") return row.mt || "—";
+    return row.dnf || "—";
+  }
+
+  function pointsFor(bet, odd) {
+    const meta = BET_META[bet];
+    const cents = Math.round(parseFloat(odd) * 100);
+    return Math.round((meta.base * cents * meta.pct) / 10000);
+  }
+
+  function navItems(active) {
+    const items = [
+      ["gp", "Week-end", "flag"],
+      ["grid", "Grille", "clipboard"],
+      ["leagues", "Ligues", "users"],
+      ["calendar", "Calendrier", "calendar"],
+      ["admin", "Admin", "settings"]
+    ];
+    return items.map(([id, label, ico]) => (
+      `<span class="navitem ${id === active ? "active" : ""}">${icon(ico)}${label}</span>`
+    )).join("");
+  }
+
+  function apphead(active) {
+    return `
+      <div class="head-left">
+        <div class="logo">AG</div>
+        <div class="brand-txt">
+          <span class="wordmark">APEX<span>GRID</span></span>
+          <span class="tz">UTC → Europe/Paris</span>
+        </div>
+      </div>
+      <div class="head-right">
+        <button class="iconbtn" type="button" aria-label="Notifications">${icon("bell")}<i class="ping"></i></button>
+        <div class="userpill">
+          <span class="avatar">FL</span>
+          <span class="user-txt"><small>Compte</small><b>Florian</b></span>
+        </div>
+      </div>`;
+  }
+
+  function renderStatusbar(el) {
+    el.innerHTML = `
+      <span>14:32</span>
+      <span class="notch"></span>
+      <span class="sb-right"><b>PWA</b><span class="battery"><i></i></span></span>`;
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Focus : grille interactive                                         */
+  /* ------------------------------------------------------------------ */
+  let focusStatus = "OPEN";
+
+  function renderSessionPills(type, status) {
+    return Object.keys(SESSIONS).map((key) => {
+      const s = SESSIONS[key];
+      const active = key === type;
+      const st = active ? status : (OTHER_STATUS[type] || {})[key] || "LOCKED";
+      return `
+        <div class="pill ${active ? "active" : ""}">
+          <span class="pill-top"><b>${key}</b><i class="dot ${st.toLowerCase()}"></i></span>
+          <strong>${s.label}</strong>
+          <span class="time">${s.time}</span>
+        </div>`;
+    }).join("");
+  }
+
+  function renderBet(bet, type, scored) {
+    const driverCode = PICKS[type][bet];
+    const d = DRIVERS[driverCode];
+    const meta = BET_META[bet];
+    const odd = oddFor(driverCode, bet);
+    const pts = pointsFor(bet, odd);
+    const outcome = bet === "p1" || bet === "p2" || bet === "p3" ? "exact" : "validé";
+    return `
+      <div class="bet">
+        <span class="bet-key">${meta.short}</span>
+        <span class="team-bar" style="background:${d.color}"></span>
+        <span class="bet-main">
+          <span class="bet-name">${d.name} <em>#${d.num}</em></span>
+          <span class="bet-sub">${d.team} • ${meta.subtitle}</span>
+        </span>
+        <span class="bet-right">
+          <b class="odd">${odd}</b>
+          <span class="pts">${scored ? outcome + " · +" + pts + " pts" : "+" + pts + " pts"}</span>
+        </span>
+      </div>`;
+  }
+
+  function renderBreakdown(type, scored, total) {
+    const lines = SESSIONS[type].bets.map((bet) => {
+      const driverCode = PICKS[type][bet];
+      const meta = BET_META[bet];
+      const odd = oddFor(driverCode, bet);
+      const pts = pointsFor(bet, odd);
+      const outcome = bet === "p1" || bet === "p2" || bet === "p3" ? "exact" : "validé";
+      return `
+        <li>
+          <span class="line-main"><b class="mono">${meta.short}</b> ${scored ? outcome : meta.pct + " %"} — ${DRIVERS[driverCode].code}</span>
+          <span class="line-calc">${odd} × ${meta.pct} %</span>
+          <span class="line-pts">+${pts} pts</span>
+        </li>`;
+    }).join("");
+
+    return `
+      <section class="card">
+        <div class="card-head">
+          <h2 class="mono-label">${scored ? "Score calculé (" + focusStatus + ")" : "Simulateur de gain max (entiers)"}</h2>
+          <span class="mono strong teal" style="font-size:11px">+${total} pts</span>
+        </div>
+        <ul class="bdown">${lines}</ul>
+      </section>`;
+  }
+
+  function renderFocusScreen(el, type) {
+    const s = SESSIONS[type];
+    const scored = focusStatus === "PROVISIONAL" || focusStatus === "FINAL";
+    const editable = focusStatus === "OPEN";
+    const total = s.bets.reduce((sum, bet) => sum + pointsFor(bet, oddFor(PICKS[type][bet], bet)), 0);
+    const otherBets = s.bets.filter((bet) => BET_META[bet].group === "other");
+
+    const readOnlyBanner = !editable ? `
+      <div class="notice amber">
+        <b>Lecture seule.</b> ${focusStatus === "LOCKED"
+          ? "Statut LOCKED : toute écriture est refusée par le serveur (409)."
+          : "Statut " + focusStatus + " : toute écriture est refusée par le serveur (409)."}
+      </div>` : "";
+
+    const provisionalNote = focusStatus === "PROVISIONAL" ? `
+      <div class="notice violet" style="margin-top:8px">
+        Résultats provisoires : le score reste recalculable jusqu'au passage en FINAL.
+      </div>` : "";
+
+    const gainBlock = editable ? `
+      <div class="countdown-row">${icon("timer", "sm")} Verrouillage dans <b>02:14:36</b></div>
+      <button class="btn red" type="button" style="margin-top:8px">${icon("save", "sm")} Enregistrer ma grille</button>
+      <p class="tiny muted" style="margin:6px 0 0">Grille déjà enregistrée.</p>` : `
+      <p class="notice plain" style="margin:0">
+        ${scored
+          ? "Cette séance est scorée. Le détail figure ci-dessus."
+          : "Cette séance est verrouillée. Tu peux consulter ta grille, mais plus la modifier."}
+      </p>`;
+
+    el.innerHTML = `
+      <div class="statusbar"></div>
+      <header class="apphead">
+        <div class="head-left">
+          <div class="logo">AG</div>
+          <div class="brand-txt">
+            <span class="wordmark">APEX<span>GRID</span></span>
+            <span class="tz">UTC → Europe/Paris</span>
+          </div>
+        </div>
+        <div class="head-right">
+          <button class="iconbtn" type="button" aria-label="Notifications">${icon("bell")}<i class="ping"></i></button>
+          <div class="userpill"><span class="avatar">FL</span><span class="user-txt"><small>Compte</small><b>Florian</b></span></div>
+        </div>
+      </header>
+      <main class="body">
+        <div class="pagehead">
+          <div>
+            <span class="eyebrow">Vue 02 · Pronostics</span>
+            <h1>Ma Grille — ${s.label}</h1>
+            <p>${s.poleRef} · ${s.bets.length} paris disponibles</p>
+          </div>
+          ${statusBadge(focusStatus)}
+        </div>
+
+        <div class="pills">${renderSessionPills(type, focusStatus)}</div>
+
+        <div style="display:flex;align-items:center;gap:5px;margin-bottom:9px;font-size:8.5px;font-weight:700;color:var(--textMuted)">
+          ${icon("arrow-left", "sm")} Week-end GP
+        </div>
+
+        <div class="row" style="padding:7px 9px;margin-bottom:9px;border:1px solid var(--border);border-radius:9px;background:var(--surface);font-size:8.5px;color:var(--textMuted)">
+          <span style="display:flex;align-items:center;gap:5px">${icon("lock", "sm")} Cotes séance (immuables)</span>
+          <b class="mono" style="color:var(--textMain);font-size:8.5px">1.25 – 15.00</b>
+        </div>
+
+        ${readOnlyBanner}
+
+        <section class="card">
+          <div class="card-head">
+            <h2 class="mono-label">Podium</h2>
+            <span class="meta">Sans doublon · exact 125 % · désordre 60 %</span>
+          </div>
+          ${["p1", "p2", "p3"].map((bet) => renderBet(bet, type, scored)).join("")}
+        </section>
+
+        ${otherBets.length > 0 ? `
+          <section class="card">
+            <div class="card-head">
+              <h2 class="mono-label">Faits de séance</h2>
+              <span class="meta">${s.poleRef}</span>
+            </div>
+            ${otherBets.map((bet) => renderBet(bet, type, scored)).join("")}
+          </section>` : ""}
+
+        ${renderBreakdown(type, scored, total)}
+
+        <section class="card">
+          <div class="row" style="margin-bottom:8px">
+            <div>
+              <span class="strong" style="font-size:10.5px">${scored ? "Score réel" : "Gain maximum"}</span>
+              <p class="tiny muted" style="margin:2px 0 0">${scored ? "Résultat officiel appliqué à ta grille." : "Cotes × bases, calcul en centièmes entiers."}</p>
+            </div>
+            <b class="mono strong teal nowrap" style="font-size:15px">${scored ? "+" + total + " pts" : "Max +" + total + " pts"}</b>
+          </div>
+          ${gainBlock}
+          ${provisionalNote}
+        </section>
+      </main>
+      <nav class="bottomnav">${navItems("grid")}</nav>`;
+  }
+
+  $$("[data-focus]").forEach((el) => {
+    renderFocusScreen(el, el.dataset.session);
+  });
+
+  /* Injection des coques statiques */
+  $$(".statusbar").forEach(renderStatusbar);
+  $$(".apphead").forEach((el) => { el.innerHTML = apphead(el.dataset.active); });
+  $$(".bottomnav").forEach((el) => {
+    el.innerHTML = navItems(el.dataset.active);
+    el.style.gridTemplateColumns = "repeat(5, minmax(0, 1fr))";
+  });
+
+  /* Contrôle d'état */
+  const statusLabel = $("#status-label");
+  $$("#status-seg button").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      focusStatus = btn.dataset.status;
+      $$("#status-seg button").forEach((b) => b.classList.toggle("on", b === btn));
+      statusLabel.textContent = focusStatus;
+      $$("[data-focus]").forEach((el) => renderFocusScreen(el, el.dataset.session));
+      $$("[data-cap-status]").forEach((el) => {
+        el.textContent = focusStatus;
+        const dot = $(`[data-cap-dot="${el.dataset.capStatus}"]`);
+        if (dot) dot.className = "dot " + focusStatus.toLowerCase();
+      });
+    });
+  });
+</script>
+
+</body>
+</html>
