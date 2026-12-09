@@ -1,0 +1,249 @@
+import { and, asc, eq, inArray } from "drizzle-orm";
+
+import { getDb } from "./db";
+import {
+  grandsPrix,
+  leagueMembers,
+  leagues,
+  predictions,
+  seasons,
+  sessionScores,
+  sessions,
+  users,
+} from "./db/schema";
+import type { DraftPicks } from "./grid-picks";
+import { rankMembers } from "./league-ranking";
+import type {
+  LeaguesView,
+  MemberGrid,
+  RankedLeagueMember,
+} from "./league-types";
+import { getPredictionVisibility } from "./prediction-visibility";
+import { getWeekendView } from "./weekend";
+
+/**
+ * Loads a league the viewer belongs to. The `leagueId` query parameter is only
+ * matched against the viewer's own memberships, which closes IDOR access to
+ * another league.
+ */
+export async function getLeaguesView(
+  viewerId: string,
+  options: { leagueId?: string; sessionType?: string } = {},
+  now: Date = new Date(),
+): Promise<LeaguesView | null> {
+  const db = getDb();
+
+  const [season] = await db
+    .select()
+    .from(seasons)
+    .where(eq(seasons.isActive, true))
+    .limit(1);
+
+  if (!season) return null;
+
+  const leagueRows = await db
+    .select({
+      id: leagues.id,
+      name: leagues.name,
+      inviteCode: leagues.inviteCode,
+      ownerId: leagues.ownerId,
+      seasonId: leagues.seasonId,
+    })
+    .from(leagues)
+    .innerJoin(leagueMembers, eq(leagueMembers.leagueId, leagues.id))
+    .where(
+      and(
+        eq(leagueMembers.userId, viewerId),
+        eq(leagues.seasonId, season.id),
+      ),
+    )
+    .orderBy(asc(leagues.name));
+
+  const leagueSummaries = leagueRows.map((row) => ({
+    id: row.id,
+    name: row.name,
+    inviteCode: row.inviteCode,
+    isOwner: row.ownerId === viewerId,
+  }));
+
+  if (leagueRows.length === 0) {
+    return {
+      seasonYear: season.year,
+      leagues: [],
+      selectedLeague: null,
+      ranking: [],
+      weekend: null,
+      selectedSession: null,
+      memberGrids: [],
+      hasProvisionalScores: false,
+    };
+  }
+
+  const selectedRow =
+    leagueRows.find((row) => row.id === options.leagueId) ?? leagueRows[0]!;
+  const selectedLeague =
+    leagueSummaries.find((league) => league.id === selectedRow.id) ??
+    leagueSummaries[0]!;
+
+  const memberRows = await db
+    .select({
+      userId: leagueMembers.userId,
+      displayName: users.displayName,
+      avatarSeed: users.avatarSeed,
+    })
+    .from(leagueMembers)
+    .innerJoin(users, eq(users.id, leagueMembers.userId))
+    .where(eq(leagueMembers.leagueId, selectedRow.id));
+
+  const memberIds = memberRows.map((member) => member.userId);
+
+  const scoreRows =
+    memberIds.length === 0
+      ? []
+      : await db
+          .select({
+            userId: sessionScores.userId,
+            points: sessionScores.pointsAwarded,
+            scoreStatus: sessionScores.status,
+            sessionStatus: sessions.status,
+            endsAtUtc: sessions.endsAtUtc,
+          })
+          .from(sessionScores)
+          .innerJoin(sessions, eq(sessionScores.sessionId, sessions.id))
+          .innerJoin(
+            grandsPrix,
+            eq(sessions.grandPrixId, grandsPrix.id),
+          )
+          .where(
+            and(
+              inArray(sessionScores.userId, memberIds),
+              eq(grandsPrix.seasonId, selectedRow.seasonId),
+            ),
+          );
+
+  const totals = new Map<string, number>();
+  const lastFinal = new Map<string, { points: number; endsAt: number }>();
+  const provisionalUsers = new Set<string>();
+
+  for (const row of scoreRows) {
+    totals.set(row.userId, (totals.get(row.userId) ?? 0) + row.points);
+
+    if (row.scoreStatus === "PROVISIONAL") {
+      provisionalUsers.add(row.userId);
+    }
+
+    if (row.scoreStatus === "FINAL" && row.sessionStatus === "FINAL") {
+      const current = lastFinal.get(row.userId);
+      const endsAt = row.endsAtUtc.getTime();
+      if (!current || endsAt > current.endsAt) {
+        lastFinal.set(row.userId, { points: row.points, endsAt });
+      }
+    }
+  }
+
+  const ranking: RankedLeagueMember[] = rankMembers(
+    memberRows.map((member) => ({
+      userId: member.userId,
+      displayName: member.displayName,
+      avatarSeed: member.avatarSeed,
+      isMe: member.userId === viewerId,
+      isOwner: member.userId === selectedRow.ownerId,
+      totalPoints: totals.get(member.userId) ?? 0,
+      lastFinalPoints: lastFinal.get(member.userId)?.points ?? 0,
+      provisional: provisionalUsers.has(member.userId),
+    })),
+  );
+
+  const weekend = await getWeekendView(
+    viewerId,
+    options.sessionType,
+    now,
+  );
+
+  let memberGrids: MemberGrid[] = [];
+  let selectedSession: LeaguesView["selectedSession"] = null;
+
+  if (weekend) {
+    selectedSession =
+      weekend.sessions.find(
+        (session) => session.type === weekend.selectedSessionType,
+      ) ?? weekend.sessions[0]!;
+
+    const predictionRows =
+      memberIds.length === 0
+        ? []
+        : await db
+            .select()
+            .from(predictions)
+            .where(
+              and(
+                inArray(predictions.userId, memberIds),
+                eq(predictions.sessionId, selectedSession.id),
+              ),
+            );
+
+    const predictionByUser = new Map(
+      predictionRows.map((row) => [row.userId, row]),
+    );
+    const driverExternalById = new Map(
+      weekend.drivers.map((driver) => [driver.id, driver.externalId]),
+    );
+
+    const external = (driverId: string | null): string | null =>
+      driverId ? (driverExternalById.get(driverId) ?? null) : null;
+
+    memberGrids = memberRows.map((member) => {
+      const row = predictionByUser.get(member.userId);
+      const visibility = getPredictionVisibility({
+        viewerId,
+        ownerId: member.userId,
+        viewerIsLeagueMember: true,
+        effectiveStatus: selectedSession!.status,
+      });
+      const masked = row !== undefined && visibility === "MASKED";
+
+      let picks: DraftPicks | null = null;
+      if (row && visibility !== "MASKED") {
+        picks = {
+          p1: external(row.p1DriverId),
+          p2: external(row.p2DriverId),
+          p3: external(row.p3DriverId),
+          pole: external(row.poleDriverId),
+          fastest_lap: external(row.fastestLapDriverId),
+          dnf: external(row.dnfDriverId),
+        };
+      }
+
+      return {
+        userId: member.userId,
+        displayName: member.displayName,
+        avatarSeed: member.avatarSeed,
+        isMe: member.userId === viewerId,
+        isOwner: member.userId === selectedRow.ownerId,
+        submitted: row !== undefined,
+        masked,
+        picks,
+      };
+    });
+
+    const rankByUser = new Map(
+      ranking.map((entry, index) => [entry.userId, index]),
+    );
+    memberGrids.sort(
+      (a, b) =>
+        (rankByUser.get(a.userId) ?? Number.MAX_SAFE_INTEGER) -
+        (rankByUser.get(b.userId) ?? Number.MAX_SAFE_INTEGER),
+    );
+  }
+
+  return {
+    seasonYear: season.year,
+    leagues: leagueSummaries,
+    selectedLeague,
+    ranking,
+    weekend,
+    selectedSession,
+    memberGrids,
+    hasProvisionalScores: provisionalUsers.size > 0,
+  };
+}

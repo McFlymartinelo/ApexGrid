@@ -1,0 +1,282 @@
+import { and, asc, desc, eq, inArray } from "drizzle-orm";
+
+import { buildOfficialSessionResult } from "./classification";
+import { getDb } from "./db";
+import {
+  drivers,
+  grandsPrix,
+  seasons,
+  sessionResults,
+  sessionScores,
+  sessions,
+} from "./db/schema";
+import { SESSION_LABELS, type SessionStatus } from "./domain";
+import { getEffectiveStatus } from "./session-status";
+import { parseStoredResultPayload } from "./results/types";
+import type {
+  CalendarGrandPrixView,
+  CalendarPodiumEntry,
+  CalendarSessionView,
+  CalendarView,
+} from "./calendar-types";
+
+export type CalendarSection = "PAST" | "CURRENT" | "UPCOMING";
+
+/** Past / current / upcoming relative to the sessions of one weekend. */
+export function calendarSection(
+  firstSessionAt: Date,
+  lastSessionAt: Date,
+  now: Date,
+): CalendarSection {
+  if (now.getTime() < firstSessionAt.getTime()) return "UPCOMING";
+  if (now.getTime() > lastSessionAt.getTime()) return "PAST";
+  return "CURRENT";
+}
+
+/**
+ * Badge of a weekend: FINAL only when every session is final, PROVISIONAL as
+ * soon as one session is provisional, OPEN while a session can still be played.
+ */
+export function aggregateSessionStatus(
+  statuses: readonly SessionStatus[],
+): SessionStatus {
+  if (statuses.length === 0) return "LOCKED";
+  if (statuses.every((status) => status === "FINAL")) return "FINAL";
+  if (statuses.some((status) => status === "PROVISIONAL")) {
+    return "PROVISIONAL";
+  }
+  if (statuses.some((status) => status === "OPEN")) return "OPEN";
+  return "LOCKED";
+}
+
+function toIso(date: Date): string {
+  return date.toISOString();
+}
+
+export async function getCalendarView(
+  viewerId: string,
+  now: Date = new Date(),
+): Promise<CalendarView | null> {
+  const db = getDb();
+
+  const [activeSeason] = await db
+    .select()
+    .from(seasons)
+    .where(eq(seasons.isActive, true))
+    .limit(1);
+
+  const season =
+    activeSeason ??
+    (
+      await db.select().from(seasons).orderBy(desc(seasons.year)).limit(1)
+    )[0];
+
+  if (!season) return null;
+
+  const gpRows = await db
+    .select()
+    .from(grandsPrix)
+    .where(eq(grandsPrix.seasonId, season.id))
+    .orderBy(asc(grandsPrix.round));
+
+  if (gpRows.length === 0) return null;
+
+  const gpIds = gpRows.map((row) => row.id);
+  const sessionRows = await db
+    .select()
+    .from(sessions)
+    .where(inArray(sessions.grandPrixId, gpIds))
+    .orderBy(asc(sessions.startsAtUtc));
+
+  const sessionIds = sessionRows.map((row) => row.id);
+
+  const viewerScores = new Map<
+    string,
+    { points: number; status: "PROVISIONAL" | "FINAL" }
+  >();
+  if (sessionIds.length > 0) {
+    const rows = await db
+      .select({
+        sessionId: sessionScores.sessionId,
+        points: sessionScores.pointsAwarded,
+        status: sessionScores.status,
+      })
+      .from(sessionScores)
+      .where(
+        and(
+          eq(sessionScores.userId, viewerId),
+          inArray(sessionScores.sessionId, sessionIds),
+        ),
+      );
+    for (const row of rows) {
+      viewerScores.set(row.sessionId, {
+        points: row.points,
+        status: row.status,
+      });
+    }
+  }
+
+  const resultRows =
+    sessionIds.length === 0
+      ? []
+      : await db
+          .select({
+            sessionId: sessionResults.sessionId,
+            payload: sessionResults.payloadJson,
+            fetchedAt: sessionResults.fetchedAt,
+          })
+          .from(sessionResults)
+          .where(inArray(sessionResults.sessionId, sessionIds))
+          .orderBy(asc(sessionResults.fetchedAt));
+
+  const latestResult = new Map<string, unknown>();
+  for (const row of resultRows) {
+    latestResult.set(row.sessionId, row.payload);
+  }
+
+  const driverRows = await db
+    .select()
+    .from(drivers)
+    .where(eq(drivers.seasonId, season.id));
+  const driverByExternal = new Map(
+    driverRows.map((driver) => [driver.externalId, driver]),
+  );
+
+  const sessionByGp = new Map<string, typeof sessionRows>();
+  for (const session of sessionRows) {
+    const list = sessionByGp.get(session.grandPrixId) ?? [];
+    list.push(session);
+    sessionByGp.set(session.grandPrixId, list);
+  }
+
+  const pointsByGp = new Map<string, number>();
+  const provisionalByGp = new Set<string>();
+  for (const [sessionId, score] of viewerScores) {
+    const session = sessionRows.find((row) => row.id === sessionId);
+    if (!session) continue;
+    pointsByGp.set(
+      session.grandPrixId,
+      (pointsByGp.get(session.grandPrixId) ?? 0) + score.points,
+    );
+    if (score.status === "PROVISIONAL") {
+      provisionalByGp.add(session.grandPrixId);
+    }
+  }
+
+  const entries: Array<{ section: CalendarSection; view: CalendarGrandPrixView }> =
+    [];
+
+  for (const grandPrix of gpRows) {
+    const weekendSessions = sessionByGp.get(grandPrix.id) ?? [];
+    if (weekendSessions.length === 0) continue;
+
+    const sessionViews: CalendarSessionView[] = weekendSessions.map(
+      (session) => {
+        const status = getEffectiveStatus(
+          { status: session.status, lockAtUtc: session.lockAtUtc },
+          now,
+        );
+        return {
+          id: session.id,
+          type: session.type,
+          label: SESSION_LABELS[session.type],
+          startsAtUtc: toIso(session.startsAtUtc),
+          status,
+          canPredict: status === "OPEN" && session.oddsPublishedAt !== null,
+        };
+      },
+    );
+
+    const first = weekendSessions[0]!.startsAtUtc;
+    const last = weekendSessions.reduce(
+      (max, session) =>
+        session.endsAtUtc.getTime() > max.getTime() ? session.endsAtUtc : max,
+      weekendSessions[0]!.endsAtUtc,
+    );
+
+    const raceSession = weekendSessions.find(
+      (session) => session.type === "RACE",
+    );
+    const podium: CalendarPodiumEntry[] = [];
+
+    if (raceSession) {
+      const payload = parseStoredResultPayload(
+        latestResult.get(raceSession.id),
+      );
+      if (payload) {
+        const official = buildOfficialSessionResult({
+          sessionType: "RACE",
+          rows: payload.rows,
+          poleDriverExternalId: payload.poleDriverExternalId,
+          fastestLapDataAvailable: payload.fastestLapDataAvailable,
+        });
+        official.podium.forEach((driverExternalId, index) => {
+          if (!driverExternalId) return;
+          const driver = driverByExternal.get(driverExternalId);
+          if (!driver) return;
+          podium.push({
+            driverExternalId,
+            code: driver.code,
+            fullName: driver.fullName,
+            teamName: driver.teamName,
+            teamColorHex: driver.teamColorHex,
+            position: (index + 1) as 1 | 2 | 3,
+          });
+        });
+      }
+    }
+
+    const points = pointsByGp.get(grandPrix.id);
+
+    entries.push({
+      section: calendarSection(first, last, now),
+      view: {
+        id: grandPrix.id,
+        round: grandPrix.round,
+        name: grandPrix.name,
+        circuitName: grandPrix.circuitName,
+        country: grandPrix.country,
+        timezone: grandPrix.timezone,
+        raceStartsAtUtc: toIso(
+          raceSession?.startsAtUtc ?? grandPrix.startsAtUtc,
+        ),
+        firstSessionAtUtc: toIso(first),
+        lastSessionAtUtc: toIso(last),
+        status: aggregateSessionStatus(
+          sessionViews.map((session) => session.status),
+        ),
+        sessions: sessionViews,
+        points: points ?? null,
+        provisional: provisionalByGp.has(grandPrix.id),
+        podium,
+      },
+    });
+  }
+
+  const byRound = (
+    a: { view: CalendarGrandPrixView },
+    b: { view: CalendarGrandPrixView },
+  ) => a.view.round - b.view.round;
+
+  const past = entries
+    .filter((entry) => entry.section === "PAST")
+    .sort(byRound)
+    .reverse()
+    .map((entry) => entry.view);
+  const current = entries
+    .filter((entry) => entry.section === "CURRENT")
+    .sort(byRound)
+    .map((entry) => entry.view);
+  const upcoming = entries
+    .filter((entry) => entry.section === "UPCOMING")
+    .sort(byRound)
+    .map((entry) => entry.view);
+
+  return {
+    seasonYear: season.year,
+    totalRounds: gpRows.length,
+    past,
+    current,
+    upcoming,
+  };
+}

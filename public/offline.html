@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0B0D12" />
+    <title>Hors ligne · APEX GRID</title>
+    <style>
+      :root { color-scheme: dark; }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        min-height: 100dvh;
+        display: grid;
+        place-items: center;
+        padding: 20px;
+        background: #0B0D12;
+        background-image: radial-gradient(#232A3B 1px, transparent 1px);
+        background-size: 22px 22px;
+        color: #F4F6FA;
+        font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+      }
+      main { width: 100%; max-width: 360px; }
+      .brand { display: flex; align-items: center; justify-content: center; gap: 10px; margin-bottom: 16px; }
+      .mark { width: 34px; height: 34px; border-radius: 10px; background: #E10600; display: grid; place-items: center; }
+      .wordmark { font-size: 15px; font-weight: 900; letter-spacing: -0.02em; }
+      .wordmark span { color: #FF4438; }
+      .card { border: 1px solid #232A3B; background: #141821; border-radius: 18px; padding: 22px; text-align: center; }
+      .icon { width: 46px; height: 46px; margin: 0 auto; border-radius: 14px; border: 1px solid rgba(245, 158, 11, 0.3); background: rgba(245, 158, 11, 0.1); color: #FCD34D; display: grid; place-items: center; }
+      h1 { font-size: 17px; margin: 12px 0 0; }
+      p { color: #94A3B8; font-size: 12px; line-height: 1.6; margin: 8px 0 0; }
+      button, .link {
+        display: flex; align-items: center; justify-content: center;
+        width: 100%; min-height: 44px; margin-top: 16px;
+        border-radius: 12px; font-size: 12px; font-weight: 800;
+        text-decoration: none; cursor: pointer;
+      }
+      button { border: 0; background: #E10600; color: #fff; }
+      button:active { background: #C00500; }
+      .link { margin-top: 8px; border: 1px solid #232A3B; background: #0B0D12; color: #94A3B8; }
+      .note { margin-top: 16px; border: 1px solid #232A3B; background: rgba(20, 24, 33, 0.6); border-radius: 12px; padding: 10px 12px; color: #94A3B8; font-size: 11px; line-height: 1.5; text-align: left; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="brand">
+        <span class="mark" aria-hidden="true">
+          <svg width="24" height="24" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+            <path d="M14 46 25 18h6l-6 17h10l6-17h6L36 46h-6l4-11H24l-4 11h-6Z" fill="#fff" />
+          </svg>
+        </span>
+        <span class="wordmark">APEX<span>GRID</span></span>
+      </div>
+
+      <section class="card">
+        <div class="icon" aria-hidden="true">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 20h.01" />
+            <path d="M2 8.82a15 15 0 0 1 20 0" />
+            <path d="M5 12.86a10 10 0 0 1 14 0" />
+            <path d="M8.5 16.43a5 5 0 0 1 7 0" />
+          </svg>
+        </div>
+        <h1>Hors ligne</h1>
+        <p>
+          Impossible de joindre APEX GRID. Vérifie ta connexion, puis réessaie :
+          les grilles et résultats sont chargés depuis le serveur.
+        </p>
+        <button type="button" onclick="location.reload()">Réessayer</button>
+        <a class="link" href="/gp">Ouvrir APEX GRID</a>
+        <p class="note">
+          Aucune page privée n&apos;est mise en cache sur cet appareil. C&apos;est
+          volontaire : les données de compte restent protégées.
+        </p>
+      </section>
+    </main>
+  </body>
+</html>

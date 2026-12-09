@@ -1,0 +1,70 @@
+name: apex-grid
+
+# Both app and worker share the same image so it is only built once.
+# Target: linux/arm64 (Ubuntu 24.04 aarch64): build with
+#   docker buildx build --platform linux/arm64 -t apex-grid:local .
+# The node:*-slim base image is multi-arch; no emulation is needed on ARM.
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-apexgrid}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-apexgrid}
+      POSTGRES_DB: ${POSTGRES_DB:-apexgrid}
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    # Published for local tooling only; remove in production.
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+
+  app:
+    image: apex-grid:local
+    build:
+      context: .
+      args:
+        # Dev tools are never baked into the production image.
+        NEXT_PUBLIC_DEV_TOOLS: "0"
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgres://${POSTGRES_USER:-apexgrid}:${POSTGRES_PASSWORD:-apexgrid}@db:5432/${POSTGRES_DB:-apexgrid}
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "${APP_PORT:-3000}:3000"
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - node -e "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+
+  worker:
+    image: apex-grid:local
+    restart: unless-stopped
+    # Exactly one replica: scheduled jobs must never run twice (§6).
+    command: ["node", "dist/worker.mjs"]
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgres://${POSTGRES_USER:-apexgrid}:${POSTGRES_PASSWORD:-apexgrid}@db:5432/${POSTGRES_DB:-apexgrid}
+      MIGRATE_ON_START: "0"
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  db_data:

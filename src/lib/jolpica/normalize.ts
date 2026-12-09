@@ -1,0 +1,306 @@
+import type { NormalizedResultRow } from "../classification";
+import type { SessionType } from "../domain";
+import { constructorMeta, localizeCountry, localizeRaceName, timezoneForCircuit } from "../f1-metadata";
+import type {
+  CalendarRaceJson,
+  DriverJson,
+  DriverStandingJson,
+  QualifyingRaceJson,
+  RaceResultJson,
+  SprintRaceJson,
+} from "./schemas";
+
+export type CalendarSession = {
+  type: SessionType;
+  startsAtUtc: Date;
+  endsAtUtc: Date;
+  lockAtUtc: Date;
+};
+
+export type CalendarGrandPrix = {
+  externalId: string;
+  round: number;
+  name: string;
+  circuitName: string;
+  country: string;
+  timezone: string;
+  startsAtUtc: Date;
+  endsAtUtc: Date;
+  sessions: CalendarSession[];
+};
+
+export type CalendarSyncPlan = {
+  grandsPrix: CalendarGrandPrix[];
+  warnings: string[];
+};
+
+export type NormalizedFeedResult = {
+  rows: NormalizedResultRow[];
+  poleDriverExternalId: string | null;
+  fastestLapDataAvailable: boolean;
+};
+
+export type DriverStandingEntry = {
+  driverExternalId: string;
+  position: number;
+  constructorId?: string;
+  constructorName?: string;
+};
+
+export type NormalizedDriver = {
+  externalId: string;
+  code: string;
+  number: number | null;
+  fullName: string;
+  teamName: string;
+  teamColorHex: string;
+  isActive: true;
+};
+
+const HOUR = 60 * 60 * 1000;
+
+function addHours(date: Date, hours: number): Date {
+  return new Date(date.getTime() + hours * HOUR);
+}
+
+export function parseJolpicaUtc(
+  date: string,
+  time: string | undefined,
+): Date | null {
+  if (!time) return null;
+  const iso = time.endsWith("Z") ? `${date}T${time}` : `${date}T${time}Z`;
+  const parsed = new Date(iso);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
+/** Calendar → GP + sessions, with the documented lock rules (§2.2). */
+export function normalizeCalendar(
+  races: readonly CalendarRaceJson[],
+  season: number,
+): CalendarSyncPlan {
+  const warnings: string[] = [];
+  const grandsPrix: CalendarGrandPrix[] = [];
+
+  for (const race of races) {
+    const round = Number.parseInt(race.round, 10);
+    if (!Number.isInteger(round) || round <= 0) {
+      warnings.push(`Invalid round "${race.round}" for ${race.raceName}.`);
+      continue;
+    }
+
+    const raceStart = parseJolpicaUtc(race.date, race.time);
+    if (!raceStart) {
+      warnings.push(`Missing race time for ${race.raceName} (round ${round}).`);
+      continue;
+    }
+
+    const qualifyingStart = race.Qualifying
+      ? parseJolpicaUtc(race.Qualifying.date, race.Qualifying.time)
+      : null;
+    if (!qualifyingStart) {
+      warnings.push(
+        `Missing qualifying time for ${race.raceName} (race lock falls back to the start).`,
+      );
+    }
+
+    const sessions: CalendarSession[] = [];
+
+    if (qualifyingStart) {
+      sessions.push({
+        type: "QUALIFYING",
+        startsAtUtc: qualifyingStart,
+        endsAtUtc: addHours(qualifyingStart, 1),
+        lockAtUtc: qualifyingStart,
+      });
+    }
+
+    if (race.Sprint) {
+      const sprintStart = parseJolpicaUtc(race.Sprint.date, race.Sprint.time);
+      if (!sprintStart) {
+        warnings.push(`Missing sprint time for ${race.raceName}.`);
+      } else {
+        const shootout = race.SprintShootout ?? race.SprintQualifying;
+        const shootoutStart = shootout
+          ? parseJolpicaUtc(shootout.date, shootout.time)
+          : null;
+        if (!shootoutStart) {
+          warnings.push(
+            `Missing shootout time for ${race.raceName}; sprint lock falls back to the sprint start.`,
+          );
+        }
+        sessions.push({
+          type: "SPRINT",
+          startsAtUtc: sprintStart,
+          endsAtUtc: addHours(sprintStart, 1),
+          lockAtUtc: shootoutStart ?? sprintStart,
+        });
+      }
+    }
+
+    sessions.push({
+      type: "RACE",
+      startsAtUtc: raceStart,
+      endsAtUtc: addHours(raceStart, 2),
+      lockAtUtc: qualifyingStart ?? raceStart,
+    });
+
+    const circuit = race.Circuit;
+    grandsPrix.push({
+      externalId: `jolpica:${season}:${round}`,
+      round,
+      name: localizeRaceName(race.raceName),
+      circuitName: circuit.circuitName,
+      country: localizeCountry(circuit.Location?.country ?? "—"),
+      timezone: timezoneForCircuit(
+        circuit.circuitId,
+        circuit.Location?.country,
+      ),
+      startsAtUtc: raceStart,
+      endsAtUtc: addHours(raceStart, 2),
+      sessions,
+    });
+  }
+
+  return {
+    grandsPrix: grandsPrix.sort((a, b) => a.round - b.round),
+    warnings,
+  };
+}
+
+export function normalizeDriverStandings(
+  standings: readonly DriverStandingJson[],
+): DriverStandingEntry[] {
+  return standings.map((entry, index) => {
+    const position = Number.parseInt(entry.position, 10);
+    const constructor = entry.Constructors?.[0];
+    return {
+      driverExternalId: entry.Driver.driverId,
+      position: Number.isInteger(position) && position > 0 ? position : index + 1,
+      constructorId: constructor?.constructorId,
+      constructorName: constructor?.name,
+    };
+  });
+}
+
+function deriveCode(familyName: string): string {
+  const cleaned = familyName
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^A-Za-z0-9]/g, "")
+    .toUpperCase();
+  return (cleaned.slice(0, 3) || "XXX").padEnd(3, "X");
+}
+
+export function normalizeDrivers(
+  drivers: readonly DriverJson[],
+  standings: readonly DriverStandingEntry[],
+  fallbackStandings: readonly DriverStandingEntry[] = [],
+): NormalizedDriver[] {
+  const teamByDriver = new Map<string, DriverStandingEntry>();
+  for (const entry of fallbackStandings) {
+    teamByDriver.set(entry.driverExternalId, entry);
+  }
+  for (const entry of standings) {
+    teamByDriver.set(entry.driverExternalId, entry);
+  }
+
+  return drivers.map((driver) => {
+    const standing = teamByDriver.get(driver.driverId);
+    const team = constructorMeta(
+      standing?.constructorId,
+      standing?.constructorName ?? "Indépendant",
+    );
+    const number = driver.permanentNumber
+      ? Number.parseInt(driver.permanentNumber, 10)
+      : null;
+
+    return {
+      externalId: driver.driverId,
+      code:
+        driver.code && /^[A-Z0-9]{3}$/i.test(driver.code)
+          ? driver.code.toUpperCase()
+          : deriveCode(driver.familyName),
+      number:
+        number !== null && Number.isInteger(number) && number >= 1 && number <= 99
+          ? number
+          : null,
+      fullName: `${driver.givenName} ${driver.familyName}`.trim(),
+      teamName: team.name,
+      teamColorHex: team.color,
+      isActive: true,
+    };
+  });
+}
+
+function parsePosition(value: string): number | null {
+  const position = Number.parseInt(value, 10);
+  return Number.isInteger(position) && position > 0 ? position : null;
+}
+
+function sortRows(rows: NormalizedResultRow[]): NormalizedResultRow[] {
+  return rows.sort(
+    (a, b) =>
+      (a.position ?? Number.MAX_SAFE_INTEGER) -
+      (b.position ?? Number.MAX_SAFE_INTEGER),
+  );
+}
+
+export function normalizeQualifying(
+  race: QualifyingRaceJson,
+): NormalizedFeedResult {
+  const rows = sortRows(
+    race.QualifyingResults.map((entry) => ({
+      driverExternalId: entry.Driver.driverId,
+      position: parsePosition(entry.position),
+      status: "Finished",
+      fastestLapRank: null,
+    })),
+  );
+
+  return {
+    rows,
+    poleDriverExternalId:
+      rows.find((row) => row.position === 1)?.driverExternalId ?? null,
+    fastestLapDataAvailable: false,
+  };
+}
+
+export function normalizeSprint(race: SprintRaceJson): NormalizedFeedResult {
+  return {
+    rows: sortRows(
+      race.SprintResults.map((entry) => ({
+        driverExternalId: entry.Driver.driverId,
+        position: parsePosition(entry.position),
+        status: entry.status,
+        fastestLapRank: null,
+      })),
+    ),
+    // The shootout result is not exposed by Jolpica; the admin enters it.
+    poleDriverExternalId: null,
+    fastestLapDataAvailable: false,
+  };
+}
+
+export function normalizeRace(race: RaceResultJson): NormalizedFeedResult {
+  const rows = sortRows(
+    race.Results.map((entry) => {
+      const rank = entry.FastestLap?.rank
+        ? Number.parseInt(entry.FastestLap.rank, 10)
+        : null;
+      return {
+        driverExternalId: entry.Driver.driverId,
+        position: parsePosition(entry.position),
+        status: entry.status,
+        fastestLapRank: Number.isInteger(rank) ? rank : null,
+      };
+    }),
+  );
+
+  return {
+    rows,
+    poleDriverExternalId: null,
+    fastestLapDataAvailable: rows.some(
+      (row) => row.fastestLapRank !== null,
+    ),
+  };
+}

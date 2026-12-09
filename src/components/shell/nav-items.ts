@@ -1,0 +1,31 @@
+import {
+  CalendarDays,
+  ClipboardList,
+  Flag,
+  Settings,
+  Users,
+  type LucideIcon,
+} from "lucide-react";
+
+export type NavItem = {
+  href: string;
+  label: string;
+  icon: LucideIcon;
+};
+
+export const NAV_ITEMS: readonly NavItem[] = [
+  { href: "/gp", label: "Week-end GP", icon: Flag },
+  { href: "/grid", label: "Ma Grille", icon: ClipboardList },
+  { href: "/leagues", label: "Ligues", icon: Users },
+  { href: "/calendar", label: "Calendrier", icon: CalendarDays },
+];
+
+export const ADMIN_NAV_ITEM: NavItem = {
+  href: "/admin",
+  label: "Admin",
+  icon: Settings,
+};
+
+export function isActivePath(pathname: string, href: string) {
+  return pathname === href || pathname.startsWith(`${href}/`);
+}

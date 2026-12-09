@@ -1,0 +1,285 @@
+import { and, eq, like, sql } from "drizzle-orm";
+
+import { getDb } from "../db";
+import {
+  drivers,
+  grandsPrix,
+  seasons,
+  sessions,
+} from "../db/schema";
+import {
+  fetchJolpica,
+} from "../jolpica/client";
+import {
+  normalizeCalendar,
+  normalizeDriverStandings,
+  normalizeDrivers,
+} from "../jolpica/normalize";
+import {
+  driverStandingsResponseSchema,
+  driversResponseSchema,
+  racesResponseSchema,
+} from "../jolpica/schemas";
+
+export type CalendarSyncResult = {
+  skipped?: "EMPTY_CALENDAR";
+  seasonYear: number;
+  grandsPrix: number;
+  sessions: number;
+  drivers: number;
+  warnings: string[];
+};
+
+async function fetchStandings(year: number) {
+  const data = await fetchJolpica(
+    `${year}/driverStandings.json`,
+    driverStandingsResponseSchema,
+  );
+  const list = data.MRData.StandingsTable.StandingsLists[0];
+  return normalizeDriverStandings(list?.DriverStandings ?? []);
+}
+
+/**
+ * Daily calendar & drivers sync (§6). Upserts by Jolpica ids, never touches
+ * odds. New sessions start LOCKED until the admin publishes their odds, which
+ * enforces "OPEN only with published odds" (§2.3).
+ */
+export async function syncCalendar(
+  seasonYear = Number(process.env.SEASON_YEAR ?? new Date().getUTCFullYear()),
+): Promise<CalendarSyncResult> {
+  const racesData = await fetchJolpica(
+    `${seasonYear}/races.json`,
+    racesResponseSchema,
+  );
+  const races = racesData.MRData.RaceTable.Races;
+
+  if (races.length === 0) {
+    return {
+      skipped: "EMPTY_CALENDAR",
+      seasonYear,
+      grandsPrix: 0,
+      sessions: 0,
+      drivers: 0,
+      warnings: [`No races published for ${seasonYear}; active season left untouched.`],
+    };
+  }
+
+  const plan = normalizeCalendar(races, seasonYear);
+  const warnings = [...plan.warnings];
+
+  const driversData = await fetchJolpica(
+    `${seasonYear}/drivers.json`,
+    driversResponseSchema,
+  );
+  const rawDrivers = driversData.MRData.DriverTable.Drivers;
+
+  let standings = await fetchStandings(seasonYear).catch((error: unknown) => {
+    warnings.push(
+      `Standings unavailable for ${seasonYear}: ${
+        error instanceof Error ? error.message : "unknown error"
+      }`,
+    );
+    return [];
+  });
+
+  let fallbackStandings: Awaited<ReturnType<typeof fetchStandings>> = [];
+  if (standings.length === 0 && seasonYear > 1950) {
+    fallbackStandings = await fetchStandings(seasonYear - 1).catch(() => []);
+  }
+
+  const normalizedDrivers = normalizeDrivers(
+    rawDrivers,
+    standings,
+    fallbackStandings,
+  );
+
+  const db = getDb();
+  let sessionCount = 0;
+  let driverCount = 0;
+
+  await db.transaction(async (tx) => {
+    await tx
+      .update(seasons)
+      .set({ isActive: false })
+      .where(sql`${seasons.isActive} = true`);
+
+    const [season] = await tx
+      .insert(seasons)
+      .values({ year: seasonYear, isActive: true })
+      .onConflictDoUpdate({
+        target: seasons.year,
+        set: { isActive: true },
+      })
+      .returning();
+    if (!season) throw new Error("Season upsert failed.");
+
+    // Legacy dev seed used fake rounds 91–93 with `seed-…` external ids.
+    // Remove them so a production season only contains the real calendar.
+    const removedSeed = await tx
+      .delete(grandsPrix)
+      .where(
+        and(
+          eq(grandsPrix.seasonId, season.id),
+          like(grandsPrix.externalId, "seed-%"),
+        ),
+      )
+      .returning({ id: grandsPrix.id });
+    if (removedSeed.length > 0) {
+      warnings.push(
+        `Removed ${removedSeed.length} legacy seed Grand Prix from ${seasonYear}.`,
+      );
+    }
+
+    for (const grandPrix of plan.grandsPrix) {
+      const [byExternal] = await tx
+        .select({ id: grandsPrix.id })
+        .from(grandsPrix)
+        .where(
+          and(
+            eq(grandsPrix.seasonId, season.id),
+            eq(grandsPrix.externalId, grandPrix.externalId),
+          ),
+        )
+        .limit(1);
+
+      let grandPrixId = byExternal?.id;
+
+      if (!grandPrixId) {
+        const [byRound] = await tx
+          .select({ id: grandsPrix.id })
+          .from(grandsPrix)
+          .where(
+            and(
+              eq(grandsPrix.seasonId, season.id),
+              eq(grandsPrix.round, grandPrix.round),
+            ),
+          )
+          .limit(1);
+
+        if (byRound) {
+          await tx
+            .update(grandsPrix)
+            .set({
+              externalId: grandPrix.externalId,
+              name: grandPrix.name,
+              circuitName: grandPrix.circuitName,
+              country: grandPrix.country,
+              timezone: grandPrix.timezone,
+              startsAtUtc: grandPrix.startsAtUtc,
+              endsAtUtc: grandPrix.endsAtUtc,
+            })
+            .where(eq(grandsPrix.id, byRound.id));
+          grandPrixId = byRound.id;
+        } else {
+          const [inserted] = await tx
+            .insert(grandsPrix)
+            .values({
+              seasonId: season.id,
+              externalId: grandPrix.externalId,
+              round: grandPrix.round,
+              name: grandPrix.name,
+              circuitName: grandPrix.circuitName,
+              country: grandPrix.country,
+              timezone: grandPrix.timezone,
+              startsAtUtc: grandPrix.startsAtUtc,
+              endsAtUtc: grandPrix.endsAtUtc,
+            })
+            .returning({ id: grandsPrix.id });
+          grandPrixId = inserted?.id;
+        }
+      } else {
+        await tx
+          .update(grandsPrix)
+          .set({
+            round: grandPrix.round,
+            name: grandPrix.name,
+            circuitName: grandPrix.circuitName,
+            country: grandPrix.country,
+            timezone: grandPrix.timezone,
+            startsAtUtc: grandPrix.startsAtUtc,
+            endsAtUtc: grandPrix.endsAtUtc,
+          })
+          .where(eq(grandsPrix.id, grandPrixId));
+      }
+
+      if (!grandPrixId) {
+        warnings.push(`Could not upsert ${grandPrix.name}.`);
+        continue;
+      }
+
+      for (const session of grandPrix.sessions) {
+        const [existing] = await tx
+          .select({ id: sessions.id })
+          .from(sessions)
+          .where(
+            and(
+              eq(sessions.grandPrixId, grandPrixId),
+              eq(sessions.type, session.type),
+            ),
+          )
+          .limit(1);
+
+        if (existing) {
+          await tx
+            .update(sessions)
+            .set({
+              startsAtUtc: session.startsAtUtc,
+              endsAtUtc: session.endsAtUtc,
+              lockAtUtc: session.lockAtUtc,
+            })
+            .where(eq(sessions.id, existing.id));
+        } else {
+          await tx.insert(sessions).values({
+            grandPrixId,
+            type: session.type,
+            startsAtUtc: session.startsAtUtc,
+            endsAtUtc: session.endsAtUtc,
+            lockAtUtc: session.lockAtUtc,
+            // No odds yet: the session opens only after publication.
+            status: "LOCKED",
+          });
+          sessionCount += 1;
+        }
+      }
+    }
+
+    if (normalizedDrivers.length > 0) {
+      await tx
+        .update(drivers)
+        .set({ isActive: false })
+        .where(eq(drivers.seasonId, season.id));
+
+      for (const driver of normalizedDrivers) {
+        await tx
+          .insert(drivers)
+          .values({
+            seasonId: season.id,
+            ...driver,
+          })
+          .onConflictDoUpdate({
+            target: [drivers.seasonId, drivers.externalId],
+            set: {
+              code: driver.code,
+              number: driver.number,
+              fullName: driver.fullName,
+              teamName: driver.teamName,
+              teamColorHex: driver.teamColorHex,
+              isActive: true,
+            },
+          });
+        driverCount += 1;
+      }
+    } else {
+      warnings.push(`No drivers returned for ${seasonYear}; drivers untouched.`);
+    }
+  });
+
+  return {
+    skipped: undefined,
+    seasonYear,
+    grandsPrix: plan.grandsPrix.length,
+    sessions: sessionCount,
+    drivers: driverCount,
+    warnings,
+  };
+}

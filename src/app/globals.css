@@ -1,0 +1,67 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    color-scheme: dark;
+  }
+
+  html {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    background-color: theme("colors.bgMain");
+  }
+
+  ::selection {
+    background-color: theme("colors.racingRed");
+    color: #ffffff;
+  }
+
+  :focus-visible {
+    outline: 2px solid theme("colors.telemetry");
+    outline-offset: 2px;
+  }
+
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: theme("colors.bgMain");
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: theme("colors.borderSubtle");
+    border-radius: 9999px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+@layer utilities {
+  /* Discreet "telemetry" dot pattern (§9). */
+  .bg-telemetry-dots {
+    background-image: radial-gradient(
+      rgba(255, 255, 255, 0.04) 1px,
+      transparent 1px
+    );
+    background-size: 16px 16px;
+  }
+
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+}

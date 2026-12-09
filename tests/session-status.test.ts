@@ -1,0 +1,119 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  arePredictionsRevealed,
+  checkPredictionWrite,
+  getEffectiveStatus,
+  isPredictionWindowOpen,
+  isStatusAtLeast,
+  lockCountdownMs,
+  type SessionTiming,
+} from "@/lib/session-status";
+
+const LOCK = new Date("2026-09-06T14:00:00.000Z");
+const BEFORE = new Date(LOCK.getTime() - 1);
+const AT = new Date(LOCK.getTime());
+const AFTER = new Date(LOCK.getTime() + 1);
+
+function session(
+  status: SessionTiming["status"],
+  lockAtUtc = LOCK,
+): SessionTiming {
+  return { status, lockAtUtc };
+}
+
+describe("getEffectiveStatus (§4)", () => {
+  it("locks an OPEN session exactly at lock_at_utc", () => {
+    expect(getEffectiveStatus(session("OPEN"), BEFORE)).toBe("OPEN");
+    expect(getEffectiveStatus(session("OPEN"), AT)).toBe("LOCKED");
+    expect(getEffectiveStatus(session("OPEN"), AFTER)).toBe("LOCKED");
+  });
+
+  it("never regresses a status already observed by the worker", () => {
+    expect(getEffectiveStatus(session("LOCKED"), BEFORE)).toBe("LOCKED");
+    expect(getEffectiveStatus(session("PROVISIONAL"), BEFORE)).toBe("PROVISIONAL");
+    expect(getEffectiveStatus(session("FINAL"), BEFORE)).toBe("FINAL");
+  });
+
+  it("treats the worker being late as LOCKED", () => {
+    const lateWorker = session("OPEN", new Date("2026-09-06T10:00:00.000Z"));
+    const now = new Date("2026-09-06T12:00:00.000Z");
+    expect(getEffectiveStatus(lateWorker, now)).toBe("LOCKED");
+  });
+
+  it("rejects invalid dates loudly", () => {
+    expect(() => getEffectiveStatus(session("OPEN", new Date("nope")), AT)).toThrow(
+      /Invalid/,
+    );
+  });
+});
+
+describe("prediction window", () => {
+  it("is open only before the lock time", () => {
+    expect(isPredictionWindowOpen(session("OPEN"), BEFORE)).toBe(true);
+    expect(isPredictionWindowOpen(session("OPEN"), AT)).toBe(false);
+    expect(isPredictionWindowOpen(session("LOCKED"), BEFORE)).toBe(false);
+  });
+
+  it("reveals other members as soon as the status is no longer OPEN", () => {
+    expect(arePredictionsRevealed(session("OPEN"), BEFORE)).toBe(false);
+    expect(arePredictionsRevealed(session("OPEN"), AT)).toBe(true);
+    expect(arePredictionsRevealed(session("LOCKED"), BEFORE)).toBe(true);
+    expect(arePredictionsRevealed(session("PROVISIONAL"), BEFORE)).toBe(true);
+    expect(arePredictionsRevealed(session("FINAL"), BEFORE)).toBe(true);
+  });
+
+  it("computes the remaining time, clamped at zero", () => {
+    expect(lockCountdownMs(session("OPEN"), BEFORE)).toBe(1);
+    expect(lockCountdownMs(session("OPEN"), AT)).toBe(0);
+    expect(lockCountdownMs(session("OPEN"), AFTER)).toBe(0);
+  });
+});
+
+describe("checkPredictionWrite (§4)", () => {
+  it("allows a write strictly before the lock when the session is OPEN", () => {
+    expect(checkPredictionWrite(session("OPEN"), BEFORE)).toEqual({
+      writable: true,
+      effectiveStatus: "OPEN",
+    });
+  });
+
+  it("rejects a write exactly at lock_at_utc", () => {
+    expect(checkPredictionWrite(session("OPEN"), AT)).toEqual({
+      writable: false,
+      reason: "LOCK_TIME_REACHED",
+      effectiveStatus: "LOCKED",
+    });
+  });
+
+  it("rejects a write when the worker is late", () => {
+    const lateWorker = session("OPEN", new Date("2026-09-06T10:00:00.000Z"));
+    const now = new Date("2026-09-06T12:00:00.000Z");
+    expect(checkPredictionWrite(lateWorker, now)).toMatchObject({
+      writable: false,
+      reason: "LOCK_TIME_REACHED",
+    });
+  });
+
+  it.each(["LOCKED", "PROVISIONAL", "FINAL"] as const)(
+    "rejects writes when the stored status is %s, even before the lock",
+    (status) => {
+      expect(checkPredictionWrite(session(status), BEFORE)).toMatchObject({
+        writable: false,
+        reason: "STATUS_NOT_OPEN",
+        effectiveStatus: status,
+      });
+    },
+  );
+});
+
+describe("isStatusAtLeast", () => {
+  it("orders the lifecycle", () => {
+    expect(isStatusAtLeast("OPEN", "OPEN")).toBe(true);
+    expect(isStatusAtLeast("LOCKED", "OPEN")).toBe(true);
+    expect(isStatusAtLeast("PROVISIONAL", "LOCKED")).toBe(true);
+    expect(isStatusAtLeast("FINAL", "PROVISIONAL")).toBe(true);
+    expect(isStatusAtLeast("LOCKED", "PROVISIONAL")).toBe(false);
+    expect(isStatusAtLeast("OPEN", "FINAL")).toBe(false);
+  });
+});

@@ -1,0 +1,53 @@
+{
+  "name": "apex-grid",
+  "version": "0.1.0",
+  "private": true,
+  "description": "APEX GRID — pronostics Formule 1 entre amis (PWA, sans argent réel).",
+  "engines": {
+    "node": ">=22"
+  },
+  "overrides": {
+    "rollup": "npm:@rollup/wasm-node@4.70.1"
+  },
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "tsx scripts/migrate.ts",
+    "db:seed": "tsx scripts/seed.ts",
+    "db:sync": "tsx scripts/sync.ts",
+    "db:studio": "drizzle-kit studio",
+    "build:runtime": "esbuild src/worker/index.ts --bundle --platform=node --target=node22 --format=esm --banner:js=\"import { createRequire } from 'node:module';const require = createRequire(import.meta.url);\" --outfile=dist/worker.mjs && esbuild scripts/migrate.ts --bundle --platform=node --target=node22 --format=cjs --outfile=dist/migrate.cjs"
+  },
+  "dependencies": {
+    "drizzle-orm": "0.45.4",
+    "jose": "6.3.1",
+    "lucide-react": "1.89.0",
+    "next": "16.5.1",
+    "node-cron": "^4.6.0",
+    "postgres": "4.2.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "web-push": "^4.0.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "24.10.1",
+    "@types/react": "19.2.7",
+    "@types/react-dom": "19.2.3",
+    "@types/web-push": "^3.6.4",
+    "autoprefixer": "10.4.22",
+    "dotenv": "17.2.3",
+    "drizzle-kit": "0.31.11",
+    "esbuild": "0.27.1",
+    "postcss": "8.5.6",
+    "tailwindcss": "3.4.19",
+    "tsx": "4.21.0",
+    "typescript": "5.9.3",
+    "vitest": "3.2.7"
+  }
+}

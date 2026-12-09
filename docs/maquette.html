@@ -1,0 +1,1538 @@
+<!DOCTYPE html>
+<html lang="fr" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>APEX GRID — Maquette Interactive V1 Production</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@500;600;700;800&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        bgMain: '#0B0D12',
+                        surface: '#141821',
+                        surfaceAlt: '#1C2230',
+                        borderSubtle: '#232A3B',
+                        racingRed: '#E10600',
+                        telemetry: '#00D2BE',
+                        textMain: '#F4F6FA',
+                        textMuted: '#94A3B8',
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background-color: #06070A;
+            color: #F4F6FA;
+            font-family: 'Inter', sans-serif;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .tabular-nums { font-variant-numeric: tabular-nums; }
+        .bg-telemetry-dots {
+            background-image: radial-gradient(rgba(255, 255, 255, 0.04) 1px, transparent 1px);
+            background-size: 16px 16px;
+        }
+        ::-webkit-scrollbar { width: 5px; height: 5px; }
+        ::-webkit-scrollbar-track { background: #0B0D12; }
+        ::-webkit-scrollbar-thumb { background: #232A3B; border-radius: 9999px; }
+        .shell-transition { transition: width 0.3s cubic-bezier(0.16, 1, 0.3, 1), border-radius 0.3s ease; }
+        .device-shadow {
+            box-shadow: 0 28px 75px -15px rgba(0, 0, 0, 0.92), 0 0 0 1px rgba(35, 42, 59, 0.95);
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col bg-[#06070A] text-textMain selection:bg-racingRed selection:text-white">
+
+    <!-- TOP SIMULATION & SPECIFICATION CONTROL BAR -->
+    <header class="w-full bg-[#0E1118]/95 backdrop-blur-md border-b border-borderSubtle sticky top-0 z-50 px-3 sm:px-5 py-2.5">
+        <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2.5">
+            <!-- Brand (No official F1 logo/trademark) -->
+            <div class="flex items-center gap-2.5">
+                <div class="w-8 h-8 rounded-xl bg-racingRed flex items-center justify-center font-black text-xs tracking-tighter text-white shadow-lg shadow-racingRed/30">
+                    AG
+                </div>
+                <div>
+                    <div class="flex items-center gap-2">
+                        <span class="font-black text-sm tracking-tight text-textMain">APEX GRID</span>
+                        <span class="text-[10px] font-mono font-bold uppercase px-2 py-0.5 rounded bg-telemetry/15 text-telemetry border border-telemetry/30">
+                            V1 SPEC • PWA
+                        </span>
+                    </div>
+                    <p class="text-[11px] text-textMuted hidden xl:block">Cotes entières • Matrice séances × paris • Anti-copie serveur • OTP Brevo</p>
+                </div>
+            </div>
+
+            <!-- Interactive State Simulators -->
+            <div class="flex flex-wrap items-center gap-2">
+                <!-- Session Type Selector -->
+                <div class="flex items-center bg-bgMain p-1 rounded-xl border border-borderSubtle">
+                    <span class="text-[10px] font-mono text-textMuted px-2 hidden sm:inline">Séance:</span>
+                    <button onclick="setActiveSession('QUALIFYING')" id="sim-session-QUALIFYING" class="px-2 py-1 rounded-lg text-[11px] font-mono font-bold transition cursor-pointer text-textMuted hover:text-white">
+                        QUALIFYING
+                    </button>
+                    <button onclick="setActiveSession('SPRINT')" id="sim-session-SPRINT" class="px-2 py-1 rounded-lg text-[11px] font-mono font-bold transition cursor-pointer text-textMuted hover:text-white">
+                        SPRINT
+                    </button>
+                    <button onclick="setActiveSession('RACE')" id="sim-session-RACE" class="px-2 py-1 rounded-lg text-[11px] font-mono font-bold transition cursor-pointer bg-racingRed text-white">
+                        RACE
+                    </button>
+                </div>
+
+                <!-- Effective Status Selector (getEffectiveStatus) -->
+                <div class="flex items-center bg-bgMain p-1 rounded-xl border border-borderSubtle">
+                    <span class="text-[10px] font-mono text-textMuted px-2 hidden sm:inline">Statut:</span>
+                    <button onclick="setEffectiveStatus('OPEN')" id="sim-status-OPEN" class="px-2 py-1 rounded-lg text-[11px] font-mono font-bold transition cursor-pointer bg-telemetry text-bgMain">
+                        OPEN
+                    </button>
+                    <button onclick="setEffectiveStatus('LOCKED')" id="sim-status-LOCKED" class="px-2 py-1 rounded-lg text-[11px] font-mono font-bold transition cursor-pointer text-textMuted hover:text-white">
+                        LOCKED
+                    </button>
+                    <button onclick="setEffectiveStatus('PROVISIONAL')" id="sim-status-PROVISIONAL" class="px-2 py-1 rounded-lg text-[11px] font-mono font-bold transition cursor-pointer text-textMuted hover:text-white">
+                        PROVISIONAL
+                    </button>
+                    <button onclick="setEffectiveStatus('FINAL')" id="sim-status-FINAL" class="px-2 py-1 rounded-lg text-[11px] font-mono font-bold transition cursor-pointer text-textMuted hover:text-white">
+                        FINAL
+                    </button>
+                </div>
+
+                <!-- Admin Role Toggle -->
+                <button onclick="toggleAdminMode()" id="btn-sim-admin" class="px-2.5 py-1.5 rounded-xl text-[11px] font-mono font-bold border transition cursor-pointer bg-bgMain border-borderSubtle text-textMuted hover:text-white">
+                    Admin: OFF
+                </button>
+
+                <!-- Auth OTP & PWA iOS Modal Trigger -->
+                <button onclick="openAuthPwaModal('otp')" class="px-2.5 py-1.5 rounded-xl text-[11px] font-mono font-bold bg-surfaceAlt hover:bg-borderSubtle border border-borderSubtle text-telemetry transition cursor-pointer">
+                    OTP / PWA iOS
+                </button>
+
+                <!-- Viewport Switcher -->
+                <div class="hidden md:flex items-center bg-bgMain p-1 rounded-xl border border-borderSubtle">
+                    <button onclick="setViewport('mobile')" id="vp-mobile" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-surface text-white border border-borderSubtle transition cursor-pointer">
+                        Mobile
+                    </button>
+                    <button onclick="setViewport('desktop')" id="vp-desktop" class="px-2.5 py-1 rounded-lg text-xs font-semibold text-textMuted hover:text-white transition cursor-pointer">
+                        Desktop
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- MAIN APP CONTAINER -->
+    <main class="flex-1 w-full flex items-center justify-center p-0 sm:p-4 lg:p-6">
+        <div id="app-shell" class="shell-transition w-full sm:w-[400px] h-[calc(100vh-58px)] sm:h-[840px] bg-bgMain bg-telemetry-dots sm:rounded-[38px] sm:border-[6px] sm:border-[#1D2330] device-shadow flex flex-col overflow-hidden relative">
+
+            <!-- Decorative Mobile Notch Bar -->
+            <div id="mobile-notch" class="hidden sm:flex items-center justify-between px-6 pt-2.5 pb-1 text-[11px] font-mono text-textMuted bg-bgMain/95 select-none shrink-0">
+                <span id="clock-display">14:39</span>
+                <div class="w-24 h-4 bg-black rounded-full border border-borderSubtle"></div>
+                <div class="flex items-center gap-1.5">
+                    <span class="text-telemetry font-bold">PWA</span>
+                    <span class="w-4 h-2.5 border border-gray-500 rounded-sm p-[1px] inline-flex">
+                        <span class="bg-telemetry w-full h-full block rounded-[1px]"></span>
+                    </span>
+                </div>
+            </div>
+
+            <!-- In-App Top Header -->
+            <div class="px-4 py-3 bg-bgMain/95 backdrop-blur-md border-b border-borderSubtle flex items-center justify-between shrink-0 z-20">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-1.5 h-6 bg-racingRed rounded-full"></div>
+                    <div>
+                        <div class="flex items-center gap-1.5">
+                            <span class="font-black text-base tracking-tight text-textMain">APEX<span class="text-racingRed">GRID</span></span>
+                            <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-surface border border-borderSubtle text-textMuted">V1</span>
+                        </div>
+                        <span id="browser-tz-label" class="text-[10px] font-mono text-textMuted block">UTC → Europe/Paris</span>
+                    </div>
+                </div>
+
+                <div class="flex items-center gap-2">
+                    <!-- Push Bell Button (min 44px touch target) -->
+                    <button onclick="openAuthPwaModal('pwa')" title="Notifications VAPID & Installation PWA" class="w-11 h-11 rounded-xl bg-surface border border-borderSubtle flex items-center justify-center text-telemetry hover:bg-surfaceAlt transition relative cursor-pointer">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/>
+                        </svg>
+                        <span class="absolute top-2.5 right-2.5 w-2 h-2 rounded-full bg-telemetry"></span>
+                    </button>
+
+                    <!-- User Account Pill (min 44px touch target) -->
+                    <button onclick="openAuthPwaModal('otp')" class="h-11 px-3 rounded-xl bg-surface border border-borderSubtle hover:bg-surfaceAlt flex items-center gap-2 transition cursor-pointer">
+                        <span class="w-6 h-6 rounded-full bg-gradient-to-tr from-racingRed to-orange-500 text-[10px] font-extrabold flex items-center justify-center text-white">FL</span>
+                        <div class="text-left">
+                            <span class="block text-[10px] font-mono text-textMuted leading-none">Saison</span>
+                            <span id="header-season-pts" class="text-xs font-mono font-extrabold text-textMain tabular-nums">318 pts</span>
+                        </div>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Toast Banner -->
+            <div id="toast-banner" class="hidden mx-4 mt-2.5 px-3.5 py-2.5 rounded-xl bg-telemetry/15 border border-telemetry/40 text-teal-100 text-xs font-medium flex items-center justify-between shadow-lg z-30">
+                <div class="flex items-center gap-2">
+                    <span class="w-2 h-2 rounded-full bg-telemetry shrink-0"></span>
+                    <span id="toast-msg">Message</span>
+                </div>
+                <button onclick="hideToast()" class="text-teal-300 hover:text-white ml-2 font-bold px-2 py-1 cursor-pointer">&times;</button>
+            </div>
+
+            <!-- Desktop + Mobile Responsive Workspace Wrapper -->
+            <div class="flex-1 flex overflow-hidden">
+                <!-- Desktop Sidebar Navigation (Visible only in Desktop viewport) -->
+                <aside id="desktop-sidebar" class="hidden w-56 bg-[#0E1118] border-r border-borderSubtle p-3 flex-col justify-between shrink-0">
+                    <div class="space-y-1.5" id="desktop-nav-items">
+                        <!-- Injected dynamically -->
+                    </div>
+                    <div class="p-3 rounded-xl bg-surface border border-borderSubtle text-[11px] space-y-1">
+                        <span class="font-mono text-telemetry font-bold block">Architecture V1</span>
+                        <p class="text-textMuted leading-relaxed">Calcul déterministe en centièmes entiers. Zéro pub, zéro tracking.</p>
+                    </div>
+                </aside>
+
+                <!-- Main Scrollable View -->
+                <div id="view-container" class="flex-1 overflow-y-auto px-4 py-4 space-y-4 pb-24">
+                    <!-- Dynamic Screen HTML -->
+                </div>
+            </div>
+
+            <!-- Mobile Bottom Navigation (Touch targets >= 44px) -->
+            <nav id="mobile-bottom-nav" class="bg-[#0E1118]/95 backdrop-blur-lg border-t border-borderSubtle px-2 py-1.5 grid grid-cols-4 gap-1 shrink-0 z-20">
+                <!-- Injected dynamically -->
+            </nav>
+
+            <!-- MODAL 1: Driver Picker Drawer (No Duplicate Podium, Filterable by Driver/Team) -->
+            <div id="driver-modal" class="hidden absolute inset-0 bg-black/80 backdrop-blur-sm z-40 flex flex-col justify-end">
+                <div class="bg-surface border-t border-borderSubtle rounded-t-3xl max-h-[86%] flex flex-col shadow-2xl">
+                    <div class="p-4 border-b border-borderSubtle flex items-center justify-between">
+                        <div>
+                            <span class="text-[10px] font-mono uppercase tracking-wider text-telemetry font-bold" id="modal-slot-subtitle">SÉLECTION PILOTE</span>
+                            <h3 class="text-base font-extrabold text-textMain" id="modal-slot-title">Choisir un pilote</h3>
+                        </div>
+                        <button onclick="closeDriverModal()" class="w-11 h-11 rounded-xl bg-bgMain border border-borderSubtle flex items-center justify-center text-textMuted hover:text-white text-lg cursor-pointer">&times;</button>
+                    </div>
+
+                    <!-- Search Filter Input -->
+                    <div class="p-3 bg-bgMain/80 border-b border-borderSubtle">
+                        <input id="driver-search-input" type="text" oninput="filterDriverList(this.value)" placeholder="Filtrer par pilote, code (VER) ou écurie..." class="w-full px-3.5 py-2.5 rounded-xl bg-surface border border-borderSubtle text-xs text-textMain placeholder-textMuted focus:outline-none focus:border-telemetry">
+                    </div>
+
+                    <div id="driver-modal-list" class="overflow-y-auto p-3 space-y-1.5">
+                        <!-- Drivers injected dynamically -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- MODAL 2: Create / Join League Modal -->
+            <div id="league-modal" class="hidden absolute inset-0 bg-black/80 backdrop-blur-sm z-40 flex items-center justify-center p-4">
+                <div class="w-full max-w-[360px] bg-surface border border-borderSubtle rounded-3xl p-5 space-y-4 shadow-2xl">
+                    <div class="flex items-center justify-between">
+                        <h3 class="text-base font-extrabold text-textMain">Ligues Privées</h3>
+                        <button onclick="closeLeagueModal()" class="w-10 h-10 rounded-xl bg-bgMain border border-borderSubtle text-textMuted hover:text-white cursor-pointer">&times;</button>
+                    </div>
+
+                    <!-- Create League -->
+                    <div class="bg-bgMain border border-borderSubtle rounded-2xl p-3.5 space-y-2.5">
+                        <span class="text-xs font-bold text-textMain block">Créer une nouvelle ligue</span>
+                        <input id="new-league-name" type="text" placeholder="Ex: Paddock Yvelines" class="w-full px-3 py-2.5 rounded-xl bg-surface border border-borderSubtle text-xs text-textMain placeholder-textMuted focus:outline-none focus:border-racingRed">
+                        <button onclick="createNewLeague()" class="w-full min-h-[44px] rounded-xl bg-racingRed hover:bg-red-600 text-white text-xs font-extrabold transition cursor-pointer">
+                            Créer la ligue
+                        </button>
+                    </div>
+
+                    <!-- Join League with 8-char code -->
+                    <div class="bg-bgMain border border-borderSubtle rounded-2xl p-3.5 space-y-2.5">
+                        <span class="text-xs font-bold text-textMain block">Rejoindre avec un code (8 caractères)</span>
+                        <input id="join-league-code" type="text" maxlength="8" placeholder="Ex: MNZ26X9P" class="w-full px-3 py-2.5 rounded-xl bg-surface border border-borderSubtle text-xs font-mono uppercase text-textMain placeholder-textMuted focus:outline-none focus:border-telemetry">
+                        <button onclick="joinLeagueByCode()" class="w-full min-h-[44px] rounded-xl bg-surfaceAlt hover:bg-borderSubtle border border-borderSubtle text-telemetry text-xs font-extrabold transition cursor-pointer">
+                            Rejoindre la ligue
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- MODAL 3: Auth OTP 6-Digit (Brevo) & PWA iOS Install Guide -->
+            <div id="auth-pwa-modal" class="hidden absolute inset-0 bg-black/85 backdrop-blur-md z-50 flex items-center justify-center p-4">
+                <div class="w-full max-w-[375px] bg-surface border border-borderSubtle rounded-3xl overflow-hidden shadow-2xl">
+                    <!-- Modal Tabs -->
+                    <div class="grid grid-cols-2 border-b border-borderSubtle bg-bgMain">
+                        <button onclick="switchAuthPwaTab('otp')" id="ap-tab-otp" class="min-h-[44px] text-xs font-extrabold border-b-2 border-racingRed text-white cursor-pointer">
+                            Auth OTP (Brevo)
+                        </button>
+                        <button onclick="switchAuthPwaTab('pwa')" id="ap-tab-pwa" class="min-h-[44px] text-xs font-extrabold border-b-2 border-transparent text-textMuted hover:text-white cursor-pointer">
+                            PWA iOS & Push
+                        </button>
+                    </div>
+
+                    <div id="auth-pwa-body" class="p-5 space-y-4">
+                        <!-- Injected dynamically -->
+                    </div>
+
+                    <div class="px-5 pb-4">
+                        <button onclick="closeAuthPwaModal()" class="w-full min-h-[44px] rounded-xl bg-bgMain border border-borderSubtle text-xs font-bold text-textMuted hover:text-white transition cursor-pointer">
+                            Fermer l'aperçu
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </main>
+
+    <script>
+        // --- 1. DATA & FIXED SPECIFICATIONS ---
+        const SCORING_CONSTANTS = {
+            BASE_PODIUM_POINTS: 25,
+            BASE_POLE_POINTS: 15,
+            BASE_FASTEST_LAP_POINTS: 15,
+            BASE_DNF_POINTS: 20
+        };
+
+        // Matrix §2.2: Allowed bets per session type
+        const SESSION_MATRIX = {
+            QUALIFYING: {
+                label: 'Qualifications',
+                lockRule: 'Verrouillage au début des qualifications',
+                poleRef: 'Top 3 Qualifications',
+                bets: ['p1', 'p2', 'p3'],
+                scheduleUtc: '2026-09-05T14:00:00Z'
+            },
+            SPRINT: {
+                label: 'Course Sprint',
+                lockRule: 'Verrouillage au début du Sprint Shootout',
+                poleRef: 'P1 du Sprint Shootout',
+                bets: ['p1', 'p2', 'p3', 'pole', 'dnf'],
+                scheduleUtc: '2026-09-05T10:00:00Z'
+            },
+            RACE: {
+                label: 'Course Principale',
+                lockRule: 'Verrouillage au début des qualifications du week-end',
+                poleRef: 'P1 des Qualifications',
+                bets: ['p1', 'p2', 'p3', 'pole', 'fastest_lap', 'dnf'],
+                scheduleUtc: '2026-09-06T13:00:00Z'
+            }
+        };
+
+        // Drivers & Immutable Odds (stored as strings in DB, parsed to integer cents)
+        const DRIVERS = [
+            { id: 'ver', code: 'VER', num: 1, name: 'Max Verstappen', team: 'Red Bull Racing', color: '#3671C6', rank: 1, podium_odd: '1.35', pole_odd: '1.50', fastest_lap_odd: '1.80', dnf_odd: '6.50' },
+            { id: 'nor', code: 'NOR', num: 4, name: 'Lando Norris', team: 'McLaren', color: '#FF8000', rank: 2, podium_odd: '1.45', pole_odd: '1.65', fastest_lap_odd: '1.95', dnf_odd: '6.00' },
+            { id: 'lec', code: 'LEC', num: 16, name: 'Charles Leclerc', team: 'Ferrari', color: '#E8002D', rank: 3, podium_odd: '1.60', pole_odd: '1.55', fastest_lap_odd: '2.10', dnf_odd: '5.50' },
+            { id: 'pia', code: 'PIA', num: 81, name: 'Oscar Piastri', team: 'McLaren', color: '#FF8000', rank: 4, podium_odd: '1.85', pole_odd: '2.10', fastest_lap_odd: '2.40', dnf_odd: '5.80' },
+            { id: 'ham', code: 'HAM', num: 44, name: 'Lewis Hamilton', team: 'Ferrari', color: '#E8002D', rank: 5, podium_odd: '1.95', pole_odd: '2.30', fastest_lap_odd: '2.50', dnf_odd: '5.40' },
+            { id: 'rus', code: 'RUS', num: 63, name: 'George Russell', team: 'Mercedes', color: '#27F4D2', rank: 6, podium_odd: '2.40', pole_odd: '2.80', fastest_lap_odd: '3.10', dnf_odd: '4.90' },
+            { id: 'ant', code: 'ANT', num: 12, name: 'Kimi Antonelli', team: 'Mercedes', color: '#27F4D2', rank: 7, podium_odd: '3.10', pole_odd: '3.60', fastest_lap_odd: '3.90', dnf_odd: '4.20' },
+            { id: 'law', code: 'LAW', num: 30, name: 'Liam Lawson', team: 'Red Bull Racing', color: '#3671C6', rank: 8, podium_odd: '3.40', pole_odd: '4.00', fastest_lap_odd: '4.20', dnf_odd: '3.90' },
+            { id: 'alo', code: 'ALO', num: 14, name: 'Fernando Alonso', team: 'Aston Martin', color: '#229971', rank: 9, podium_odd: '4.80', pole_odd: '5.50', fastest_lap_odd: '5.80', dnf_odd: '3.60' },
+            { id: 'sai', code: 'SAI', num: 55, name: 'Carlos Sainz', team: 'Williams', color: '#64C4FF', rank: 10, podium_odd: '5.40', pole_odd: '6.20', fastest_lap_odd: '6.50', dnf_odd: '3.50' },
+            { id: 'gas', code: 'GAS', num: 10, name: 'Pierre Gasly', team: 'Alpine', color: '#0093CC', rank: 11, podium_odd: '6.50', pole_odd: '7.50', fastest_lap_odd: '7.80', dnf_odd: '3.20' },
+            { id: 'alb', code: 'ALB', num: 23, name: 'Alexander Albon', team: 'Williams', color: '#64C4FF', rank: 12, podium_odd: '7.20', pole_odd: '8.40', fastest_lap_odd: '8.60', dnf_odd: '3.10' },
+            { id: 'tsu', code: 'TSU', num: 22, name: 'Yuki Tsunoda', team: 'Racing Bulls', color: '#6692FF', rank: 13, podium_odd: '7.80', pole_odd: '9.00', fastest_lap_odd: '9.20', dnf_odd: '2.90' },
+            { id: 'hul', code: 'HUL', num: 27, name: 'Nico Hülkenberg', team: 'Sauber', color: '#52E252', rank: 14, podium_odd: '8.60', pole_odd: '9.80', fastest_lap_odd: '10.20', dnf_odd: '2.80' },
+            { id: 'oco', code: 'OCO', num: 31, name: 'Esteban Ocon', team: 'Haas F1 Team', color: '#B6BABD', rank: 15, podium_odd: '9.40', pole_odd: '10.50', fastest_lap_odd: '11.00', dnf_odd: '2.75' },
+            { id: 'bea', code: 'BEA', num: 87, name: 'Oliver Bearman', team: 'Haas F1 Team', color: '#B6BABD', rank: 16, podium_odd: '10.20', pole_odd: '11.50', fastest_lap_odd: '12.00', dnf_odd: '2.65' },
+            { id: 'had', code: 'HAD', num: 6, name: 'Isack Hadjar', team: 'Racing Bulls', color: '#6692FF', rank: 17, podium_odd: '11.00', pole_odd: '12.20', fastest_lap_odd: '12.80', dnf_odd: '2.55' },
+            { id: 'str', code: 'STR', num: 18, name: 'Lance Stroll', team: 'Aston Martin', color: '#229971', rank: 18, podium_odd: '12.50', pole_odd: '13.50', fastest_lap_odd: '13.80', dnf_odd: '2.35' },
+            { id: 'doo', code: 'DOO', num: 7, name: 'Jack Doohan', team: 'Alpine', color: '#0093CC', rank: 19, podium_odd: '13.80', pole_odd: '14.50', fastest_lap_odd: '14.60', dnf_odd: '2.30' },
+            { id: 'bor', code: 'BOR', num: 5, name: 'Gabriel Bortoleto', team: 'Sauber', color: '#52E252', rank: 20, podium_odd: '15.00', pole_odd: '15.00', fastest_lap_odd: '15.00', dnf_odd: '2.25' }
+        ];
+
+        // Reference Official Results (for PROVISIONAL / FINAL simulation)
+        const OFFICIAL_SESSION_RESULTS = {
+            QUALIFYING: {
+                p1: 'lec', p2: 'nor', p3: 'ver',
+                hash: 'sha256:8f4e92c1b0a7...qual',
+                source: 'JOLPICA'
+            },
+            SPRINT: {
+                p1: 'nor', p2: 'lec', p3: 'pia',
+                pole: 'nor', // P1 Shootout
+                dnf: ['law', 'str'],
+                hash: 'sha256:3c19d4a7e5f2...spr',
+                source: 'MANUAL'
+            },
+            RACE: {
+                p1: 'lec', p2: 'ver', p3: 'nor',
+                pole: 'lec', // P1 Qualifs
+                fastest_lap: 'nor',
+                dnf: ['str', 'gas', 'doo'],
+                hash: 'sha256:9a72b6c0d144...race',
+                source: 'JOLPICA'
+            }
+        };
+
+        // Leagues Data (Vocabulaire figé: "Ligues")
+        const LEAGUES = [
+            {
+                id: 'trappes',
+                name: 'Paddock Trappes',
+                inviteCode: 'TRP26F1A',
+                members: [
+                    { id: 'me', initials: 'FL', name: 'Florian (Moi)', seasonPts: 318, lastFinalPts: 64, submitted: true, picks: null },
+                    { id: 'tm', initials: 'TM', name: 'Thomas M.', seasonPts: 334, lastFinalPts: 58, submitted: true, picks: { p1: 'ver', p2: 'nor', p3: 'lec', pole: 'ver', fastest_lap: 'ver', dnf: 'str' } },
+                    { id: 'cl', initials: 'CL', name: 'Chloé R.', seasonPts: 318, lastFinalPts: 52, submitted: true, picks: { p1: 'lec', p2: 'ham', p3: 'nor', pole: 'lec', fastest_lap: 'ham', dnf: 'bor' } },
+                    { id: 'al', initials: 'AL', name: 'Alex L.', seasonPts: 295, lastFinalPts: 71, submitted: false, picks: { p1: 'nor', p2: 'pia', p3: 'ver', pole: 'nor', fastest_lap: 'nor', dnf: 'law' } },
+                    { id: 'mx', initials: 'MX', name: 'Maxime D.', seasonPts: 281, lastFinalPts: 45, submitted: true, picks: { p1: 'rus', p2: 'ver', p3: 'nor', pole: 'ver', fastest_lap: 'rus', dnf: 'gas' } }
+                ]
+            },
+            {
+                id: 'coloc',
+                name: 'Coloc & Co',
+                inviteCode: 'CLC98MZA',
+                members: [
+                    { id: 'me', initials: 'FL', name: 'Florian (Moi)', seasonPts: 318, lastFinalPts: 64, submitted: true, picks: null },
+                    { id: 'sb', initials: 'SB', name: 'Sébastien B.', seasonPts: 309, lastFinalPts: 60, submitted: true, picks: { p1: 'lec', p2: 'nor', p3: 'pia', pole: 'nor', fastest_lap: 'lec', dnf: 'str' } },
+                    { id: 'jd', initials: 'JD', name: 'Julien D.', seasonPts: 276, lastFinalPts: 49, submitted: false, picks: { p1: 'ver', p2: 'lec', p3: 'ham', pole: 'ver', fastest_lap: 'ver', dnf: 'oco' } }
+                ]
+            }
+        ];
+
+        const SEASON_CALENDAR = [
+            { round: 13, name: 'Grand Prix de Belgique', circuit: 'Spa-Francorchamps', country: 'Belgique', dateUtc: '2026-07-26T13:00:00Z', status: 'FINAL', userPts: 54, podium: 'VER • NOR • LEC' },
+            { round: 14, name: 'Grand Prix des Pays-Bas', circuit: 'Circuit Zandvoort', country: 'Pays-Bas', dateUtc: '2026-08-30T13:00:00Z', status: 'FINAL', userPts: 64, podium: 'NOR • VER • LEC' },
+            { round: 15, name: 'Grand Prix d\'Italie', circuit: 'Autodromo Nazionale Monza', country: 'Italie', dateUtc: '2026-09-06T13:00:00Z', status: 'CURRENT', userPts: null, podium: 'Manche active' },
+            { round: 16, name: 'Grand Prix d\'Azerbaïdjan', circuit: 'Baku City Circuit', country: 'Azerbaïdjan', dateUtc: '2026-09-20T11:00:00Z', status: 'UPCOMING', userPts: null, podium: 'À venir' },
+            { round: 17, name: 'Grand Prix de Singapour', circuit: 'Marina Bay Street Circuit', country: 'Singapour', dateUtc: '2026-10-04T12:00:00Z', status: 'UPCOMING', userPts: null, podium: 'À venir' }
+        ];
+
+        // --- 2. APPLICATION STATE ---
+        let state = {
+            activeView: 'gp', // 'gp' | 'grid' | 'leagues' | 'calendar' | 'admin'
+            activeSession: 'RACE', // 'QUALIFYING' | 'SPRINT' | 'RACE'
+            effectiveStatus: 'OPEN', // 'OPEN' | 'LOCKED' | 'PROVISIONAL' | 'FINAL'
+            isAdmin: false,
+            oddsPublished: true,
+            selectedLeagueId: 'trappes',
+            predictions: {
+                QUALIFYING: { p1: 'lec', p2: 'nor', p3: 'ver', pole: null, fastest_lap: null, dnf: null },
+                SPRINT: { p1: 'nor', p2: 'pia', p3: 'lec', pole: 'nor', fastest_lap: null, dnf: 'str' },
+                RACE: { p1: 'lec', p2: 'nor', p3: 'ver', pole: 'lec', fastest_lap: 'nor', dnf: 'str' }
+            },
+            pickerSlot: null,
+            pickerSearch: '',
+            otpStep: 'email', // 'email' | 'code' | 'verified'
+            otpEmail: 'florian@apexgrid.fr',
+            otpAttemptsLeft: 5,
+            countdownSec: 4920
+        };
+
+        // --- 3. DETERMINISTIC INTEGER SCORING ENGINE (§4) ---
+        // Parse string "1.35" into integer cents 135 without float multiplication
+        function parseOddToCents(oddStr) {
+            const parts = String(oddStr).split('.');
+            const whole = parseInt(parts[0], 10) || 0;
+            const fracStr = (parts[1] || '00').padEnd(2, '0').slice(0, 2);
+            const frac = parseInt(fracStr, 10) || 0;
+            return (whole * 100) + frac;
+        }
+
+        function calcIntegerPoints(base, oddStr, pct) {
+            const oddCents = parseOddToCents(oddStr);
+            return Math.round((base * oddCents * pct) / 10000);
+        }
+
+        function getDriver(id) {
+            return DRIVERS.find(d => d.id === id) || DRIVERS[0];
+        }
+
+        // Compute max potential points for current open prediction
+        function computePotentialBreakdown(sessionKey, pred) {
+            const allowed = SESSION_MATRIX[sessionKey].bets;
+            const lines = [];
+            let total = 0;
+
+            ['p1', 'p2', 'p3'].forEach((pos, idx) => {
+                if (allowed.includes(pos) && pred[pos]) {
+                    const d = getDriver(pred[pos]);
+                    const pts = calcIntegerPoints(SCORING_CONSTANTS.BASE_PODIUM_POINTS, d.podium_odd, 125);
+                    total += pts;
+                    lines.push({ label: `P${idx + 1} Exact : ${d.code} (${d.podium_odd} × 125%)`, pts });
+                }
+            });
+
+            if (allowed.includes('pole') && pred.pole) {
+                const d = getDriver(pred.pole);
+                const pts = calcIntegerPoints(SCORING_CONSTANTS.BASE_POLE_POINTS, d.pole_odd, 100);
+                total += pts;
+                lines.push({ label: `Pole : ${d.code} (${d.pole_odd} × 100%)`, pts });
+            }
+
+            if (allowed.includes('fastest_lap') && pred.fastest_lap) {
+                const d = getDriver(pred.fastest_lap);
+                const pts = calcIntegerPoints(SCORING_CONSTANTS.BASE_FASTEST_LAP_POINTS, d.fastest_lap_odd, 100);
+                total += pts;
+                lines.push({ label: `Meilleur tour : ${d.code} (${d.fastest_lap_odd} × 100%)`, pts });
+            }
+
+            if (allowed.includes('dnf') && pred.dnf) {
+                const d = getDriver(pred.dnf);
+                const pts = calcIntegerPoints(SCORING_CONSTANTS.BASE_DNF_POINTS, d.dnf_odd, 100);
+                total += pts;
+                lines.push({ label: `Abandon DNF : ${d.code} (${d.dnf_odd} × 100%)`, pts });
+            }
+
+            return { total, lines };
+        }
+
+        // Compute actual awarded points against official session results (§4)
+        function computeAwardedBreakdown(sessionKey, pred) {
+            const allowed = SESSION_MATRIX[sessionKey].bets;
+            const res = OFFICIAL_SESSION_RESULTS[sessionKey];
+            const podiumActual = [res.p1, res.p2, res.p3];
+            const lines = [];
+            let total = 0;
+
+            ['p1', 'p2', 'p3'].forEach((pos, idx) => {
+                if (!allowed.includes(pos) || !pred[pos]) return;
+                const d = getDriver(pred[pos]);
+                if (pred[pos] === podiumActual[idx]) {
+                    const pts = calcIntegerPoints(SCORING_CONSTANTS.BASE_PODIUM_POINTS, d.podium_odd, 125);
+                    total += pts;
+                    lines.push({ label: `P${idx + 1} Exact : ${d.code} (${d.podium_odd} × 125%)`, pts, hit: true });
+                } else if (podiumActual.includes(pred[pos])) {
+                    const pts = calcIntegerPoints(SCORING_CONSTANTS.BASE_PODIUM_POINTS, d.podium_odd, 60);
+                    total += pts;
+                    lines.push({ label: `P${idx + 1} Podium désordre : ${d.code} (${d.podium_odd} × 60%)`, pts, hit: true });
+                } else {
+                    lines.push({ label: `P${idx + 1} Hors podium : ${d.code}`, pts: 0, hit: false });
+                }
+            });
+
+            if (allowed.includes('pole') && pred.pole) {
+                const d = getDriver(pred.pole);
+                if (pred.pole === res.pole) {
+                    const pts = calcIntegerPoints(SCORING_CONSTANTS.BASE_POLE_POINTS, d.pole_odd, 100);
+                    total += pts;
+                    lines.push({ label: `Pole validée : ${d.code} (${d.pole_odd})`, pts, hit: true });
+                } else {
+                    lines.push({ label: `Pole manquée : ${d.code} (Pole: ${getDriver(res.pole).code})`, pts: 0, hit: false });
+                }
+            }
+
+            if (allowed.includes('fastest_lap') && pred.fastest_lap) {
+                const d = getDriver(pred.fastest_lap);
+                if (pred.fastest_lap === res.fastest_lap) {
+                    const pts = calcIntegerPoints(SCORING_CONSTANTS.BASE_FASTEST_LAP_POINTS, d.fastest_lap_odd, 100);
+                    total += pts;
+                    lines.push({ label: `Meilleur tour validé : ${d.code} (${d.fastest_lap_odd})`, pts, hit: true });
+                } else {
+                    lines.push({ label: `Meilleur tour manqué : ${d.code}`, pts: 0, hit: false });
+                }
+            }
+
+            if (allowed.includes('dnf') && pred.dnf) {
+                const d = getDriver(pred.dnf);
+                if (res.dnf && res.dnf.includes(pred.dnf)) {
+                    const pts = calcIntegerPoints(SCORING_CONSTANTS.BASE_DNF_POINTS, d.dnf_odd, 100);
+                    total += pts;
+                    lines.push({ label: `Abandon DNF validé : ${d.code} (${d.dnf_odd})`, pts, hit: true });
+                } else {
+                    lines.push({ label: `Abandon DNF manqué : ${d.code} (Classé finisher)`, pts: 0, hit: false });
+                }
+            }
+
+            return { total, lines };
+        }
+
+        // --- 4. UI HELPERS & SIMULATION CONTROLS ---
+        function showToast(msg) {
+            const b = document.getElementById('toast-banner');
+            document.getElementById('toast-msg').textContent = msg;
+            b.classList.remove('hidden');
+            clearTimeout(window._tTimer);
+            window._tTimer = setTimeout(() => b.classList.add('hidden'), 3500);
+        }
+
+        function hideToast() {
+            document.getElementById('toast-banner').classList.add('hidden');
+        }
+
+        function formatCountdown(sec) {
+            const h = String(Math.floor(sec / 3600)).padStart(2, '0');
+            const m = String(Math.floor((sec % 3600) / 60)).padStart(2, '0');
+            const s = String(sec % 60).padStart(2, '0');
+            return `${h}h ${m}m ${s}s`;
+        }
+
+        function formatLocalBrowserTime(utcIso) {
+            try {
+                const d = new Date(utcIso);
+                return d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+            } catch (e) {
+                return '15:00';
+            }
+        }
+
+        setInterval(() => {
+            if (state.effectiveStatus === 'OPEN' && state.countdownSec > 0) {
+                state.countdownSec--;
+                const el = document.getElementById('gp-lock-timer');
+                if (el) el.textContent = formatCountdown(state.countdownSec);
+            }
+        }, 1000);
+
+        function setViewport(mode) {
+            const shell = document.getElementById('app-shell');
+            const notch = document.getElementById('mobile-notch');
+            const sidebar = document.getElementById('desktop-sidebar');
+            const bottomNav = document.getElementById('mobile-bottom-nav');
+            const btnM = document.getElementById('vp-mobile');
+            const btnD = document.getElementById('vp-desktop');
+
+            if (mode === 'desktop') {
+                shell.classList.remove('sm:w-[400px]', 'sm:rounded-[38px]', 'sm:border-[6px]');
+                shell.classList.add('sm:w-full', 'max-w-6xl', 'sm:rounded-2xl', 'sm:border', 'sm:border-borderSubtle');
+                notch.classList.replace('sm:flex', 'sm:hidden');
+                sidebar.classList.replace('hidden', 'flex');
+                bottomNav.classList.add('hidden');
+                btnD.className = 'px-2.5 py-1 rounded-lg text-xs font-semibold bg-surface text-white border border-borderSubtle transition cursor-pointer';
+                btnM.className = 'px-2.5 py-1 rounded-lg text-xs font-semibold text-textMuted hover:text-white transition cursor-pointer';
+            } else {
+                shell.classList.add('sm:w-[400px]', 'sm:rounded-[38px]', 'sm:border-[6px]');
+                shell.classList.remove('sm:w-full', 'max-w-6xl', 'sm:rounded-2xl', 'sm:border', 'sm:border-borderSubtle');
+                notch.classList.replace('sm:hidden', 'sm:flex');
+                sidebar.classList.replace('flex', 'hidden');
+                bottomNav.classList.remove('hidden');
+                btnM.className = 'px-2.5 py-1 rounded-lg text-xs font-semibold bg-surface text-white border border-borderSubtle transition cursor-pointer';
+                btnD.className = 'px-2.5 py-1 rounded-lg text-xs font-semibold text-textMuted hover:text-white transition cursor-pointer';
+            }
+        }
+
+        function setActiveSession(sessionKey) {
+            state.activeSession = sessionKey;
+            ['QUALIFYING', 'SPRINT', 'RACE'].forEach(s => {
+                const el = document.getElementById(`sim-session-${s}`);
+                if (!el) return;
+                el.className = s === sessionKey
+                    ? 'px-2 py-1 rounded-lg text-[11px] font-mono font-bold transition cursor-pointer bg-racingRed text-white'
+                    : 'px-2 py-1 rounded-lg text-[11px] font-mono font-bold transition cursor-pointer text-textMuted hover:text-white';
+            });
+            renderAll();
+        }
+
+        function setEffectiveStatus(st) {
+            state.effectiveStatus = st;
+            ['OPEN', 'LOCKED', 'PROVISIONAL', 'FINAL'].forEach(item => {
+                const el = document.getElementById(`sim-status-${item}`);
+                if (!el) return;
+                el.className = item === st
+                    ? 'px-2 py-1 rounded-lg text-[11px] font-mono font-bold transition cursor-pointer bg-telemetry text-bgMain'
+                    : 'px-2 py-1 rounded-lg text-[11px] font-mono font-bold transition cursor-pointer text-textMuted hover:text-white';
+            });
+
+            if (st === 'OPEN') showToast('getEffectiveStatus() = OPEN : saisie active, grilles des membres masquées.');
+            if (st === 'LOCKED') showToast('getEffectiveStatus() = LOCKED (409 sur écriture) : grilles révélées.');
+            if (st === 'PROVISIONAL') showToast('getEffectiveStatus() = PROVISIONAL : premiers résultats Jolpica calculés.');
+            if (st === 'FINAL') showToast('getEffectiveStatus() = FINAL : résultats officiels figés (+24h).');
+            renderAll();
+        }
+
+        function toggleAdminMode() {
+            state.isAdmin = !state.isAdmin;
+            const btn = document.getElementById('btn-sim-admin');
+            if (state.isAdmin) {
+                btn.textContent = 'Admin: ON';
+                btn.className = 'px-2.5 py-1.5 rounded-xl text-[11px] font-mono font-bold border transition cursor-pointer bg-amber-500/20 border-amber-500/50 text-amber-300';
+                showToast('Rôle Admin activé (ADMIN_EMAILS). Onglet Admin débloqué.');
+            } else {
+                btn.textContent = 'Admin: OFF';
+                btn.className = 'px-2.5 py-1.5 rounded-xl text-[11px] font-mono font-bold border transition cursor-pointer bg-bgMain border-borderSubtle text-textMuted hover:text-white';
+                if (state.activeView === 'admin') state.activeView = 'gp';
+            }
+            renderAll();
+        }
+
+        function switchView(view) {
+            state.activeView = view;
+            renderAll();
+        }
+
+        function renderNavigation() {
+            const items = [
+                { key: 'gp', label: 'Week-end GP', icon: 'M3 21v-4m0 0V5a2 2 0 012-2h6.5l1 1H21l-3 6 3 6h-8.5l-1-1H5a2 2 0 00-2 2zm9-13.5V9' },
+                { key: 'grid', label: 'Ma Grille', icon: 'M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4' },
+                { key: 'leagues', label: 'Ligues', icon: 'M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z' },
+                { key: 'calendar', label: 'Calendrier', icon: 'M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z' }
+            ];
+            if (state.isAdmin) {
+                items.push({ key: 'admin', label: 'Admin', icon: 'M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z' });
+            }
+
+            // Mobile bottom nav
+            const mobileNav = document.getElementById('mobile-bottom-nav');
+            mobileNav.style.gridTemplateColumns = `repeat(${items.length}, minmax(0, 1fr))`;
+            mobileNav.innerHTML = items.map(it => {
+                const active = state.activeView === it.key;
+                return `
+                    <button onclick="switchView('${it.key}')" class="min-h-[48px] flex flex-col items-center justify-center py-1.5 px-1 rounded-xl transition cursor-pointer ${active ? 'text-racingRed bg-racingRed/10' : 'text-textMuted hover:text-textMain'}">
+                        <svg class="w-5 h-5 mb-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="${it.icon}"/>
+                        </svg>
+                        <span class="text-[10px] font-bold tracking-tight">${it.label}</span>
+                    </button>
+                `;
+            }).join('');
+
+            // Desktop sidebar nav
+            document.getElementById('desktop-nav-items').innerHTML = items.map(it => {
+                const active = state.activeView === it.key;
+                return `
+                    <button onclick="switchView('${it.key}')" class="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl flex items-center gap-3 text-xs font-bold transition cursor-pointer ${active ? 'bg-racingRed text-white shadow-lg shadow-racingRed/20' : 'text-textMuted hover:bg-surface hover:text-textMain'}">
+                        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="${it.icon}"/>
+                        </svg>
+                        <span>${it.label}</span>
+                    </button>
+                `;
+            }).join('');
+        }
+
+        function getStatusBadgeHtml(status) {
+            const map = {
+                OPEN: 'bg-telemetry/15 text-telemetry border-telemetry/30',
+                LOCKED: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
+                PROVISIONAL: 'bg-purple-500/15 text-purple-300 border-purple-500/30',
+                FINAL: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
+            };
+            return `<span class="px-2.5 py-1 rounded-full text-[10px] font-mono font-bold border ${map[status]}">${status}</span>`;
+        }
+
+        // --- 5. VIEW 1: WEEK-END GP ---
+        function renderGpView() {
+            const sKey = state.activeSession;
+            const sMeta = SESSION_MATRIX[sKey];
+            const st = state.effectiveStatus;
+            const pred = state.predictions[sKey];
+            const calc = st === 'OPEN' || st === 'LOCKED'
+                ? computePotentialBreakdown(sKey, pred)
+                : computeAwardedBreakdown(sKey, pred);
+            const activeLeague = LEAGUES.find(l => l.id === state.selectedLeagueId) || LEAGUES[0];
+            const sortedMembers = sortLeagueMembers(activeLeague);
+
+            return `
+                <!-- GP Hero Card -->
+                <div class="rounded-2xl bg-surface border border-borderSubtle p-4 space-y-3.5 relative overflow-hidden">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-[11px] font-mono uppercase tracking-wider text-textMuted">MANCHE 15 / 24 • ITALIE</span>
+                        ${getStatusBadgeHtml(st)}
+                    </div>
+
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-xl overflow-hidden flex border border-borderSubtle shrink-0">
+                            <div class="w-1/3 bg-[#009246]"></div>
+                            <div class="w-1/3 bg-white"></div>
+                            <div class="w-1/3 bg-[#CE2B37]"></div>
+                        </div>
+                        <div>
+                            <h1 class="text-lg font-black tracking-tight text-textMain">Grand Prix d'Italie</h1>
+                            <p class="text-xs text-textMuted">Autodromo Nazionale Monza • Horaire local (${formatLocalBrowserTime(sMeta.scheduleUtc)})</p>
+                        </div>
+                    </div>
+
+                    <!-- Countdown & Lock Rule Box (§2.2) -->
+                    <div class="bg-bgMain border border-borderSubtle rounded-xl p-3 space-y-2">
+                        <div class="flex items-center justify-between">
+                            <div>
+                                <span class="text-[10px] font-mono uppercase text-textMuted block">
+                                    ${st === 'OPEN' ? `Verrouillage (${sMeta.label}) dans` : `Statut effectif : ${st}`}
+                                </span>
+                                <span id="gp-lock-timer" class="text-lg font-mono font-extrabold tabular-nums ${st === 'OPEN' ? 'text-textMain' : 'text-amber-300'}">
+                                    ${st === 'OPEN' ? formatCountdown(state.countdownSec) : 'SÉANCE VERROUILLÉE'}
+                                </span>
+                            </div>
+                            <button onclick="switchView('grid')" class="min-h-[44px] px-4 rounded-xl bg-racingRed hover:bg-red-600 text-white text-xs font-extrabold shadow-lg shadow-racingRed/25 transition cursor-pointer">
+                                ${st === 'OPEN' ? 'Éditer ma grille' : 'Voir ma grille'}
+                            </button>
+                        </div>
+                        <div class="text-[11px] text-textMuted border-t border-borderSubtle pt-2 flex items-center gap-1.5">
+                            <span class="text-telemetry font-mono font-bold">Règle §2.2 :</span>
+                            <span>${sMeta.lockRule}.</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 3 Sessions Pills -->
+                <div class="grid grid-cols-3 gap-2">
+                    ${['QUALIFYING', 'SPRINT', 'RACE'].map(key => {
+                        const isSelected = key === sKey;
+                        const m = SESSION_MATRIX[key];
+                        return `
+                            <button onclick="setActiveSession('${key}')" class="min-h-[56px] p-2.5 rounded-2xl border text-left transition cursor-pointer ${isSelected ? 'bg-surfaceAlt border-racingRed text-textMain shadow' : 'bg-surface border-borderSubtle text-textMuted hover:text-textMain'}">
+                                <div class="flex items-center justify-between mb-1">
+                                    <span class="text-[10px] font-mono font-bold ${isSelected ? 'text-racingRed' : 'text-textMuted'}">${key}</span>
+                                </div>
+                                <div class="text-xs font-extrabold truncate">${m.label}</div>
+                                <div class="text-[10px] font-mono text-textMuted">${formatLocalBrowserTime(m.scheduleUtc)}</div>
+                            </button>
+                        `;
+                    }).join('')}
+                </div>
+
+                <!-- Current Grid Summary Card -->
+                <div class="rounded-2xl bg-surface border border-borderSubtle p-4 space-y-3">
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <h2 class="text-sm font-extrabold text-textMain">Ma Grille — ${sMeta.label}</h2>
+                            <span class="text-[11px] text-textMuted">${sMeta.bets.length} paris actifs sur cette séance</span>
+                        </div>
+                        <span class="px-2.5 py-1 rounded-xl bg-telemetry/15 border border-telemetry/30 font-mono text-xs font-extrabold text-telemetry tabular-nums">
+                            ${st === 'OPEN' || st === 'LOCKED' ? `Max +${calc.total} pts` : `+${calc.total} pts`}
+                        </span>
+                    </div>
+
+                    <div class="grid grid-cols-3 gap-2">
+                        ${['p1', 'p2', 'p3'].map((pos, idx) => {
+                            const d = getDriver(pred[pos]);
+                            return `
+                                <div onclick="switchView('grid')" class="bg-bgMain border border-borderSubtle hover:border-gray-600 rounded-xl p-2.5 cursor-pointer transition">
+                                    <div class="flex items-center justify-between text-[10px] font-mono mb-1">
+                                        <span class="font-bold text-textMuted">P${idx + 1}</span>
+                                        <span class="text-telemetry font-bold">${d.podium_odd}</span>
+                                    </div>
+                                    <div class="flex items-center gap-1.5">
+                                        <span class="w-1 h-4 rounded-full" style="background:${d.color}"></span>
+                                        <span class="font-black text-sm text-textMain">${d.code}</span>
+                                    </div>
+                                    <span class="text-[10px] text-textMuted truncate block mt-0.5">${d.team}</span>
+                                </div>
+                            `;
+                        }).join('')}
+                    </div>
+
+                    ${sKey !== 'QUALIFYING' ? `
+                        <div class="flex flex-wrap gap-2 pt-1 border-t border-borderSubtle text-[11px] font-mono">
+                            ${sMeta.bets.includes('pole') ? `<span class="px-2.5 py-1 rounded-lg bg-bgMain border border-borderSubtle">Pole : <strong class="text-textMain">${getDriver(pred.pole).code}</strong></span>` : ''}
+                            ${sMeta.bets.includes('fastest_lap') ? `<span class="px-2.5 py-1 rounded-lg bg-bgMain border border-borderSubtle">MT : <strong class="text-purple-300">${getDriver(pred.fastest_lap).code}</strong></span>` : ''}
+                            ${sMeta.bets.includes('dnf') ? `<span class="px-2.5 py-1 rounded-lg bg-bgMain border border-borderSubtle">DNF : <strong class="text-rose-400">${getDriver(pred.dnf).code}</strong></span>` : ''}
+                        </div>
+                    ` : `
+                        <div class="text-[11px] font-mono text-textMuted bg-bgMain px-3 py-2 rounded-xl border border-borderSubtle">
+                            Séance QUALIFYING : uniquement Top 3 (P1, P2, P3) selon la matrice §2.2.
+                        </div>
+                    `}
+                </div>
+
+                <!-- Quick League Podium Preview -->
+                <div class="rounded-2xl bg-surface border border-borderSubtle p-4 space-y-2.5">
+                    <div class="flex items-center justify-between">
+                        <h3 class="text-sm font-extrabold text-textMain">Top 3 — ${activeLeague.name}</h3>
+                        <button onclick="switchView('leagues')" class="text-xs font-bold text-racingRed hover:underline cursor-pointer">Voir la ligue →</button>
+                    </div>
+                    <div class="space-y-1.5">
+                        ${sortedMembers.slice(0, 3).map((m, idx) => `
+                            <div class="flex items-center justify-between bg-bgMain px-3 py-2 rounded-xl border border-borderSubtle text-xs">
+                                <div class="flex items-center gap-2.5">
+                                    <span class="font-mono font-black text-textMuted w-4 tabular-nums">${idx + 1}</span>
+                                    <span class="font-bold ${m.id === 'me' ? 'text-telemetry' : 'text-textMain'}">${m.name}</span>
+                                </div>
+                                <span class="font-mono font-extrabold text-textMain tabular-nums">${m.displaySeasonPts} pts</span>
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+            `;
+        }
+
+        // --- 6. VIEW 2: MA GRILLE (STRICT MATRIX §2.2 & INTEGER SCORING §4) ---
+        function renderGridView() {
+            const sKey = state.activeSession;
+            const sMeta = SESSION_MATRIX[sKey];
+            const st = state.effectiveStatus;
+            const pred = state.predictions[sKey];
+            const isOpen = st === 'OPEN';
+            const isScored = st === 'PROVISIONAL' || st === 'FINAL';
+
+            const breakdown = isScored
+                ? computeAwardedBreakdown(sKey, pred)
+                : computePotentialBreakdown(sKey, pred);
+
+            const renderBetCard = (slotKey, badge, title, subtitle, oddField, basePts, pct) => {
+                const d = getDriver(pred[slotKey]);
+                const oddStr = d[oddField];
+                const pts = calcIntegerPoints(basePts, oddStr, pct);
+
+                return `
+                    <button ${!isOpen ? 'disabled' : `onclick="openDriverModal('${slotKey}', '${title}')"`} class="w-full min-h-[60px] text-left bg-bgMain ${isOpen ? 'hover:bg-surfaceAlt cursor-pointer' : 'opacity-85 cursor-not-allowed'} border border-borderSubtle rounded-xl p-3 flex items-center justify-between transition">
+                        <div class="flex items-center gap-3">
+                            <span class="w-10 h-10 rounded-xl bg-surface border border-borderSubtle flex items-center justify-center font-mono font-extrabold text-xs text-textMain">
+                                ${badge}
+                            </span>
+                            <span class="w-1.5 h-8 rounded-full" style="background:${d.color}"></span>
+                            <div>
+                                <div class="flex items-center gap-1.5">
+                                    <span class="font-extrabold text-sm text-textMain">${d.name}</span>
+                                    <span class="text-[10px] font-mono text-textMuted">#${d.num}</span>
+                                </div>
+                                <span class="text-[11px] text-textMuted">${d.team} • ${subtitle}</span>
+                            </div>
+                        </div>
+                        <div class="text-right">
+                            <span class="block font-mono text-xs font-extrabold text-telemetry tabular-nums">${oddStr}</span>
+                            <span class="text-[10px] font-mono text-textMuted tabular-nums">+${pts} pts</span>
+                        </div>
+                    </button>
+                `;
+            };
+
+            return `
+                <div class="flex items-center justify-between gap-2">
+                    <div>
+                        <h1 class="text-lg font-black text-textMain">Ma Grille — ${sMeta.label}</h1>
+                        <p class="text-xs text-textMuted">${sMeta.poleRef}</p>
+                    </div>
+                    <div class="text-right">
+                        ${getStatusBadgeHtml(st)}
+                    </div>
+                </div>
+
+                <!-- Immutable Odds Lock Banner (§2.3) -->
+                <div class="px-3.5 py-2.5 rounded-xl bg-surface border border-borderSubtle flex items-center justify-between text-[11px]">
+                    <span class="text-textMuted">Cotes séance (<code class="font-mono text-telemetry">odds_published_at</code>)</span>
+                    <span class="font-mono font-bold text-textMain">🔒 Immuables (1.25 – 15.00)</span>
+                </div>
+
+                ${!isOpen ? `
+                    <div class="p-3 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-200 text-xs">
+                        <strong>Lecture seule (${st}) :</strong> toute écriture serveur retourne <code class="font-mono">HTTP 409</code> dès que <code class="font-mono">now >= lock_at_utc</code>.
+                    </div>
+                ` : ''}
+
+                <!-- Podium Section (Always present in QUALIFYING, SPRINT, RACE) -->
+                <div class="rounded-2xl bg-surface border border-borderSubtle p-3.5 space-y-2.5">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-mono uppercase font-bold text-textMain">Podium (Sans doublon P1 ≠ P2 ≠ P3)</span>
+                        <span class="text-[10px] font-mono text-textMuted">Exact 125% • Désordre 60%</span>
+                    </div>
+                    ${renderBetCard('p1', 'P1', 'Position P1', 'Base 25 × 125%', 'podium_odd', 25, 125)}
+                    ${renderBetCard('p2', 'P2', 'Position P2', 'Base 25 × 125%', 'podium_odd', 25, 125)}
+                    ${renderBetCard('p3', 'P3', 'Position P3', 'Base 25 × 125%', 'podium_odd', 25, 125)}
+                </div>
+
+                <!-- Additional Session Bets per Matrix §2.2 -->
+                ${sKey !== 'QUALIFYING' ? `
+                    <div class="rounded-2xl bg-surface border border-borderSubtle p-3.5 space-y-2.5">
+                        <span class="text-xs font-mono uppercase font-bold text-textMain block">
+                            Faits de séance (${sKey === 'SPRINT' ? 'Sprint : Pole Shootout & DNF' : 'Course : Pole, Meilleur Tour & DNF'})
+                        </span>
+                        ${sMeta.bets.includes('pole') ? renderBetCard('pole', 'POLE', `Pole (${sKey === 'SPRINT' ? 'P1 Shootout' : 'P1 Qualifs'})`, 'Base 15 × 100%', 'pole_odd', 15, 100) : ''}
+                        ${sMeta.bets.includes('fastest_lap') ? renderBetCard('fastest_lap', 'MT', 'Meilleur Tour (Finisher requis)', 'Base 15 × 100%', 'fastest_lap_odd', 15, 100) : ''}
+                        ${sMeta.bets.includes('dnf') ? renderBetCard('dnf', 'DNF', 'Abandon (DNF / DNS / DSQ)', 'Base 20 × 100%', 'dnf_odd', 20, 100) : ''}
+                    </div>
+                ` : ''}
+
+                <!-- Integer Breakdown Card (§4 breakdown_json) -->
+                <div class="rounded-2xl bg-surface border border-borderSubtle p-4 space-y-2.5">
+                    <div class="flex items-center justify-between border-b border-borderSubtle pb-2">
+                        <span class="text-xs font-mono uppercase font-bold text-textMain">
+                            ${isScored ? `Score calculé (${st})` : 'Simulateur de gain max (entiers)'}
+                        </span>
+                        <span class="font-mono font-black text-base text-telemetry tabular-nums">
+                            +${breakdown.total} pts
+                        </span>
+                    </div>
+                    <div class="space-y-1.5">
+                        ${breakdown.lines.map(l => `
+                            <div class="flex items-center justify-between text-[11px] font-mono bg-bgMain px-3 py-1.5 rounded-lg">
+                                <span class="${l.hit === false ? 'text-textMuted line-through' : 'text-textMain'}">${l.label}</span>
+                                <span class="font-bold tabular-nums ${l.hit === false ? 'text-textMuted' : 'text-telemetry'}">+${l.pts} pts</span>
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+
+                ${isOpen ? `
+                    <button onclick="savePrediction()" class="w-full min-h-[48px] rounded-2xl bg-racingRed hover:bg-red-600 text-white text-sm font-extrabold tracking-wide shadow-xl shadow-racingRed/25 transition cursor-pointer">
+                        Enregistrer ma grille (${sMeta.label})
+                    </button>
+                ` : ''}
+            `;
+        }
+
+        function savePrediction() {
+            const sMeta = SESSION_MATRIX[state.activeSession];
+            const pot = computePotentialBreakdown(state.activeSession, state.predictions[state.activeSession]);
+            showToast(`Grille ${sMeta.label} enregistrée ! Gain max potentiel : +${pot.total} pts.`);
+            switchView('gp');
+        }
+
+        // --- DRIVER MODAL (NO DUPLICATE PODIUM) ---
+        function openDriverModal(slotKey, title) {
+            state.pickerSlot = slotKey;
+            state.pickerSearch = '';
+            document.getElementById('driver-search-input').value = '';
+            document.getElementById('modal-slot-title').textContent = title;
+            renderDriverModalList();
+            document.getElementById('driver-modal').classList.remove('hidden');
+        }
+
+        function closeDriverModal() {
+            document.getElementById('driver-modal').classList.add('hidden');
+            state.pickerSlot = null;
+        }
+
+        function filterDriverList(query) {
+            state.pickerSearch = query.toLowerCase().trim();
+            renderDriverModalList();
+        }
+
+        function renderDriverModalList() {
+            const slot = state.pickerSlot;
+            if (!slot) return;
+            const pred = state.predictions[state.activeSession];
+            const currentId = pred[slot];
+            const oddFieldMap = { p1: 'podium_odd', p2: 'podium_odd', p3: 'podium_odd', pole: 'pole_odd', fastest_lap: 'fastest_lap_odd', dnf: 'dnf_odd' };
+            const oddKey = oddFieldMap[slot];
+
+            const filtered = DRIVERS.filter(d =>
+                d.name.toLowerCase().includes(state.pickerSearch) ||
+                d.code.toLowerCase().includes(state.pickerSearch) ||
+                d.team.toLowerCase().includes(state.pickerSearch)
+            );
+
+            document.getElementById('driver-modal-list').innerHTML = filtered.map(d => {
+                const isSelected = d.id === currentId;
+                const podiumPos = ['p1', 'p2', 'p3'].find(p => p !== slot && pred[p] === d.id);
+                return `
+                    <button onclick="selectDriver('${d.id}')" class="w-full min-h-[52px] flex items-center justify-between px-3.5 py-2.5 rounded-xl border transition cursor-pointer ${isSelected ? 'bg-racingRed/15 border-racingRed text-white' : 'bg-bgMain border-borderSubtle hover:bg-surfaceAlt text-textMain'}">
+                        <div class="flex items-center gap-3">
+                            <span class="w-1.5 h-7 rounded-full" style="background:${d.color}"></span>
+                            <div class="text-left">
+                                <div class="flex items-center gap-2">
+                                    <span class="text-xs font-extrabold">${d.name}</span>
+                                    <span class="font-mono text-[10px] text-textMuted">#${d.num}</span>
+                                    ${podiumPos ? `<span class="text-[9px] font-mono px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-300">Déjà en ${podiumPos.toUpperCase()} (échange)</span>` : ''}
+                                </div>
+                                <span class="text-[11px] text-textMuted">${d.team}</span>
+                            </div>
+                        </div>
+                        <span class="font-mono text-xs font-extrabold px-2.5 py-1 rounded-lg bg-surface border border-borderSubtle text-telemetry tabular-nums">
+                            ${d[oddKey]}
+                        </span>
+                    </button>
+                `;
+            }).join('');
+        }
+
+        function selectDriver(driverId) {
+            const slot = state.pickerSlot;
+            if (!slot) return;
+            const pred = state.predictions[state.activeSession];
+
+            // Enforce P1 != P2 != P3 by swapping if already chosen on podium
+            if (['p1', 'p2', 'p3'].includes(slot)) {
+                ['p1', 'p2', 'p3'].forEach(pos => {
+                    if (pos !== slot && pred[pos] === driverId) {
+                        pred[pos] = pred[slot];
+                    }
+                });
+            }
+            pred[slot] = driverId;
+            closeDriverModal();
+            renderAll();
+        }
+
+        // --- 7. VIEW 3: LIGUES (STRICT ANTI-COPY PRIVACY WHEN OPEN) ---
+        function sortLeagueMembers(league) {
+            const st = state.effectiveStatus;
+            const sKey = state.activeSession;
+            return league.members.map(m => {
+                const pred = m.id === 'me' ? state.predictions[sKey] : m.picks;
+                const sessionScoredPts = (st === 'PROVISIONAL' || st === 'FINAL')
+                    ? computeAwardedBreakdown(sKey, pred).total
+                    : 0;
+                return {
+                    ...m,
+                    sessionScoredPts,
+                    displaySeasonPts: m.seasonPts + sessionScoredPts
+                };
+            }).sort((a, b) => {
+                // §4 Tie-break: season total -> last FINAL session points -> alphabetical
+                if (b.displaySeasonPts !== a.displaySeasonPts) return b.displaySeasonPts - a.displaySeasonPts;
+                if (b.lastFinalPts !== a.lastFinalPts) return b.lastFinalPts - a.lastFinalPts;
+                return a.name.localeCompare(b.name, 'fr');
+            });
+        }
+
+        function renderLeaguesView() {
+            const league = LEAGUES.find(l => l.id === state.selectedLeagueId) || LEAGUES[0];
+            const sorted = sortLeagueMembers(league);
+            const st = state.effectiveStatus;
+            const sKey = state.activeSession;
+            const isHidden = st === 'OPEN';
+
+            return `
+                <div class="flex items-center justify-between gap-2">
+                    <div>
+                        <h1 class="text-lg font-black text-textMain">Ligues Privées</h1>
+                        <p class="text-xs text-textMuted">Classement saison & grilles des membres</p>
+                    </div>
+                    <button onclick="openLeagueModal()" class="min-h-[44px] px-3.5 rounded-xl bg-surface hover:bg-surfaceAlt border border-borderSubtle text-xs font-extrabold text-telemetry transition cursor-pointer">
+                        + Créer / Rejoindre
+                    </button>
+                </div>
+
+                <!-- League Selector Pills -->
+                <div class="flex items-center justify-between gap-2">
+                    <div class="flex gap-1.5 overflow-x-auto pb-1">
+                        ${LEAGUES.map(l => `
+                            <button onclick="selectLeague('${l.id}')" class="min-h-[44px] px-3.5 rounded-xl text-xs font-bold whitespace-nowrap border transition cursor-pointer ${l.id === league.id ? 'bg-racingRed border-racingRed text-white' : 'bg-surface border-borderSubtle text-textMuted hover:text-white'}">
+                                ${l.name}
+                            </button>
+                        `).join('')}
+                    </div>
+                    <button onclick="copyInviteCode('${league.inviteCode}')" class="min-h-[44px] px-3 rounded-xl bg-surface border border-borderSubtle text-[11px] font-mono font-bold text-textMain hover:border-telemetry transition shrink-0 cursor-pointer">
+                        Code: ${league.inviteCode}
+                    </button>
+                </div>
+
+                <!-- Season Standings Table -->
+                <div class="rounded-2xl bg-surface border border-borderSubtle overflow-hidden">
+                    <div class="px-4 py-2.5 bg-bgMain/80 border-b border-borderSubtle flex items-center justify-between text-[10px] font-mono uppercase text-textMuted">
+                        <span>Classement (Départage: dernier FINAL, A→Z)</span>
+                        <span>Points Saison</span>
+                    </div>
+                    <div class="divide-y divide-borderSubtle">
+                        ${sorted.map((m, idx) => `
+                            <div class="px-4 py-3 flex items-center justify-between ${m.id === 'me' ? 'bg-racingRed/10' : ''}">
+                                <div class="flex items-center gap-3">
+                                    <span class="font-mono font-black text-xs w-5 tabular-nums ${idx === 0 ? 'text-amber-400' : 'text-textMuted'}">${idx + 1}</span>
+                                    <div class="w-8 h-8 rounded-full flex items-center justify-center text-xs font-extrabold ${m.id === 'me' ? 'bg-racingRed text-white' : 'bg-bgMain border border-borderSubtle text-textMain'}">
+                                        ${m.initials}
+                                    </div>
+                                    <div>
+                                        <span class="text-xs font-extrabold text-textMain block">${m.name}</span>
+                                        <span class="text-[10px] font-mono text-textMuted">Dernier FINAL : ${m.lastFinalPts} pts</span>
+                                    </div>
+                                </div>
+                                <div class="text-right">
+                                    ${(st === 'PROVISIONAL' || st === 'FINAL') ? `<span class="text-[10px] font-mono font-bold text-telemetry block tabular-nums">+${m.sessionScoredPts} (${sKey})</span>` : ''}
+                                    <span class="font-mono font-black text-sm text-textMain tabular-nums">${m.displaySeasonPts} pts</span>
+                                </div>
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+
+                <!-- Member Grids Section (Server-enforced masking when OPEN §4) -->
+                <div class="rounded-2xl bg-surface border border-borderSubtle p-4 space-y-3">
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <h2 class="text-sm font-extrabold text-textMain">Grilles — ${SESSION_MATRIX[sKey].label}</h2>
+                            <p class="text-[11px] text-textMuted">
+                                ${isHidden ? 'Champs absents de la réponse API tant que statut = OPEN' : `Statut ${st} : grilles visibles par les membres`}
+                            </p>
+                        </div>
+                        ${getStatusBadgeHtml(st)}
+                    </div>
+
+                    <div class="space-y-2">
+                        ${sorted.map(m => {
+                            const isMe = m.id === 'me';
+                            if (isHidden && !isMe) {
+                                return `
+                                    <div class="bg-bgMain border border-borderSubtle rounded-xl px-3.5 py-3 flex items-center justify-between">
+                                        <div class="flex items-center gap-2.5">
+                                            <span class="w-7 h-7 rounded-full bg-surfaceAlt text-[10px] font-bold flex items-center justify-center text-textMain">${m.initials}</span>
+                                            <div>
+                                                <span class="text-xs font-bold text-textMain block">${m.name}</span>
+                                                <span class="text-[10px] font-mono ${m.submitted ? 'text-telemetry' : 'text-amber-400'}">
+                                                    ${m.submitted ? '✓ Grille validée' : '⏳ En attente'}
+                                                </span>
+                                            </div>
+                                        </div>
+                                        <span class="px-2.5 py-1 rounded-lg bg-surface border border-borderSubtle text-[10px] font-mono text-textMuted">
+                                            🔒 Masqué (anti-copie)
+                                        </span>
+                                    </div>
+                                `;
+                            }
+
+                            const p = isMe ? state.predictions[sKey] : m.picks;
+                            const allowed = SESSION_MATRIX[sKey].bets;
+                            return `
+                                <div class="bg-bgMain border ${isMe ? 'border-racingRed/40' : 'border-borderSubtle'} rounded-xl p-3 space-y-2">
+                                    <div class="flex items-center justify-between">
+                                        <div class="flex items-center gap-2">
+                                            <span class="w-6 h-6 rounded-full bg-surfaceAlt text-[10px] font-bold flex items-center justify-center text-white">${m.initials}</span>
+                                            <span class="text-xs font-extrabold text-textMain">${m.name}</span>
+                                        </div>
+                                        <div class="flex items-center gap-2 text-[10px] font-mono text-textMuted">
+                                            ${allowed.includes('pole') ? `<span>Pole: <strong class="text-textMain">${getDriver(p.pole).code}</strong></span>` : ''}
+                                            ${allowed.includes('fastest_lap') ? `<span>MT: <strong class="text-purple-300">${getDriver(p.fastest_lap).code}</strong></span>` : ''}
+                                            ${allowed.includes('dnf') ? `<span>DNF: <strong class="text-rose-400">${getDriver(p.dnf).code}</strong></span>` : ''}
+                                        </div>
+                                    </div>
+                                    <div class="grid grid-cols-3 gap-1.5 font-mono text-[11px]">
+                                        <div class="bg-surface px-2.5 py-1.5 rounded-lg flex justify-between">
+                                            <span class="text-amber-400 font-bold">P1</span>
+                                            <span class="text-textMain font-extrabold">${getDriver(p.p1).code}</span>
+                                        </div>
+                                        <div class="bg-surface px-2.5 py-1.5 rounded-lg flex justify-between">
+                                            <span class="text-gray-300 font-bold">P2</span>
+                                            <span class="text-textMain font-extrabold">${getDriver(p.p2).code}</span>
+                                        </div>
+                                        <div class="bg-surface px-2.5 py-1.5 rounded-lg flex justify-between">
+                                            <span class="text-orange-400 font-bold">P3</span>
+                                            <span class="text-textMain font-extrabold">${getDriver(p.p3).code}</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            `;
+                        }).join('')}
+                    </div>
+                </div>
+
+                <!-- RGPD Account Export / Delete Section (§7) -->
+                <div class="rounded-2xl bg-surface border border-borderSubtle p-3.5 flex items-center justify-between gap-2 text-[11px]">
+                    <span class="text-textMuted">Données personnelles (RGPD §7)</span>
+                    <div class="flex gap-2">
+                        <button onclick="showToast('Export JSON de tes grilles et ligues prêt au téléchargement.')" class="min-h-[36px] px-2.5 rounded-lg bg-bgMain border border-borderSubtle text-textMain font-mono hover:border-telemetry cursor-pointer">
+                            Export JSON
+                        </button>
+                        <button onclick="showToast('Suppression en cascade disponible dans les paramètres du compte.')" class="min-h-[36px] px-2.5 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-300 font-mono cursor-pointer">
+                            Supprimer compte
+                        </button>
+                    </div>
+                </div>
+            `;
+        }
+
+        function selectLeague(id) {
+            state.selectedLeagueId = id;
+            renderAll();
+        }
+
+        function copyInviteCode(code) {
+            const ta = document.createElement('textarea');
+            ta.value = code;
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            document.body.removeChild(ta);
+            showToast(`Code d'invitation ${code} copié dans le presse-papiers.`);
+        }
+
+        function openLeagueModal() {
+            document.getElementById('league-modal').classList.remove('hidden');
+        }
+
+        function closeLeagueModal() {
+            document.getElementById('league-modal').classList.add('hidden');
+        }
+
+        function createNewLeague() {
+            const nameInput = document.getElementById('new-league-name');
+            const name = nameInput.value.trim();
+            if (!name) {
+                showToast('Saisis un nom de ligue.');
+                return;
+            }
+            const id = 'lg_' + Date.now();
+            const code = Math.random().toString(36).substring(2, 10).toUpperCase();
+            LEAGUES.push({
+                id,
+                name,
+                inviteCode: code,
+                members: [
+                    { id: 'me', initials: 'FL', name: 'Florian (Moi)', seasonPts: 318, lastFinalPts: 64, submitted: true, picks: null }
+                ]
+            });
+            state.selectedLeagueId = id;
+            nameInput.value = '';
+            closeLeagueModal();
+            showToast(`Ligue "${name}" créée ! Code d'invitation : ${code}`);
+            renderAll();
+        }
+
+        function joinLeagueByCode() {
+            const code = document.getElementById('join-league-code').value.trim().toUpperCase();
+            if (code.length !== 8) {
+                showToast('Le code d\'invitation doit contenir exactement 8 caractères.');
+                return;
+            }
+            closeLeagueModal();
+            showToast(`Vérification rate-limitée du code ${code} effectuée.`);
+        }
+
+        // --- 8. VIEW 4: CALENDRIER ---
+        function renderCalendarView() {
+            return `
+                <div>
+                    <h1 class="text-lg font-black text-textMain">Calendrier Saison</h1>
+                    <p class="text-xs text-textMuted">Horaires UTC convertis dans le fuseau de ton navigateur</p>
+                </div>
+
+                <div class="space-y-2.5">
+                    ${SEASON_CALENDAR.map(gp => {
+                        const localTime = formatLocalBrowserTime(gp.dateUtc);
+                        let badge = '';
+                        if (gp.status === 'FINAL') {
+                            badge = `<span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">FINAL</span>`;
+                        } else if (gp.status === 'CURRENT') {
+                            badge = getStatusBadgeHtml(state.effectiveStatus);
+                        } else {
+                            badge = `<span class="px-2 py-0.5 rounded-full text-[10px] font-mono bg-bgMain text-textMuted border border-borderSubtle">À VENIR</span>`;
+                        }
+
+                        return `
+                            <div class="rounded-2xl bg-surface border ${gp.status === 'CURRENT' ? 'border-racingRed/50' : 'border-borderSubtle'} p-3.5 space-y-2">
+                                <div class="flex items-center justify-between">
+                                    <div class="flex items-center gap-3">
+                                        <div class="w-11 h-11 rounded-xl bg-bgMain border border-borderSubtle flex flex-col items-center justify-center shrink-0">
+                                            <span class="text-[9px] font-mono text-textMuted">R${gp.round}</span>
+                                            <span class="text-xs font-extrabold text-textMain">${localTime}</span>
+                                        </div>
+                                        <div>
+                                            <h3 class="text-xs font-extrabold text-textMain">${gp.name}</h3>
+                                            <p class="text-[11px] text-textMuted">${gp.circuit} • ${gp.country}</p>
+                                        </div>
+                                    </div>
+                                    <div class="text-right space-y-1">
+                                        <div>${badge}</div>
+                                        ${gp.userPts !== null ? `<span class="font-mono text-xs font-extrabold text-telemetry block tabular-nums">+${gp.userPts} pts</span>` : ''}
+                                    </div>
+                                </div>
+                                <div class="text-[11px] font-mono text-textMuted bg-bgMain px-3 py-1.5 rounded-lg border border-borderSubtle flex justify-between">
+                                    <span>Podium : <strong class="text-textMain">${gp.podium}</strong></span>
+                                    <span>UTC: ${gp.dateUtc.slice(0, 10)}</span>
+                                </div>
+                            </div>
+                        `;
+                    }).join('')}
+                </div>
+            `;
+        }
+
+        // --- 9. VIEW 5: ADMIN PANEL (§2.3, §2.5) ---
+        function renderAdminView() {
+            const sKey = state.activeSession;
+            const res = OFFICIAL_SESSION_RESULTS[sKey];
+
+            return `
+                <div class="space-y-4">
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <h1 class="text-lg font-black text-amber-300">Administration — Monza</h1>
+                            <p class="text-xs text-textMuted">Accès restreint à <code class="font-mono">ADMIN_EMAILS</code></p>
+                        </div>
+                        ${getStatusBadgeHtml(state.effectiveStatus)}
+                    </div>
+
+                    <!-- Section 1: Odds Generation & Immutable Lock (§2.3) -->
+                    <div class="rounded-2xl bg-surface border border-borderSubtle p-4 space-y-3">
+                        <div class="flex items-center justify-between">
+                            <div>
+                                <h2 class="text-sm font-extrabold text-textMain">1. Cotes Pilotes (<code class="font-mono text-xs">driver_odds</code>)</h2>
+                                <p class="text-[11px] text-textMuted">Bornées [1.25 – 15.00] • Immuables dès <code class="font-mono">OPEN</code></p>
+                            </div>
+                            <span class="px-2 py-0.5 rounded font-mono text-[10px] ${state.oddsPublished ? 'bg-telemetry/15 text-telemetry' : 'bg-amber-500/15 text-amber-300'}">
+                                ${state.oddsPublished ? 'PUBLIÉES' : 'BROUILLON'}
+                            </span>
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-2">
+                            <button onclick="adminGenerateOdds()" class="min-h-[44px] px-3 rounded-xl bg-bgMain hover:bg-surfaceAlt border border-borderSubtle text-xs font-mono font-bold text-textMain transition cursor-pointer">
+                                generateDefaultOdds()
+                            </button>
+                            <button onclick="adminPublishOdds()" class="min-h-[44px] px-3 rounded-xl bg-telemetry/20 hover:bg-telemetry/30 border border-telemetry/40 text-xs font-mono font-bold text-telemetry transition cursor-pointer">
+                                Publier & Verrouiller
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Section 2: Session Results & Manual Override (§2.5) -->
+                    <div class="rounded-2xl bg-surface border border-borderSubtle p-4 space-y-3">
+                        <div class="flex items-center justify-between">
+                            <div>
+                                <h2 class="text-sm font-extrabold text-textMain">2. Résultats & Recalcul (${sKey})</h2>
+                                <p class="text-[11px] font-mono text-textMuted">Source: ${res.source} • ${res.hash}</p>
+                            </div>
+                        </div>
+
+                        <div class="bg-bgMain border border-borderSubtle rounded-xl p-3 space-y-1.5 text-xs font-mono">
+                            <div class="flex justify-between"><span class="text-textMuted">P1 / P2 / P3 :</span><strong class="text-textMain">${getDriver(res.p1).code} • ${getDriver(res.p2).code} • ${getDriver(res.p3).code}</strong></div>
+                            ${res.pole ? `<div class="flex justify-between"><span class="text-textMuted">Pole (${sKey === 'SPRINT' ? 'Shootout' : 'Qualifs'}) :</span><strong class="text-telemetry">${getDriver(res.pole).code}</strong></div>` : ''}
+                            ${res.fastest_lap ? `<div class="flex justify-between"><span class="text-textMuted">Meilleur tour (Finisher) :</span><strong class="text-purple-300">${getDriver(res.fastest_lap).code}</strong></div>` : ''}
+                            ${res.dnf ? `<div class="flex justify-between"><span class="text-textMuted">Non-finishers (DNF/DNS/DSQ) :</span><strong class="text-rose-400">${res.dnf.map(id => getDriver(id).code).join(', ')}</strong></div>` : ''}
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            <button onclick="showToast('Recalcul transactionnel idempotent exécuté sur session_scores.')" class="min-h-[44px] px-3 rounded-xl bg-bgMain hover:bg-surfaceAlt border border-borderSubtle text-xs font-bold text-textMain transition cursor-pointer">
+                                Forcer recalcul idempotent
+                            </button>
+                            <button onclick="setEffectiveStatus('FINAL')" class="min-h-[44px] px-3 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-xs font-extrabold text-emerald-300 transition cursor-pointer">
+                                Passer en FINAL
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function adminGenerateOdds() {
+            if (state.effectiveStatus !== 'OPEN' && state.oddsPublished) {
+                showToast('Rejet serveur : les cotes sont immuables une fois publiées (§2.3).');
+                return;
+            }
+            showToast('generateDefaultOdds(standings) exécuté avec courbe monotone [1.25..15.00].');
+        }
+
+        function adminPublishOdds() {
+            state.oddsPublished = true;
+            showToast('odds_published_at enregistré : cotes verrouillées.');
+            renderAll();
+        }
+
+        // --- 10. AUTH OTP 6-DIGIT (BREVO) & PWA iOS MODAL (§5, §8) ---
+        function openAuthPwaModal(tab) {
+            switchAuthPwaTab(tab);
+            document.getElementById('auth-pwa-modal').classList.remove('hidden');
+        }
+
+        function closeAuthPwaModal() {
+            document.getElementById('auth-pwa-modal').classList.add('hidden');
+        }
+
+        function switchAuthPwaTab(tab) {
+            const tabOtp = document.getElementById('ap-tab-otp');
+            const tabPwa = document.getElementById('ap-tab-pwa');
+            const body = document.getElementById('auth-pwa-body');
+
+            if (tab === 'otp') {
+                tabOtp.className = 'min-h-[44px] text-xs font-extrabold border-b-2 border-racingRed text-white cursor-pointer';
+                tabPwa.className = 'min-h-[44px] text-xs font-extrabold border-b-2 border-transparent text-textMuted hover:text-white cursor-pointer';
+
+                if (state.otpStep === 'email') {
+                    body.innerHTML = `
+                        <div class="space-y-2">
+                            <span class="text-[10px] font-mono uppercase text-telemetry font-bold">AUTHENTIFICATION SANS MOT DE PASSE</span>
+                            <h3 class="text-base font-extrabold text-textMain">Connexion par code OTP</h3>
+                            <p class="text-xs text-textMuted">Code à 6 chiffres envoyé via Brevo (valide 10 min, 5 tentatives max). Aucun magic link pour rester dans la PWA iOS.</p>
+                        </div>
+                        <div class="space-y-2.5">
+                            <input id="otp-email-input" type="email" value="${state.otpEmail}" placeholder="ton@email.fr" class="w-full px-3.5 py-3 rounded-xl bg-bgMain border border-borderSubtle text-xs text-textMain focus:outline-none focus:border-telemetry">
+                            <button onclick="sendOtpCode()" class="w-full min-h-[46px] rounded-xl bg-racingRed hover:bg-red-600 text-white text-xs font-extrabold transition cursor-pointer">
+                                Recevoir mon code à 6 chiffres
+                            </button>
+                        </div>
+                    `;
+                } else if (state.otpStep === 'code') {
+                    body.innerHTML = `
+                        <div class="space-y-1.5">
+                            <span class="text-[10px] font-mono uppercase text-telemetry font-bold">CODE ENVOYÉ PAR BREVO</span>
+                            <h3 class="text-base font-extrabold text-textMain">Vérification HMAC-SHA256</h3>
+                            <p class="text-xs text-textMuted">Saisis le code reçu sur <strong class="text-textMain">${state.otpEmail}</strong> (${state.otpAttemptsLeft} tentatives restantes).</p>
+                        </div>
+                        <div class="space-y-2.5">
+                            <input id="otp-code-input" type="text" maxlength="6" value="482910" class="w-full px-3.5 py-3 rounded-xl bg-bgMain border border-borderSubtle text-center font-mono text-lg font-black tracking-[0.35em] text-telemetry focus:outline-none focus:border-telemetry">
+                            <button onclick="verifyOtpCode()" class="w-full min-h-[46px] rounded-xl bg-telemetry text-bgMain text-xs font-extrabold transition cursor-pointer">
+                                Valider le code (Cookie HttpOnly 30j)
+                            </button>
+                            <button onclick="resetOtpFlow()" class="w-full text-[11px] text-textMuted hover:text-white cursor-pointer">
+                                Changer d'adresse e-mail
+                            </button>
+                        </div>
+                    `;
+                } else {
+                    body.innerHTML = `
+                        <div class="p-4 rounded-2xl bg-telemetry/10 border border-telemetry/30 text-center space-y-2">
+                            <span class="text-2xl block">✓</span>
+                            <h3 class="text-sm font-extrabold text-textMain">Session active (JWT HS256)</h3>
+                            <p class="text-xs text-textMuted">Connecté en tant que <strong class="text-textMain">${state.otpEmail}</strong>.</p>
+                            <button onclick="resetOtpFlow()" class="mt-2 px-3 py-1.5 rounded-lg bg-bgMain border border-borderSubtle text-[11px] font-mono text-textMuted hover:text-white cursor-pointer">
+                                Tester un nouvel envoi OTP
+                            </button>
+                        </div>
+                    `;
+                }
+            } else {
+                tabPwa.className = 'min-h-[44px] text-xs font-extrabold border-b-2 border-telemetry text-white cursor-pointer';
+                tabOtp.className = 'min-h-[44px] text-xs font-extrabold border-b-2 border-transparent text-textMuted hover:text-white cursor-pointer';
+
+                body.innerHTML = `
+                    <div class="space-y-2">
+                        <span class="text-[10px] font-mono uppercase text-telemetry font-bold">WEB PUSH VAPID & iOS ≥ 16.4</span>
+                        <h3 class="text-base font-extrabold text-textMain">Installer la PWA & Rappels H-45</h3>
+                        <p class="text-xs text-textMuted">Sur iOS, les notifications push nécessitent d'ajouter l'application à l'écran d'accueil.</p>
+                    </div>
+                    <div class="bg-bgMain border border-borderSubtle rounded-2xl p-3 space-y-2 text-xs text-textMuted">
+                        <div class="flex items-start gap-2">
+                            <span class="font-mono font-bold text-telemetry">1.</span>
+                            <span>Ouvre cette page dans <strong class="text-textMain">Safari</strong> et touche l'icône <strong class="text-textMain">Partager</strong>.</span>
+                        </div>
+                        <div class="flex items-start gap-2">
+                            <span class="font-mono font-bold text-telemetry">2.</span>
+                            <span>Sélectionne <strong class="text-textMain">Sur l'écran d'accueil</strong> puis ouvre l'icône APEX GRID.</span>
+                        </div>
+                        <div class="flex items-start gap-2">
+                            <span class="font-mono font-bold text-telemetry">3.</span>
+                            <span>Active les rappels ci-dessous pour recevoir une alerte unique si ta grille n'est pas validée avant verrouillage.</span>
+                        </div>
+                    </div>
+                    <button onclick="subscribeVapidPush()" class="w-full min-h-[46px] rounded-xl bg-telemetry text-bgMain text-xs font-extrabold transition cursor-pointer">
+                        Activer les notifications Push VAPID
+                    </button>
+                `;
+            }
+        }
+
+        function sendOtpCode() {
+            const val = document.getElementById('otp-email-input').value.trim().toLowerCase();
+            if (!val || !val.includes('@')) {
+                showToast('Adresse e-mail invalide.');
+                return;
+            }
+            state.otpEmail = val;
+            state.otpStep = 'code';
+            switchAuthPwaTab('otp');
+        }
+
+        function verifyOtpCode() {
+            state.otpStep = 'verified';
+            switchAuthPwaTab('otp');
+            showToast('Code OTP validé ! Cookie de session HttpOnly créé.');
+        }
+
+        function resetOtpFlow() {
+            state.otpStep = 'email';
+            switchAuthPwaTab('otp');
+        }
+
+        function subscribeVapidPush() {
+            closeAuthPwaModal();
+            showToast('Abonnement Push VAPID enregistré dans push_subscriptions !');
+        }
+
+        // --- 11. MAIN RENDER DISPATCHER ---
+        function renderAll() {
+            renderNavigation();
+            const container = document.getElementById('view-container');
+            if (state.activeView === 'gp') container.innerHTML = renderGpView();
+            else if (state.activeView === 'grid') container.innerHTML = renderGridView();
+            else if (state.activeView === 'leagues') container.innerHTML = renderLeaguesView();
+            else if (state.activeView === 'calendar') container.innerHTML = renderCalendarView();
+            else if (state.activeView === 'admin') container.innerHTML = renderAdminView();
+        }
+
+        window.onload = function () {
+            try {
+                const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+                if (tz) document.getElementById('browser-tz-label').textContent = `UTC → ${tz}`;
+            } catch (e) {}
+            setActiveSession('RACE');
+            setEffectiveStatus('OPEN');
+            renderAll();
+        };
+    </script>
+</body>
+</html>

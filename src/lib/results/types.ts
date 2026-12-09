@@ -1,0 +1,182 @@
+import { createHash } from "node:crypto";
+
+import { z } from "zod";
+
+import type { NormalizedResultRow } from "../classification";
+import { SESSION_TYPES, type SessionType } from "../domain";
+import type { NormalizedFeedResult } from "../jolpica/normalize";
+
+export type StoredResultPayload = {
+  sessionType: SessionType;
+  rows: NormalizedResultRow[];
+  poleDriverExternalId: string | null;
+  fastestLapDataAvailable: boolean;
+};
+
+export type StoredResult = {
+  id: string;
+  sessionId: string;
+  payload: StoredResultPayload;
+  resultsHash: string;
+  source: "JOLPICA" | "MANUAL";
+  fetchedAt: Date;
+};
+
+const rowSchema = z.object({
+  driverExternalId: z.string().min(1),
+  position: z.number().int().nullable(),
+  status: z.string(),
+  fastestLapRank: z.number().int().nullable(),
+});
+
+const payloadSchema = z.object({
+  sessionType: z.enum(SESSION_TYPES),
+  rows: z.array(rowSchema),
+  poleDriverExternalId: z.string().nullable().default(null),
+  fastestLapDataAvailable: z.boolean().default(false),
+});
+
+export function parseStoredResultPayload(
+  value: unknown,
+): StoredResultPayload | null {
+  const parsed = payloadSchema.safeParse(value);
+  return parsed.success ? parsed.data : null;
+}
+
+export function hashResultPayload(payload: StoredResultPayload): string {
+  const rows = [...payload.rows].sort(
+    (a, b) =>
+      (a.position ?? Number.MAX_SAFE_INTEGER) -
+        (b.position ?? Number.MAX_SAFE_INTEGER) ||
+      a.driverExternalId.localeCompare(b.driverExternalId),
+  );
+
+  const canonical = JSON.stringify({
+    sessionType: payload.sessionType,
+    rows: rows.map((row) => ({
+      d: row.driverExternalId,
+      p: row.position,
+      s: row.status,
+      f: row.fastestLapRank,
+    })),
+    pole: payload.poleDriverExternalId,
+    fl: payload.fastestLapDataAvailable,
+  });
+
+  return createHash("sha256").update(canonical).digest("hex");
+}
+
+export function buildFeedResultPayload(
+  sessionType: SessionType,
+  feed: NormalizedFeedResult,
+  poleDriverExternalId: string | null,
+): StoredResultPayload {
+  const pole =
+    sessionType === "QUALIFYING"
+      ? feed.poleDriverExternalId
+      : (poleDriverExternalId ?? feed.poleDriverExternalId);
+
+  return {
+    sessionType,
+    rows: feed.rows,
+    poleDriverExternalId: pole,
+    fastestLapDataAvailable:
+      sessionType === "RACE" ? feed.fastestLapDataAvailable : false,
+  };
+}
+
+export type ManualResultInput = {
+  sessionType: SessionType;
+  p1: string;
+  p2: string;
+  p3: string;
+  pole: string | null;
+  fastestLap: string | null;
+  dnf: string[];
+};
+
+/** Normalised manual result: enough rows for podium, DNF and fastest lap. */
+export function buildManualResultPayload(input: ManualResultInput): {
+  payload: StoredResultPayload;
+  hash: string;
+} {
+  if (new Set([input.p1, input.p2, input.p3]).size !== 3) {
+    throw new Error("Podium drivers must be distinct.");
+  }
+
+  const dnf = [...new Set(input.dnf)];
+  if (dnf.some((id) => [input.p1, input.p2, input.p3].includes(id))) {
+    throw new Error("A podium driver cannot be classified as DNF.");
+  }
+
+  const rows: NormalizedResultRow[] = [
+    {
+      driverExternalId: input.p1,
+      position: 1,
+      status: "Finished",
+      fastestLapRank:
+        input.sessionType === "RACE" && input.fastestLap === input.p1
+          ? 1
+          : null,
+    },
+    {
+      driverExternalId: input.p2,
+      position: 2,
+      status: "Finished",
+      fastestLapRank:
+        input.sessionType === "RACE" && input.fastestLap === input.p2
+          ? 1
+          : null,
+    },
+    {
+      driverExternalId: input.p3,
+      position: 3,
+      status: "Finished",
+      fastestLapRank:
+        input.sessionType === "RACE" && input.fastestLap === input.p3
+          ? 1
+          : null,
+    },
+  ];
+
+  for (const driverId of dnf) {
+    rows.push({
+      driverExternalId: driverId,
+      position: null,
+      status: "Retired",
+      fastestLapRank: null,
+    });
+  }
+
+  let fastestLapDataAvailable = false;
+
+  if (input.sessionType === "RACE" && input.fastestLap) {
+    if (dnf.includes(input.fastestLap)) {
+      throw new Error("The fastest-lap driver must be a finisher.");
+    }
+    fastestLapDataAvailable = true;
+    const existing = rows.find(
+      (row) => row.driverExternalId === input.fastestLap,
+    );
+    if (existing) {
+      existing.fastestLapRank = 1;
+    } else {
+      rows.push({
+        driverExternalId: input.fastestLap,
+        position: null,
+        status: "Finished",
+        fastestLapRank: 1,
+      });
+    }
+  }
+
+  const payload: StoredResultPayload = {
+    sessionType: input.sessionType,
+    rows,
+    poleDriverExternalId:
+      input.sessionType === "QUALIFYING" ? input.p1 : input.pole,
+    fastestLapDataAvailable,
+  };
+
+  return { payload, hash: hashResultPayload(payload) };
+}

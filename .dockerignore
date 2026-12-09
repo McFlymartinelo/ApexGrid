@@ -1,0 +1,15 @@
+node_modules
+.next
+out
+dist
+build
+coverage
+.git
+.gitignore
+.env
+.env.*
+!.env.example
+docs
+tests
+*.log
+.DS_Store
