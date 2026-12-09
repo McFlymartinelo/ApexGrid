@@ -8,6 +8,7 @@ import { getDb } from "@/lib/db";
 import { sessions } from "@/lib/db/schema";
 import { devToolsEnabled } from "@/lib/flags";
 import { ensureSameOrigin } from "@/lib/http/api";
+import { computeRevealAtUtc } from "@/lib/session-status";
 
 const bodySchema = z.object({
   sessionId: z.string().uuid(),
@@ -40,14 +41,39 @@ export async function POST(request: Request): Promise<NextResponse> {
 
   const now = new Date();
   const nextStatus = parsed.data.status;
+  const db = getDb();
 
-  await getDb()
+  const [session] = await db
+    .select({
+      type: sessions.type,
+      startsAtUtc: sessions.startsAtUtc,
+      lockAtUtc: sessions.lockAtUtc,
+    })
+    .from(sessions)
+    .where(eq(sessions.id, parsed.data.sessionId))
+    .limit(1);
+
+  if (!session) {
+    return NextResponse.json({ error: "SESSION_NOT_FOUND" }, { status: 404 });
+  }
+
+  const lockAtUtc =
+    nextStatus === "OPEN"
+      ? new Date(now.getTime() + 60 * 60 * 1000)
+      : session.lockAtUtc;
+
+  await db
     .update(sessions)
     .set(
       nextStatus === "OPEN"
         ? {
             status: "OPEN",
-            lockAtUtc: new Date(now.getTime() + 60 * 60 * 1000),
+            lockAtUtc,
+            revealAtUtc: computeRevealAtUtc({
+              type: session.type,
+              startsAtUtc: session.startsAtUtc,
+              lockAtUtc,
+            }),
             oddsPublishedAt: now,
           }
         : { status: nextStatus },

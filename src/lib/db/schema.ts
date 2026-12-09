@@ -37,6 +37,35 @@ export const scoreStatusEnum = pgEnum("score_status", ["PROVISIONAL", "FINAL"]);
 export const resultSourceEnum = pgEnum("result_source", ["JOLPICA", "MANUAL"]);
 
 /* -------------------------------------------------------------------------- */
+/* V1.5 enums                                                                  */
+/* -------------------------------------------------------------------------- */
+
+export const jokerTypeEnum = pgEnum("joker_type", [
+  "DRS_DOUBLE",
+  "UNDERCUT_LATE_SWAP",
+  "SUPER_SOFT_DNF_SHIELD",
+]);
+
+export const predictionChangeSourceEnum = pgEnum("prediction_change_source", [
+  "JOKER_SWAP",
+  "ADMIN",
+]);
+
+export const scoreAdjustmentReasonEnum = pgEnum("score_adjustment_reason", [
+  "RESULT_CHANGE",
+  "STREAK_CASCADE",
+  "ADMIN_REOPEN",
+]);
+
+export const badgeTypeEnum = pgEnum("badge_type", [
+  "LE_NEZ_CREUX",
+  "LE_CHAT_NOIR",
+  "L_ETERNEL_SECOND",
+]);
+
+export const awardStatusEnum = pgEnum("award_status", ["PROVISIONAL", "FINAL"]);
+
+/* -------------------------------------------------------------------------- */
 /* Identity                                                                    */
 /* -------------------------------------------------------------------------- */
 
@@ -159,6 +188,12 @@ export const sessions = pgTable(
     endsAtUtc: timestamp("ends_at_utc", { withTimezone: true }).notNull(),
     /** Start of the session used as the betting deadline (§2.2). */
     lockAtUtc: timestamp("lock_at_utc", { withTimezone: true }).notNull(),
+    /**
+     * V1.5 §1.3 — instant when grids, jokers and late swaps become visible to
+     * the other league members. Qualifying/Sprint: `lock_at_utc`. Race:
+     * `starts_at_utc − 5 min` (late-swap window close).
+     */
+    revealAtUtc: timestamp("reveal_at_utc", { withTimezone: true }).notNull(),
     status: sessionStatusEnum("status").notNull(),
     oddsPublishedAt: timestamp("odds_published_at", { withTimezone: true }),
     resultsFetchedAt: timestamp("results_fetched_at", { withTimezone: true }),
@@ -170,6 +205,14 @@ export const sessions = pgTable(
     index("sessions_gp_idx").on(t.grandPrixId),
     check("sessions_time_order", sql`${t.endsAtUtc} > ${t.startsAtUtc}`),
     check("sessions_lock_before_start", sql`${t.lockAtUtc} <= ${t.startsAtUtc}`),
+    check(
+      "sessions_reveal_after_lock",
+      sql`${t.revealAtUtc} >= ${t.lockAtUtc}`,
+    ),
+    check(
+      "sessions_reveal_before_start",
+      sql`${t.revealAtUtc} <= ${t.startsAtUtc}`,
+    ),
   ],
 );
 
@@ -312,6 +355,79 @@ export const predictions = pgTable(
 );
 
 /* -------------------------------------------------------------------------- */
+/* V1.5 — Jokers and audited prediction changes                                */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * One row per (user, season, joker type): at most 3 rows per player and
+ * season. Rows are created on demand with `INSERT ... ON CONFLICT DO NOTHING`.
+ */
+export const seasonJokers = pgTable(
+  "season_jokers",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    seasonId: uuid("season_id")
+      .notNull()
+      .references(() => seasons.id, { onDelete: "cascade" }),
+    type: jokerTypeEnum("type").notNull(),
+    usedOnSessionId: uuid("used_on_session_id").references(() => sessions.id, {
+      onDelete: "cascade",
+    }),
+    activatedAtUtc: timestamp("activated_at_utc", { withTimezone: true }),
+    /** Late-swap detail: `{ slot, old_driver_id, new_driver_id }`. */
+    payloadJson: jsonb("payload_json"),
+  },
+  (t) => [
+    uniqueIndex("season_jokers_user_season_type_unique").on(
+      t.userId,
+      t.seasonId,
+      t.type,
+    ),
+    // Root safety net: one joker per player and session.
+    uniqueIndex("season_jokers_one_per_session_idx")
+      .on(t.userId, t.usedOnSessionId)
+      .where(sql`${t.usedOnSessionId} is not null`),
+    index("season_jokers_user_season_idx").on(t.userId, t.seasonId),
+    index("season_jokers_session_idx").on(t.usedOnSessionId),
+    check(
+      "season_jokers_activation_parity",
+      sql`(${t.usedOnSessionId} is null) = (${t.activatedAtUtc} is null)`,
+    ),
+  ],
+);
+
+/** Audit trail for writes outside the normal prediction save path (§2.2). */
+export const predictionChanges = pgTable(
+  "prediction_changes",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    predictionId: uuid("prediction_id")
+      .notNull()
+      .references(() => predictions.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    sessionId: uuid("session_id")
+      .notNull()
+      .references(() => sessions.id, { onDelete: "cascade" }),
+    source: predictionChangeSourceEnum("source").notNull(),
+    beforeJson: jsonb("before_json").notNull(),
+    afterJson: jsonb("after_json").notNull(),
+    createdAtUtc: timestamp("created_at_utc", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index("prediction_changes_prediction_idx").on(t.predictionId),
+    index("prediction_changes_session_idx").on(t.sessionId),
+    index("prediction_changes_user_idx").on(t.userId),
+  ],
+);
+
+/* -------------------------------------------------------------------------- */
 /* Leagues                                                                     */
 /* -------------------------------------------------------------------------- */
 
@@ -362,6 +478,39 @@ export const leagueMembers = pgTable(
   ],
 );
 
+/** V1.5 §3.4 — weekend badges, PROVISIONAL then frozen at FINAL. */
+export const leagueAwards = pgTable(
+  "league_awards",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    leagueId: uuid("league_id")
+      .notNull()
+      .references(() => leagues.id, { onDelete: "cascade" }),
+    sessionId: uuid("session_id")
+      .notNull()
+      .references(() => sessions.id, { onDelete: "cascade" }),
+    badgeType: badgeTypeEnum("badge_type").notNull(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    valueJson: jsonb("value_json").notNull(),
+    status: awardStatusEnum("status").notNull(),
+    awardedAtUtc: timestamp("awarded_at_utc", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("league_awards_unique").on(
+      t.leagueId,
+      t.sessionId,
+      t.badgeType,
+      t.userId,
+    ),
+    index("league_awards_session_idx").on(t.sessionId),
+    index("league_awards_user_idx").on(t.userId),
+  ],
+);
+
 /* -------------------------------------------------------------------------- */
 /* Scoring & notifications                                                     */
 /* -------------------------------------------------------------------------- */
@@ -388,6 +537,56 @@ export const sessionScores = pgTable(
     index("session_scores_session_idx").on(t.sessionId),
     index("session_scores_user_idx").on(t.userId),
     check("session_scores_points_positive", sql`${t.pointsAwarded} >= 0`),
+  ],
+);
+
+/** V1.5 §3.2 — append-only trail of every score recalculation. */
+export const scoreAdjustments = pgTable(
+  "score_adjustments",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    sessionId: uuid("session_id")
+      .notNull()
+      .references(() => sessions.id, { onDelete: "cascade" }),
+    oldPoints: integer("old_points").notNull(),
+    newPoints: integer("new_points").notNull(),
+    delta: integer("delta").notNull(),
+    reason: scoreAdjustmentReasonEnum("reason").notNull(),
+    resultsHash: text("results_hash").notNull(),
+    createdAtUtc: timestamp("created_at_utc", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index("score_adjustments_user_session_idx").on(t.userId, t.sessionId),
+    index("score_adjustments_session_idx").on(t.sessionId),
+    check("score_adjustments_delta_consistent", sql`${t.delta} = ${t.newPoints} - ${t.oldPoints}`),
+  ],
+);
+
+/**
+ * V1.5 §2.4 — deduplicates push notifications (e.g. one `SCORE_CHANGE` per
+ * player and per results hash). Also covers reminders if `reminder_log` is
+ * migrated later.
+ */
+export const notificationLog = pgTable(
+  "notification_log",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    kind: text("kind").notNull(),
+    ref: text("ref").notNull(),
+    sentAt: timestamp("sent_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.kind, t.ref] }),
+    index("notification_log_sent_idx").on(t.sentAt),
   ],
 );
 
@@ -442,3 +641,8 @@ export type DriverOdd = typeof driverOdds.$inferSelect;
 export type Prediction = typeof predictions.$inferSelect;
 export type League = typeof leagues.$inferSelect;
 export type SessionScore = typeof sessionScores.$inferSelect;
+export type SeasonJoker = typeof seasonJokers.$inferSelect;
+export type PredictionChange = typeof predictionChanges.$inferSelect;
+export type ScoreAdjustment = typeof scoreAdjustments.$inferSelect;
+export type LeagueAward = typeof leagueAwards.$inferSelect;
+export type NotificationLogEntry = typeof notificationLog.$inferSelect;

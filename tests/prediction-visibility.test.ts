@@ -16,46 +16,66 @@ const PICKS: DraftPicks = {
   dnf: "STR",
 };
 
+const REVEAL = new Date("2026-06-07T12:55:00.000Z");
+const BEFORE_REVEAL = new Date(REVEAL.getTime() - 1);
+const AT_REVEAL = new Date(REVEAL.getTime());
+const AFTER_REVEAL = new Date(REVEAL.getTime() + 1);
+
 function visibility(options?: {
   viewerId?: string | null;
   member?: boolean;
-  status?: "OPEN" | "LOCKED" | "PROVISIONAL" | "FINAL";
+  revealAtUtc?: Date;
+  now?: Date;
 }) {
   return getPredictionVisibility({
     viewerId: options?.viewerId === undefined ? "me" : options.viewerId,
     ownerId: "me",
     viewerIsLeagueMember: options?.member ?? true,
-    effectiveStatus: options?.status ?? "OPEN",
+    revealAtUtc: options?.revealAtUtc ?? REVEAL,
+    now: options?.now ?? BEFORE_REVEAL,
   });
 }
 
-describe("getPredictionVisibility (§4)", () => {
+describe("getPredictionVisibility (§1.3)", () => {
   it("always reveals the owner's own grid", () => {
-    expect(visibility({ status: "OPEN" })).toBe("OWNER");
-    expect(visibility({ status: "FINAL" })).toBe("OWNER");
+    expect(visibility({ now: BEFORE_REVEAL })).toBe("OWNER");
+    expect(visibility({ now: AFTER_REVEAL })).toBe("OWNER");
   });
 
-  it("masks a league member while the session is OPEN", () => {
-    expect(visibility({ viewerId: "friend", status: "OPEN" })).toBe("MASKED");
+  it("masks a league member strictly before reveal_at_utc", () => {
+    expect(visibility({ viewerId: "friend", now: BEFORE_REVEAL })).toBe(
+      "MASKED",
+    );
   });
 
-  it("reveals a league member once the session leaves OPEN", () => {
-    for (const status of ["LOCKED", "PROVISIONAL", "FINAL"] as const) {
-      expect(visibility({ viewerId: "friend", status })).toBe("REVEALED");
-    }
+  it("reveals a league member exactly at reveal_at_utc", () => {
+    expect(visibility({ viewerId: "friend", now: AT_REVEAL })).toBe("REVEALED");
+    expect(visibility({ viewerId: "friend", now: AFTER_REVEAL })).toBe(
+      "REVEALED",
+    );
   });
 
-  it("never reveals a non-member, even after the lock", () => {
+  it("keeps the race masked after the lock but before start − 5 min", () => {
+    const lockedAt = new Date("2026-06-06T14:00:00.000Z");
     expect(
-      visibility({ viewerId: "stranger", member: false, status: "FINAL" }),
+      visibility({
+        viewerId: "friend",
+        now: new Date(lockedAt.getTime() + 60_000),
+      }),
     ).toBe("MASKED");
+  });
+
+  it("never reveals a non-member, even after the reveal", () => {
     expect(
-      visibility({ viewerId: null, member: false, status: "LOCKED" }),
+      visibility({ viewerId: "stranger", member: false, now: AFTER_REVEAL }),
     ).toBe("MASKED");
+    expect(visibility({ viewerId: null, member: false, now: AT_REVEAL })).toBe(
+      "MASKED",
+    );
   });
 });
 
-describe("toVisiblePrediction (§4)", () => {
+describe("toVisiblePrediction (§1.3)", () => {
   it("marks an absent prediction as not submitted", () => {
     expect(toVisiblePrediction(null, "MASKED")).toEqual({
       submitted: false,

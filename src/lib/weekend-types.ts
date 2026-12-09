@@ -35,6 +35,8 @@ export type WeekendSessionView = {
   startsAtUtc: string;
   endsAtUtc: string;
   lockAtUtc: string;
+  /** V1.5 §1.3 — instant when other members may see the grid and jokers. */
+  revealAtUtc: string;
   /** Effective status derived from the stored one and the clock. */
   status: SessionStatus;
   storedStatus: SessionStatus;

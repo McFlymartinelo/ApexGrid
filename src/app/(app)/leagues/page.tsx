@@ -222,9 +222,9 @@ export default async function LeaguesPage({ searchParams }: PageProps) {
                   Grilles — {selectedSession.label}
                 </h2>
                 <p className="mt-0.5 text-[11px] leading-relaxed text-textMuted">
-                  {selectedSession.status === "OPEN"
-                    ? "Champs des autres joueurs absents de la réponse tant que le statut est OPEN (anti-copie)."
-                    : `Statut ${selectedSession.status} : grilles visibles par les membres de la ligue.`}
+                  {new Date(selectedSession.revealAtUtc).getTime() > Date.now()
+                    ? "Champs des autres joueurs absents de la réponse jusqu'à reveal_at_utc (verrouillage, ou départ − 5 min en course)."
+                    : `Révélation passée (${selectedSession.status}) : grilles et jokers visibles par les membres de la ligue.`}
                 </p>
               </div>
               <StatusBadge status={selectedSession.status} />

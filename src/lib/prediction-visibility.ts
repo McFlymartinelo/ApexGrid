@@ -1,24 +1,28 @@
-import type { SessionStatus } from "./domain";
 import type { DraftPicks } from "./grid-picks";
+import { arePredictionsRevealed } from "./session-status";
 
 export type PredictionVisibility = "OWNER" | "REVEALED" | "MASKED";
 
 /**
- * §4 — Social visibility. The owner always sees their grid. Other members of
- * the same league only see it once the effective status leaves OPEN. A
- * non-member never sees picks, even after the lock.
+ * V1.5 §1.3 — Social visibility. The owner always sees their own grid. Other
+ * members of the same league only see it once `now` reaches `reveal_at_utc`
+ * (which is later than the lock for the race). A non-member never sees picks,
+ * even after the reveal.
  */
 export function getPredictionVisibility(input: {
   viewerId: string | null;
   ownerId: string;
   viewerIsLeagueMember: boolean;
-  effectiveStatus: SessionStatus;
+  revealAtUtc: Date;
+  now: Date;
 }): PredictionVisibility {
   if (input.viewerId !== null && input.viewerId === input.ownerId) {
     return "OWNER";
   }
   if (!input.viewerIsLeagueMember) return "MASKED";
-  return input.effectiveStatus === "OPEN" ? "MASKED" : "REVEALED";
+  return arePredictionsRevealed({ revealAtUtc: input.revealAtUtc }, input.now)
+    ? "REVEALED"
+    : "MASKED";
 }
 
 export type VisiblePrediction = {

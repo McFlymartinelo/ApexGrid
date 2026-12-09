@@ -20,6 +20,7 @@ import {
   driversResponseSchema,
   racesResponseSchema,
 } from "../jolpica/schemas";
+import { computeRevealAtUtc } from "../session-status";
 
 export type CalendarSyncResult = {
   skipped?: "EMPTY_CALENDAR";
@@ -226,6 +227,7 @@ export async function syncCalendar(
               startsAtUtc: session.startsAtUtc,
               endsAtUtc: session.endsAtUtc,
               lockAtUtc: session.lockAtUtc,
+              revealAtUtc: computeRevealAtUtc(session),
             })
             .where(eq(sessions.id, existing.id));
         } else {
@@ -235,6 +237,7 @@ export async function syncCalendar(
             startsAtUtc: session.startsAtUtc,
             endsAtUtc: session.endsAtUtc,
             lockAtUtc: session.lockAtUtc,
+            revealAtUtc: computeRevealAtUtc(session),
             // No odds yet: the session opens only after publication.
             status: "LOCKED",
           });

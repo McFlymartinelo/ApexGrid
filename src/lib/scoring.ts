@@ -3,10 +3,12 @@ import {
   SESSION_BETS,
   SCORING_CONSTANTS,
   SCORING_PERCENTAGES,
+  STREAK_PERCENTAGES,
   type BetKey,
   type SessionType,
 } from "./domain";
 import { parseOddToCents } from "./odds";
+import { streakMultiplierPct } from "./streak";
 
 /* -------------------------------------------------------------------------- */
 /* Public types                                                               */
@@ -45,13 +47,47 @@ export type ScoreBreakdownLine = {
   /** Original DB string, kept for display and audit. */
   odd: string | null;
   basePoints: number;
-  /** Applied percentage (125, 60, 100), null when no points were awarded. */
+  /** Applied percentage (125, 60, 100, 50), null when no points were awarded. */
   percentage: number | null;
   points: number;
   outcome: ScoreOutcome;
+  /** V1.5 §1.1 step 3 — true when the DNF shield replaced a 0 on this line. */
+  shieldApplied?: boolean;
+  /** V1.5 §3.3 — driver replaced by the late swap on this podium slot. */
+  swappedFromDriverExternalId?: string | null;
 };
 
+/** V1.5 §1.2 — jokers affecting the pure scoring chain. */
+export type ScoringJokers = {
+  /** Step 5: subtotal × 2. */
+  drsDouble?: boolean;
+  /** Step 3: DNF/DNS/DSQ podium lines get 50 % of the base instead of 0. */
+  dnfShield?: boolean;
+};
+
+/** V1.5 §3.3 — late-swap audit carried into `breakdown_json`. */
+export type LateSwapApplied = {
+  slot: "p1" | "p2" | "p3";
+  oldDriverExternalId: string;
+};
+
+export type ScoringOptions = {
+  v15?: {
+    jokers?: ScoringJokers;
+    /**
+     * Streak count **before** the race. Ignored for non-race sessions.
+     * Defaults to 0 (×1,00) when omitted.
+     */
+    streakBefore?: number;
+    lateSwap?: LateSwapApplied;
+  };
+};
+
+export type BreakdownVersion = 1 | 2;
+
 export type SessionScoreBreakdown = {
+  /** 1 = legacy V1 chain, 2 = V1.5 chain (§1.1). */
+  version: BreakdownVersion;
   sessionType: SessionType;
   total: number;
   /**
@@ -60,6 +96,20 @@ export type SessionScoreBreakdown = {
    */
   complete: boolean;
   lines: ScoreBreakdownLine[];
+  /** Sum of the rounded lines before DRS/streak multipliers. */
+  subtotal: number;
+  /** V1.5 only: jokers considered by the chain. */
+  jokers?: {
+    drsDouble: boolean;
+    dnfShield: boolean;
+  };
+  /** V1.5 only, race only: streak state used for the multiplier. */
+  streak?: {
+    races: number;
+    percentage: number;
+  } | null;
+  /** V1.5 only: late swap applied to the effective prediction. */
+  lateSwap?: LateSwapApplied | null;
 };
 
 export type PotentialLine = {
@@ -89,6 +139,10 @@ export type ScorePredictionInput = {
 
 const ALLOWED_PERCENTAGES = new Set<number>(
   Object.values(SCORING_PERCENTAGES),
+);
+
+const ALLOWED_STREAK_PERCENTAGES = new Set<number>(
+  Object.values(STREAK_PERCENTAGES),
 );
 
 /**
@@ -128,13 +182,22 @@ const PODIUM_SLOTS = [
 
 export function scorePrediction(
   input: ScorePredictionInput,
+  options: ScoringOptions = {},
 ): SessionScoreBreakdown {
   const { sessionType, picks, result } = input;
+  const v15 = options.v15;
+  const jokers = v15?.jokers ?? {};
 
   if (result.sessionType !== sessionType) {
     throw new Error(
       `Result session type ${result.sessionType} does not match ${sessionType}.`,
     );
+  }
+  if (jokers.dnfShield && sessionType === "QUALIFYING") {
+    throw new Error("The DNF shield is not available for QUALIFYING.");
+  }
+  if (v15?.lateSwap && sessionType !== "RACE") {
+    throw new Error("The late swap is only available for RACE.");
   }
 
   const oddsByDriver = new Map<string, DriverOdds>();
@@ -330,9 +393,100 @@ export function scorePrediction(
     }
   }
 
-  const total = lines.reduce((sum, line) => sum + line.points, 0);
+  // --- V1.5 §1.1 step 3: DNF shield on podium lines ----------------------
+  if (jokers.dnfShield) {
+    for (const line of lines) {
+      if (!isPodiumBet(line.bet)) continue;
+      if (line.outcome !== "MISS") continue;
+      if (!line.driverExternalId || !line.odd) continue;
+      if (!result.nonFinishers.includes(line.driverExternalId)) continue;
 
-  return { sessionType, total, complete, lines };
+      line.points = computePoints(
+        PODIUM_BASE,
+        line.odd,
+        SCORING_PERCENTAGES.DNF_SHIELD,
+      );
+      line.percentage = SCORING_PERCENTAGES.DNF_SHIELD;
+      line.shieldApplied = true;
+    }
+  }
+
+  // --- V1.5 §3.3: mention the replaced driver on the swapped line ---------
+  if (v15?.lateSwap) {
+    const line = lines.find((entry) => entry.bet === v15.lateSwap!.slot);
+    if (line) {
+      line.swappedFromDriverExternalId = v15.lateSwap.oldDriverExternalId;
+    }
+  }
+
+  // --- V1.5 §1.1 steps 4–7: subtotal, DRS, streak, single rounding --------
+  const subtotal = lines.reduce((sum, line) => sum + line.points, 0);
+  const streakApplies = v15 !== undefined && sessionType === "RACE";
+  const streakPercentage = streakApplies
+    ? streakMultiplierPct(v15.streakBefore ?? 0)
+    : 100;
+  const total = applyScoreMultipliers(subtotal, {
+    drsDouble: jokers.drsDouble,
+    streakPercentage,
+  });
+
+  if (!v15) {
+    return {
+      version: 1,
+      sessionType,
+      total,
+      complete,
+      lines,
+      subtotal,
+    };
+  }
+
+  return {
+    version: 2,
+    sessionType,
+    total,
+    complete,
+    lines,
+    subtotal,
+    jokers: {
+      drsDouble: jokers.drsDouble === true,
+      dnfShield: jokers.dnfShield === true,
+    },
+    streak: streakApplies
+      ? { races: v15.streakBefore ?? 0, percentage: streakPercentage }
+      : null,
+    lateSwap: v15.lateSwap ?? null,
+  };
+}
+
+/* -------------------------------------------------------------------------- */
+/* V1.5 multipliers (§1.1 steps 5–7)                                          */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Applies the DRS and streak multipliers to the subtotal with **one single
+ * rounding**. `100` means no streak bonus; only the race can pass `110/120/130`.
+ */
+export function applyScoreMultipliers(
+  subtotal: number,
+  options: { drsDouble?: boolean; streakPercentage?: number } = {},
+): number {
+  if (!Number.isInteger(subtotal) || subtotal < 0) {
+    throw new Error(`Invalid subtotal: ${subtotal}`);
+  }
+  const streakPercentage = options.streakPercentage ?? 100;
+  if (
+    !Number.isInteger(streakPercentage) ||
+    !ALLOWED_STREAK_PERCENTAGES.has(streakPercentage)
+  ) {
+    throw new Error(`Invalid streak percentage: ${streakPercentage}`);
+  }
+  const drsFactor = options.drsDouble ? 2 : 1;
+  return Math.round((subtotal * drsFactor * streakPercentage) / 100);
+}
+
+function isPodiumBet(bet: BetKey): bet is "p1" | "p2" | "p3" {
+  return bet === "p1" || bet === "p2" || bet === "p3";
 }
 
 /* -------------------------------------------------------------------------- */

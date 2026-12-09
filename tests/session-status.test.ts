@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  SWAP_CLOSE_BEFORE_START_MIN,
   arePredictionsRevealed,
   checkPredictionWrite,
+  computeRevealAtUtc,
   getEffectiveStatus,
   isPredictionWindowOpen,
   isStatusAtLeast,
@@ -55,18 +57,52 @@ describe("prediction window", () => {
     expect(isPredictionWindowOpen(session("LOCKED"), BEFORE)).toBe(false);
   });
 
-  it("reveals other members as soon as the status is no longer OPEN", () => {
-    expect(arePredictionsRevealed(session("OPEN"), BEFORE)).toBe(false);
-    expect(arePredictionsRevealed(session("OPEN"), AT)).toBe(true);
-    expect(arePredictionsRevealed(session("LOCKED"), BEFORE)).toBe(true);
-    expect(arePredictionsRevealed(session("PROVISIONAL"), BEFORE)).toBe(true);
-    expect(arePredictionsRevealed(session("FINAL"), BEFORE)).toBe(true);
+  it("reveals at reveal_at_utc, regardless of the stored status", () => {
+    const reveal = { revealAtUtc: LOCK };
+    expect(arePredictionsRevealed(reveal, BEFORE)).toBe(false);
+    expect(arePredictionsRevealed(reveal, AT)).toBe(true);
+    expect(arePredictionsRevealed(reveal, AFTER)).toBe(true);
   });
 
   it("computes the remaining time, clamped at zero", () => {
     expect(lockCountdownMs(session("OPEN"), BEFORE)).toBe(1);
     expect(lockCountdownMs(session("OPEN"), AT)).toBe(0);
     expect(lockCountdownMs(session("OPEN"), AFTER)).toBe(0);
+  });
+});
+
+describe("computeRevealAtUtc (§1.3)", () => {
+  const lock = new Date("2026-09-05T12:00:00.000Z");
+  const start = new Date("2026-09-06T13:00:00.000Z");
+
+  it("reveals qualifying and sprint at lock time", () => {
+    expect(
+      computeRevealAtUtc({ type: "QUALIFYING", startsAtUtc: start, lockAtUtc: lock }),
+    ).toEqual(lock);
+    expect(
+      computeRevealAtUtc({ type: "SPRINT", startsAtUtc: start, lockAtUtc: lock }),
+    ).toEqual(lock);
+  });
+
+  it("reveals the race 5 minutes before the start", () => {
+    const reveal = computeRevealAtUtc({
+      type: "RACE",
+      startsAtUtc: start,
+      lockAtUtc: lock,
+    });
+    expect(reveal.toISOString()).toBe("2026-09-06T12:55:00.000Z");
+    expect(SWAP_CLOSE_BEFORE_START_MIN).toBe(5);
+  });
+
+  it("never reveals before the lock nor after the start", () => {
+    const lateLock = new Date("2026-09-06T12:58:00.000Z");
+    expect(
+      computeRevealAtUtc({
+        type: "RACE",
+        startsAtUtc: start,
+        lockAtUtc: lateLock,
+      }),
+    ).toEqual(lateLock);
   });
 });
 

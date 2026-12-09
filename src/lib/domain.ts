@@ -115,7 +115,20 @@ export const SCORING_PERCENTAGES = {
   POLE: 100,
   FASTEST_LAP: 100,
   DNF: 100,
+  /** V1.5 §1.1 step 3 — DNF shield: 50 % of the podium base on a podium DNF. */
+  DNF_SHIELD: 50,
 } as const;
+
+/** V1.5 §1.4 — streak multiplier applied to the race only, before rounding. */
+export const STREAK_PERCENTAGES = {
+  BASE: 100,
+  TIER_3: 110,
+  TIER_4: 120,
+  TIER_5: 130,
+} as const;
+
+export type StreakPercentage =
+  (typeof STREAK_PERCENTAGES)[keyof typeof STREAK_PERCENTAGES];
 
 /** §2.3 — Odds are bounded and stored as numeric strings in the database. */
 export const ODDS_MIN_CENTS = 125;

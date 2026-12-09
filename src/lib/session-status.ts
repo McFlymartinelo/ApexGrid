@@ -1,4 +1,7 @@
-import type { SessionStatus } from "./domain";
+import type { SessionStatus, SessionType } from "./domain";
+
+/** V1.5 §1.2 — the late-swap window closes this many minutes before the race. */
+export const SWAP_CLOSE_BEFORE_START_MIN = 5;
 
 export type SessionTiming = {
   status: SessionStatus;
@@ -47,12 +50,39 @@ export function isPredictionWindowOpen(
   return getEffectiveStatus(session, now) === "OPEN";
 }
 
-/** Other members' picks are revealed as soon as the session is no longer OPEN. */
+/**
+ * V1.5 §1.3 — instant when grids, jokers and late swaps become visible to the
+ * other league members:
+ * - QUALIFYING and SPRINT: at lock time;
+ * - RACE: 5 minutes before the start (late-swap window close).
+ */
+export function computeRevealAtUtc(input: {
+  type: SessionType;
+  startsAtUtc: Date;
+  lockAtUtc: Date;
+}): Date {
+  const startsAt = timestamp(input.startsAtUtc, "starts_at_utc");
+  const lockAt = timestamp(input.lockAtUtc, "lock_at_utc");
+  const revealAt =
+    input.type === "RACE"
+      ? startsAt - SWAP_CLOSE_BEFORE_START_MIN * 60_000
+      : lockAt;
+
+  // Defensive: the database constraints enforce the same bounds.
+  return new Date(Math.min(Math.max(revealAt, lockAt), startsAt));
+}
+
+/**
+ * V1.5 §1.3 — other members' picks are only revealed once `now` reaches
+ * `reveal_at_utc`, which can be later than the lock for the race.
+ */
 export function arePredictionsRevealed(
-  session: SessionTiming,
+  session: { revealAtUtc: Date },
   now: Date,
 ): boolean {
-  return !isPredictionWindowOpen(session, now);
+  return (
+    timestamp(now, "now") >= timestamp(session.revealAtUtc, "reveal_at_utc")
+  );
 }
 
 export function lockCountdownMs(session: SessionTiming, now: Date): number {

@@ -198,7 +198,8 @@ export async function getLeaguesView(
         viewerId,
         ownerId: member.userId,
         viewerIsLeagueMember: true,
-        effectiveStatus: selectedSession!.status,
+        revealAtUtc: new Date(selectedSession!.revealAtUtc),
+        now,
       });
       const masked = row !== undefined && visibility === "MASKED";
 

@@ -1,0 +1,1961 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>APEX GRID — Maquette V1 + V1.5</title>
+<style>
+  :root {
+    --bgMain: #0B0D12;
+    --surface: #141821;
+    --surfaceAlt: #1C2230;
+    --border: #232A3B;
+    --racingRed: #E10600;
+    --racingRedLight: #FF4438;
+    --telemetry: #00D2BE;
+    --textMain: #F4F6FA;
+    --textMuted: #94A3B8;
+    --amber: #FBBF24;
+    --violet: #C084FC;
+    --green: #34D399;
+    --rose: #FB7185;
+    --mono: "JetBrains Mono", "Cascadia Code", Consolas, "SFMono-Regular", monospace;
+    --sans: Inter, "Segoe UI", system-ui, -apple-system, sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+  html { color-scheme: dark; scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: #06070A;
+    background-image: radial-gradient(rgba(255,255,255,.028) 1px, transparent 1px);
+    background-size: 19px 19px;
+    color: var(--textMain);
+    font-family: var(--sans);
+    -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
+  }
+  ::selection { background: var(--racingRed); color: #fff; }
+  a { color: inherit; }
+  button { font-family: inherit; }
+
+  .ico { width: 16px; height: 16px; display: block; flex: none;
+    stroke: currentColor; fill: none; stroke-width: 2;
+    stroke-linecap: round; stroke-linejoin: round; }
+  .ico.lg { width: 20px; height: 20px; }
+  .ico.sm { width: 13px; height: 13px; }
+  .ico.xs { width: 11px; height: 11px; }
+
+  /* ---------- Board ---------- */
+  .boardbar {
+    position: sticky; top: 0; z-index: 80;
+    border-bottom: 1px solid var(--border);
+    background: rgba(14,17,24,.94);
+    backdrop-filter: blur(14px);
+  }
+  .boardbar-inner {
+    max-width: 1500px; margin: 0 auto; padding: 12px 22px;
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 16px; flex-wrap: wrap;
+  }
+  .boardbar .brand { display: flex; align-items: center; gap: 10px; }
+  .logo {
+    width: 34px; height: 34px; border-radius: 10px; background: var(--racingRed);
+    display: grid; place-items: center; color: #fff; font-weight: 900;
+    font-size: 11px; letter-spacing: -.04em; box-shadow: 0 8px 22px rgba(225,6,0,.35);
+  }
+  .wordmark { font-size: 15px; font-weight: 900; letter-spacing: -.03em; }
+  .wordmark span { color: var(--racingRedLight); }
+  .boardbar .kicker {
+    display: block; margin-top: 2px; font-family: var(--mono); font-size: 9px;
+    text-transform: uppercase; letter-spacing: .17em; color: var(--textMuted);
+  }
+  .boardbar .meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .pill-tag {
+    display: inline-flex; align-items: center; gap: 6px; padding: 5px 9px;
+    border-radius: 8px; border: 1px solid var(--border); background: var(--bgMain);
+    font-family: var(--mono); font-size: 9px; font-weight: 700; color: var(--textMuted);
+  }
+  .pill-tag.teal { color: var(--telemetry); border-color: rgba(0,210,190,.3); background: rgba(0,210,190,.08); }
+  .pill-tag.red { color: var(--racingRedLight); border-color: rgba(225,6,0,.35); background: rgba(225,6,0,.1); }
+  .pill-tag.violet { color: var(--violet); border-color: rgba(192,132,252,.3); background: rgba(192,132,252,.09); }
+
+  .wrap { max-width: 1500px; margin: 0 auto; padding: 26px 22px 90px; }
+
+  .hero { max-width: 1040px; margin: 4px 0 24px; }
+  .hero .eyebrow {
+    font-family: var(--mono); font-size: 10px; text-transform: uppercase;
+    letter-spacing: .18em; color: var(--telemetry); font-weight: 700;
+  }
+  .hero h1 {
+    margin: 8px 0 0; font-size: clamp(28px, 4.2vw, 46px); line-height: 1.03;
+    letter-spacing: -.045em; font-weight: 900;
+  }
+  .hero h1 span { color: var(--racingRedLight); }
+  .hero p { margin: 13px 0 0; max-width: 810px; font-size: 13px; line-height: 1.65; color: var(--textMuted); }
+  .hero .chips { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 16px; }
+
+  .toc {
+    position: sticky; top: 59px; z-index: 60;
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+    margin: 0 0 8px; padding: 10px 13px;
+    border: 1px solid var(--border); border-radius: 15px;
+    background: rgba(11,13,18,.94); backdrop-filter: blur(14px);
+  }
+  .toc .lbl {
+    display: flex; align-items: center; gap: 7px; margin-right: 4px;
+    font-size: 10.5px; color: var(--textMuted); font-weight: 600;
+  }
+  .toc a {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 6px 9px; border-radius: 8px; border: 1px solid transparent;
+    font-family: var(--mono); font-size: 9px; font-weight: 700;
+    color: var(--textMuted); text-decoration: none; transition: .15s;
+  }
+  .toc a:hover { color: var(--textMain); background: var(--surface); border-color: var(--border); }
+  .toc a.new { color: var(--telemetry); border-color: rgba(0,210,190,.22); background: rgba(0,210,190,.06); }
+  .toc a.new:hover { background: rgba(0,210,190,.12); }
+
+  .section { margin-top: 54px; scroll-margin-top: 116px; }
+  .section-head {
+    display: flex; align-items: flex-end; justify-content: space-between;
+    gap: 16px; flex-wrap: wrap; margin-bottom: 18px;
+    padding-bottom: 12px; border-bottom: 1px solid var(--border);
+  }
+  .section-head .index {
+    font-family: var(--mono); font-size: 10px; font-weight: 800; color: var(--racingRedLight);
+    letter-spacing: .16em;
+  }
+  .section-head .index.v15 { color: var(--telemetry); }
+  .section-head h2 { margin: 4px 0 0; font-size: 20px; letter-spacing: -.02em; font-weight: 900; }
+  .section-head p { margin: 5px 0 0; font-size: 11.5px; color: var(--textMuted); max-width: 760px; line-height: 1.6; }
+  .section-head .count {
+    font-family: var(--mono); font-size: 10px; color: var(--textMuted);
+    border: 1px solid var(--border); background: var(--surface);
+    padding: 6px 10px; border-radius: 999px; white-space: nowrap;
+  }
+  code.mono { font-family: var(--mono); font-size: .92em; color: #CBD5E1; }
+
+  /* ---------- Inventory ---------- */
+  .inventory { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 10px; margin-bottom: 26px; }
+  .inv {
+    position: relative; padding: 12px 13px; border: 1px solid var(--border);
+    border-radius: 14px; background: var(--surface); overflow: hidden;
+  }
+  .inv::before {
+    content: ""; position: absolute; inset: 0 auto 0 0; width: 3px;
+    background: var(--telemetry); opacity: .75;
+  }
+  .inv .inv-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .inv h3 { margin: 0; font-size: 11.5px; font-weight: 800; letter-spacing: -.01em; }
+  .inv .route { font-family: var(--mono); font-size: 8.5px; color: var(--telemetry); }
+  .inv p { margin: 6px 0 0; font-size: 10px; line-height: 1.5; color: var(--textMuted); }
+  .inv .tag {
+    display: inline-flex; align-items: center; gap: 5px; margin-top: 8px;
+    padding: 3px 6px; border-radius: 5px; border: 1px solid rgba(52,211,153,.28);
+    background: rgba(52,211,153,.1); color: var(--green);
+    font-family: var(--mono); font-size: 8px; font-weight: 800;
+  }
+
+  /* ---------- Phone ---------- */
+  .gallery {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(390px, 390px));
+    gap: 30px; align-items: start; justify-content: center;
+  }
+  .phone {
+    width: 390px; max-width: 100%; flex: none;
+    border: 6px solid #1D2330; border-radius: 42px; overflow: hidden;
+    background: var(--bgMain);
+    box-shadow: 0 34px 80px -18px rgba(0,0,0,.95), 0 0 0 1px rgba(35,42,59,.9);
+  }
+  .screen {
+    height: 820px; display: flex; flex-direction: column;
+    background: var(--bgMain); overflow: hidden; position: relative;
+  }
+  .statusbar {
+    flex: none; height: 34px; padding: 0 20px;
+    display: flex; align-items: center; justify-content: space-between;
+    font-family: var(--mono); font-size: 9.5px; color: var(--textMuted);
+    background: rgba(11,13,18,.95);
+  }
+  .statusbar .notch { width: 88px; height: 17px; border-radius: 99px; background: #000; border: 1px solid var(--border); }
+  .statusbar .sb-right { display: flex; align-items: center; gap: 6px; }
+  .statusbar .sb-right b { color: var(--telemetry); font-size: 8.5px; letter-spacing: .06em; }
+  .battery { width: 17px; height: 9px; border: 1px solid #64748B; border-radius: 3px; padding: 1px; display: inline-flex; }
+  .battery i { width: 100%; height: 100%; background: var(--telemetry); border-radius: 1px; display: block; }
+
+  .apphead {
+    flex: none; height: 58px; padding: 0 13px;
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    border-bottom: 1px solid var(--border); background: rgba(11,13,18,.96);
+  }
+  .head-left { display: flex; align-items: center; gap: 9px; min-width: 0; }
+  .head-left .logo { width: 30px; height: 30px; border-radius: 9px; font-size: 9.5px; box-shadow: none; }
+  .brand-txt { display: flex; flex-direction: column; line-height: 1; min-width: 0; }
+  .brand-txt .wordmark { font-size: 12px; white-space: nowrap; }
+  .brand-txt .tz { margin-top: 4px; font-family: var(--mono); font-size: 8px; color: var(--textMuted); white-space: nowrap; }
+  .head-right { display: flex; align-items: center; gap: 6px; }
+  .iconbtn {
+    width: 38px; height: 38px; border-radius: 11px; border: 1px solid var(--border);
+    background: var(--surface); color: var(--telemetry); display: grid; place-items: center;
+    position: relative; cursor: pointer;
+  }
+  .iconbtn .ping { position: absolute; top: 8px; right: 8px; width: 6px; height: 6px; border-radius: 50%; background: var(--telemetry); }
+  .userpill {
+    height: 38px; max-width: 132px; padding: 0 9px; border-radius: 11px;
+    border: 1px solid var(--border); background: var(--surface);
+    display: flex; align-items: center; gap: 7px; overflow: hidden;
+  }
+  .avatar {
+    width: 23px; height: 23px; border-radius: 50%; flex: none;
+    display: grid; place-items: center; font-size: 8.5px; font-weight: 900; color: #fff;
+    background: linear-gradient(45deg, var(--racingRed), #F97316);
+  }
+  .user-txt { display: flex; flex-direction: column; min-width: 0; line-height: 1; }
+  .user-txt small { font-family: var(--mono); font-size: 7px; text-transform: uppercase; letter-spacing: .1em; color: var(--textMuted); }
+  .user-txt b { margin-top: 4px; font-size: 9px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .body {
+    flex: 1; overflow-y: auto; padding: 12px 13px 16px;
+    display: flex; flex-direction: column; gap: 9px;
+    scrollbar-width: thin;
+  }
+  .body::-webkit-scrollbar { width: 4px; }
+  .body::-webkit-scrollbar-thumb { background: var(--border); border-radius: 99px; }
+
+  .pagehead { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+  .pagehead > div { min-width: 0; }
+  .eyebrow { font-family: var(--mono); font-size: 8px; font-weight: 700; text-transform: uppercase; letter-spacing: .14em; color: var(--telemetry); }
+  .eyebrow.violet { color: var(--violet); }
+  .eyebrow.rose { color: var(--rose); }
+  .pagehead h1 { margin: 4px 0 0; font-size: 18px; line-height: 1.1; font-weight: 900; letter-spacing: -.025em; }
+  .pagehead p { margin: 4px 0 0; font-size: 9.5px; line-height: 1.45; color: var(--textMuted); }
+
+  .badge {
+    flex: none; display: inline-flex; align-items: center; gap: 5px;
+    padding: 4px 7px; border-radius: 7px; border: 1px solid;
+    font-family: var(--mono); font-size: 8px; font-weight: 800;
+  }
+  .badge i { width: 5px; height: 5px; border-radius: 50%; display: block; }
+  .badge.open { color: var(--telemetry); border-color: rgba(0,210,190,.3); background: rgba(0,210,190,.13); }
+  .badge.open i { background: var(--telemetry); }
+  .badge.locked { color: var(--amber); border-color: rgba(251,191,36,.3); background: rgba(251,191,36,.13); }
+  .badge.locked i { background: var(--amber); }
+  .badge.provisional { color: var(--violet); border-color: rgba(192,132,252,.3); background: rgba(192,132,252,.13); }
+  .badge.provisional i { background: var(--violet); }
+  .badge.final { color: var(--green); border-color: rgba(52,211,153,.3); background: rgba(52,211,153,.13); }
+  .badge.final i { background: var(--green); }
+
+  .card { border: 1px solid var(--border); background: var(--surface); border-radius: 15px; padding: 11px; }
+  .card.flat { background: var(--bgMain); }
+  .card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+  .mono-label { margin: 0; font-family: var(--mono); font-size: 8.5px; font-weight: 800; text-transform: uppercase; letter-spacing: .12em; }
+  .card-head .meta { font-family: var(--mono); font-size: 8px; color: var(--textMuted); text-align: right; }
+  .divider { height: 1px; background: var(--border); margin: 8px 0; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .stack { display: flex; flex-direction: column; gap: 8px; }
+  .mono { font-family: var(--mono); }
+  .tiny { font-size: 8.5px; }
+  .muted { color: var(--textMuted); }
+  .teal { color: var(--telemetry); }
+  .amber { color: var(--amber); }
+  .violet { color: var(--violet); }
+  .rose { color: var(--rose); }
+  .green { color: var(--green); }
+  .strong { font-weight: 800; }
+  .truncate { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .pills { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0,1fr); gap: 7px; }
+  .pill { border: 1px solid var(--border); background: var(--surface); border-radius: 11px; padding: 7px 8px; }
+  .pill.active { border-color: var(--racingRed); background: var(--surfaceAlt); box-shadow: 0 4px 14px rgba(0,0,0,.35); }
+  .pill .pill-top { display: flex; align-items: center; justify-content: space-between; gap: 4px; font-family: var(--mono); font-size: 7.5px; font-weight: 700; color: var(--textMuted); }
+  .pill.active .pill-top b { color: var(--racingRedLight); }
+  .pill strong { display: block; margin-top: 3px; font-size: 9.5px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pill .time { display: block; margin-top: 2px; font-family: var(--mono); font-size: 8px; color: var(--textMuted); }
+  .dot { width: 5px; height: 5px; border-radius: 50%; display: inline-block; flex: none; }
+  .dot.open { background: var(--telemetry); }
+  .dot.locked { background: var(--amber); }
+  .dot.provisional { background: var(--violet); }
+  .dot.final { background: var(--green); }
+
+  .bet { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--border); }
+  .bet:first-of-type { border-top: 0; padding-top: 1px; }
+  .bet-key {
+    width: 26px; flex: none; text-align: center; padding: 3px 0; border-radius: 5px;
+    border: 1px solid var(--border); background: var(--bgMain);
+    font-family: var(--mono); font-size: 7.5px; font-weight: 800; color: var(--textMuted);
+  }
+  .team-bar { width: 5px; height: 29px; border-radius: 99px; flex: none; }
+  .bet-main { flex: 1; min-width: 0; }
+  .bet-name { display: flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 800; line-height: 1.2; }
+  .bet-name em { font-family: var(--mono); font-size: 8px; font-style: normal; font-weight: 600; color: var(--textMuted); }
+  .bet-sub { display: block; margin-top: 2px; font-size: 8.5px; color: var(--textMuted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .bet-right { flex: none; text-align: right; }
+  .odd { display: block; font-family: var(--mono); font-size: 10px; font-weight: 800; color: var(--telemetry); }
+  .pts { display: block; margin-top: 2px; font-family: var(--mono); font-size: 8.5px; color: var(--telemetry); }
+  .pts.dim { color: var(--textMuted); }
+  .pts.warn { color: var(--amber); }
+  .pts.lost { color: var(--textMuted); text-decoration: line-through; }
+
+  .bdown { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 5px; }
+  .bdown li { display: flex; align-items: center; gap: 6px; font-size: 8.5px; }
+  .bdown .line-main { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .bdown .line-calc { font-family: var(--mono); color: var(--textMuted); flex: none; }
+  .bdown .line-pts { width: 46px; flex: none; text-align: right; font-family: var(--mono); font-weight: 700; color: var(--telemetry); }
+  .bdown .lost .line-main { color: var(--textMuted); }
+  .bdown .lost .line-pts { color: var(--textMuted); }
+
+  .notice {
+    padding: 8px 9px; border-radius: 9px; border: 1px solid var(--border);
+    background: var(--bgMain); color: var(--textMuted);
+    font-size: 8.5px; line-height: 1.5;
+  }
+  .notice b { font-weight: 800; color: var(--textMain); }
+  .notice.info { border-color: rgba(0,210,190,.3); background: rgba(0,210,190,.08); color: #A7F3EB; }
+  .notice.info b { color: #D7FBF6; }
+  .notice.violet { border-color: rgba(192,132,252,.3); background: rgba(192,132,252,.09); color: #E9D5FF; }
+  .notice.violet b { color: #F3E8FF; }
+  .notice.rose { border-color: rgba(251,113,133,.3); background: rgba(251,113,133,.09); color: #FECDD3; }
+  .notice.rose b { color: #FFE4E6; }
+  .notice.amber { border-color: rgba(251,191,36,.3); background: rgba(251,191,36,.08); color: #FDE68A; }
+  .notice.amber b { color: #FEF3C7; }
+
+  .btn {
+    display: flex; align-items: center; justify-content: center; gap: 6px;
+    min-height: 38px; width: 100%; border: 0; border-radius: 10px;
+    padding: 0 11px; font-size: 10px; font-weight: 800; cursor: pointer;
+  }
+  .btn.red { background: var(--racingRed); color: #fff; box-shadow: 0 8px 20px rgba(225,6,0,.22); }
+  .btn.teal { background: var(--telemetry); color: #07120F; }
+  .btn.ghost { border: 1px solid var(--border); background: var(--bgMain); color: var(--textMuted); }
+  .btn.dark { border: 1px solid var(--border); background: var(--bgMain); color: var(--textMain); }
+  .btn.violet { border: 1px solid rgba(192,132,252,.35); background: rgba(192,132,252,.12); color: #E9D5FF; }
+  .btn.sm { min-height: 30px; width: auto; padding: 0 9px; font-size: 8.5px; border-radius: 8px; }
+  .btn[disabled] { opacity: .45; cursor: default; }
+
+  /* ---------- V1.5 additions ---------- */
+  .streak {
+    position: relative; overflow: hidden;
+    border: 1px solid rgba(0,210,190,.28);
+    background: linear-gradient(120deg, rgba(0,210,190,.12), rgba(0,210,190,.03) 60%, rgba(192,132,252,.08));
+    border-radius: 13px; padding: 9px 10px;
+  }
+  .streak .streak-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .streak .streak-title { display: flex; align-items: center; gap: 5px; font-family: var(--mono); font-size: 7.5px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: var(--telemetry); }
+  .streak .streak-mult { font-family: var(--mono); font-size: 15px; font-weight: 900; color: var(--textMain); }
+  .streak p { margin: 4px 0 0; font-size: 8.5px; line-height: 1.45; color: #A7F3EB; }
+  .ladder { display: flex; gap: 4px; margin-top: 7px; }
+  .ladder i {
+    flex: 1; height: 5px; border-radius: 99px; background: rgba(148,163,184,.22);
+    position: relative;
+  }
+  .ladder i.on { background: var(--telemetry); }
+  .ladder i.now { background: var(--amber); box-shadow: 0 0 0 1px rgba(251,191,36,.45); }
+  .ladder-legend { display: flex; justify-content: space-between; margin-top: 4px; font-family: var(--mono); font-size: 7px; color: var(--textMuted); }
+
+  .joker-row {
+    display: flex; align-items: center; gap: 8px;
+    padding: 8px 0; border-top: 1px solid var(--border);
+  }
+  .joker-row:first-of-type { border-top: 0; padding-top: 0; }
+  .joker-icon {
+    width: 27px; height: 27px; flex: none; border-radius: 8px;
+    display: grid; place-items: center;
+    border: 1px solid rgba(0,210,190,.28); background: rgba(0,210,190,.1); color: var(--telemetry);
+  }
+  .joker-icon.violet { border-color: rgba(192,132,252,.3); background: rgba(192,132,252,.1); color: var(--violet); }
+  .joker-icon.amber { border-color: rgba(251,191,36,.3); background: rgba(251,191,36,.1); color: var(--amber); }
+  .joker-icon.off { border-color: var(--border); background: var(--bgMain); color: var(--textMuted); }
+  .joker-main { flex: 1; min-width: 0; }
+  .joker-name { display: flex; align-items: center; gap: 5px; font-size: 10px; font-weight: 800; }
+  .joker-name span { font-family: var(--mono); font-size: 7px; font-weight: 700; color: var(--textMuted); border: 1px solid var(--border); border-radius: 4px; padding: 1px 4px; }
+  .joker-sub { display: block; margin-top: 2px; font-size: 8px; color: var(--textMuted); }
+  .joker-state {
+    display: inline-flex; align-items: center; gap: 4px; flex: none;
+    font-family: var(--mono); font-size: 7.5px; font-weight: 800;
+  }
+  .joker-state.ready { color: var(--telemetry); }
+  .joker-state.used { color: var(--amber); }
+  .joker-state.locked { color: var(--textMuted); }
+
+  .kpi-strip { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 6px; }
+  .kpi { border: 1px solid var(--border); background: var(--bgMain); border-radius: 9px; padding: 7px; text-align: center; }
+  .kpi b { display: block; font-family: var(--mono); font-size: 13px; font-weight: 900; color: var(--textMain); }
+  .kpi span { display: block; margin-top: 2px; font-size: 7px; color: var(--textMuted); text-transform: uppercase; letter-spacing: .08em; }
+  .kpi.teal b { color: var(--telemetry); }
+  .kpi.violet b { color: var(--violet); }
+  .kpi.amber b { color: var(--amber); }
+
+  .chip {
+    display: inline-flex; align-items: center; gap: 4px; padding: 3px 6px;
+    border-radius: 5px; border: 1px solid rgba(0,210,190,.3);
+    background: rgba(0,210,190,.1); color: var(--telemetry);
+    font-family: var(--mono); font-size: 7.5px; font-weight: 800;
+  }
+  .chip.violet { border-color: rgba(192,132,252,.3); background: rgba(192,132,252,.1); color: var(--violet); }
+  .chip.amber { border-color: rgba(251,191,36,.3); background: rgba(251,191,36,.1); color: var(--amber); }
+  .chip.muted { border-color: var(--border); background: var(--bgMain); color: var(--textMuted); }
+
+  .countdown-row {
+    display: flex; align-items: center; gap: 6px; padding: 7px 8px;
+    border: 1px solid var(--border); border-radius: 9px; background: var(--bgMain);
+    font-size: 8.5px; color: var(--textMuted);
+  }
+  .countdown-row b { margin-left: auto; font-family: var(--mono); font-size: 10px; color: var(--textMain); }
+  .countdown-row.urgent { border-color: rgba(251,191,36,.35); background: rgba(251,191,36,.07); }
+  .countdown-row.urgent b { color: var(--amber); }
+
+  .swap-row {
+    display: flex; align-items: center; gap: 7px; padding: 7px;
+    border: 1px solid rgba(192,132,252,.28); border-radius: 9px;
+    background: rgba(192,132,252,.07);
+  }
+  .swap-row .arrow { color: var(--violet); }
+
+  .rank-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    padding: 0 0 6px; border-bottom: 1px solid var(--border);
+    font-family: var(--mono); font-size: 7.5px; text-transform: uppercase; color: var(--textMuted);
+  }
+  .rank-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--border); }
+  .rank-row:last-child { border-bottom: 0; padding-bottom: 0; }
+  .rank-row.me { margin: 0 -11px; padding-inline: 11px; background: rgba(225,6,0,.08); }
+  .rank-left { display: flex; align-items: center; gap: 7px; min-width: 0; }
+  .rank-num { width: 14px; flex: none; font-family: var(--mono); font-size: 9px; font-weight: 900; color: var(--textMuted); }
+  .rank-num.first { color: var(--amber); }
+  .rank-avatar {
+    width: 25px; height: 25px; border-radius: 50%; flex: none;
+    display: grid; place-items: center; font-size: 8px; font-weight: 900;
+    border: 1px solid var(--border); background: var(--bgMain); color: var(--textMain);
+  }
+  .rank-avatar.me { background: var(--racingRed); border-color: var(--racingRed); color: #fff; }
+  .rank-name { display: flex; align-items: center; gap: 4px; font-size: 10px; font-weight: 800; }
+  .rank-sub { display: block; margin-top: 2px; font-family: var(--mono); font-size: 7.5px; color: var(--textMuted); }
+  .rank-pts { flex: none; font-family: var(--mono); font-size: 10.5px; font-weight: 900; }
+  .tag-me { padding: 1px 4px; border-radius: 4px; background: rgba(0,210,190,.15); color: var(--telemetry); font-family: var(--mono); font-size: 7px; font-weight: 800; }
+
+  .member { border: 1px solid var(--border); border-radius: 11px; background: var(--bgMain); padding: 9px; }
+  .member.me { border-color: rgba(225,6,0,.4); }
+  .member-head { display: flex; align-items: center; justify-content: space-between; gap: 7px; }
+  .member-id { display: flex; align-items: center; gap: 7px; min-width: 0; }
+  .member-name { display: flex; align-items: center; gap: 4px; font-size: 10px; font-weight: 800; }
+  .member-picks { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 5px; margin-top: 7px; }
+  .pick { padding: 5px 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); }
+  .pick b { display: block; font-family: var(--mono); font-size: 6.5px; color: var(--textMuted); }
+  .pick span { display: flex; align-items: center; gap: 4px; margin-top: 2px; font-size: 9px; font-weight: 800; }
+  .pick .bar { width: 3px; height: 11px; border-radius: 99px; }
+  .chips-line { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+  .masked-line {
+    display: flex; align-items: center; justify-content: center; gap: 5px;
+    margin-top: 7px; padding: 10px; border: 1px dashed var(--border); border-radius: 7px;
+    font-family: var(--mono); font-size: 8px; color: var(--textMuted); background: var(--surface);
+  }
+
+  /* ---------- Badges ---------- */
+  .award {
+    display: flex; align-items: center; gap: 8px; padding: 8px;
+    border: 1px solid var(--border); border-radius: 10px; background: var(--bgMain);
+  }
+  .award + .award { margin-top: 6px; }
+  .award-icon {
+    width: 30px; height: 30px; flex: none; border-radius: 9px; display: grid; place-items: center;
+    border: 1px solid rgba(251,191,36,.3); background: rgba(251,191,36,.1); color: var(--amber);
+  }
+  .award-icon.moon { border-color: rgba(192,132,252,.3); background: rgba(192,132,252,.1); color: var(--violet); }
+  .award-icon.silver { border-color: rgba(148,163,184,.35); background: rgba(148,163,184,.11); color: #CBD5E1; }
+  .award-main { flex: 1; min-width: 0; }
+  .award-name { display: flex; align-items: center; gap: 5px; font-family: var(--mono); font-size: 8px; font-weight: 900; letter-spacing: .07em; }
+  .award-name small { font-family: var(--sans); font-size: 7px; font-weight: 600; letter-spacing: 0; color: var(--textMuted); }
+  .award-sub { display: block; margin-top: 2px; font-size: 8px; color: var(--textMuted); }
+  .award-owner { flex: none; text-align: right; font-size: 9px; font-weight: 800; }
+  .award-owner small { display: block; margin-top: 1px; font-family: var(--mono); font-size: 7px; font-weight: 600; color: var(--textMuted); }
+
+  /* ---------- Share card ---------- */
+  .share-gallery { display: flex; flex-wrap: wrap; gap: 26px; align-items: flex-start; justify-content: center; }
+  .share-frame { display: flex; flex-direction: column; gap: 8px; }
+  .share-frame .cap { display: flex; align-items: center; justify-content: space-between; font-family: var(--mono); font-size: 8.5px; color: var(--textMuted); }
+  .share-frame .cap b { color: var(--textMain); }
+  .sharecard {
+    width: 300px; background: linear-gradient(160deg, #151A24, #0B0D12 55%, #10131A);
+    border: 1px solid var(--border); border-radius: 14px; overflow: hidden;
+    box-shadow: 0 24px 60px -20px rgba(0,0,0,.9);
+    position: relative; padding: 18px;
+  }
+  .sharecard.portrait { height: 375px; }
+  .sharecard.square { height: 300px; }
+  .sharecard::before {
+    content: ""; position: absolute; inset: 0 0 auto 0; height: 3px;
+    background: linear-gradient(90deg, var(--racingRed), #F97316 45%, var(--telemetry));
+  }
+  .sharecard::after {
+    content: ""; position: absolute; right: -40px; top: 40px; width: 150px; height: 150px;
+    border-radius: 50%; background: radial-gradient(circle, rgba(225,6,0,.16), transparent 68%);
+    pointer-events: none;
+  }
+  .sc-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .sc-brand { display: flex; align-items: center; gap: 7px; }
+  .sc-logo { width: 24px; height: 24px; border-radius: 7px; background: var(--racingRed); display: grid; place-items: center; font-size: 8px; font-weight: 900; color: #fff; }
+  .sc-word { font-size: 11px; font-weight: 900; letter-spacing: -.02em; }
+  .sc-word span { color: var(--racingRedLight); }
+  .sc-round { text-align: right; font-family: var(--mono); font-size: 7px; color: var(--textMuted); text-transform: uppercase; letter-spacing: .1em; }
+  .sc-round b { display: block; margin-top: 2px; font-size: 8px; color: var(--textMain); }
+  .sc-gp { margin-top: 14px; font-size: 18px; line-height: 1.05; font-weight: 900; letter-spacing: -.03em; }
+  .sc-session { margin-top: 3px; font-family: var(--mono); font-size: 8px; color: var(--telemetry); text-transform: uppercase; letter-spacing: .12em; }
+  .sc-owner { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; padding-top: 9px; border-top: 1px solid var(--border); }
+  .sc-owner-name { font-size: 10px; font-weight: 800; }
+  .sc-owner-league { display: block; margin-top: 2px; font-family: var(--mono); font-size: 7px; color: var(--textMuted); }
+  .sc-picks { margin-top: 9px; display: flex; flex-direction: column; gap: 4px; }
+  .sc-pick { display: flex; align-items: center; gap: 6px; padding: 4px 0; border-top: 1px solid rgba(35,42,59,.7); }
+  .sc-pick:first-child { border-top: 0; }
+  .sc-slot { width: 22px; flex: none; font-family: var(--mono); font-size: 7px; font-weight: 800; color: var(--textMuted); }
+  .sc-bar { width: 3px; height: 16px; border-radius: 99px; flex: none; }
+  .sc-driver { flex: 1; min-width: 0; }
+  .sc-driver b { display: block; font-size: 9.5px; font-weight: 800; }
+  .sc-driver small { display: block; margin-top: 1px; font-size: 7px; color: var(--textMuted); }
+  .sc-odd { flex: none; font-family: var(--mono); font-size: 8px; font-weight: 700; color: var(--telemetry); }
+  .sc-odd.lost { color: var(--textMuted); }
+  .sc-foot { position: absolute; left: 18px; right: 18px; bottom: 16px; display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; }
+  .sc-jokers { display: flex; flex-wrap: wrap; gap: 4px; }
+  .sc-total { text-align: right; }
+  .sc-total b { display: block; font-family: var(--mono); font-size: 20px; font-weight: 900; color: var(--telemetry); }
+  .sc-total span { display: block; font-family: var(--mono); font-size: 7px; text-transform: uppercase; letter-spacing: .1em; color: var(--textMuted); }
+  .sc-watermark { margin-top: 8px; font-family: var(--mono); font-size: 6.5px; color: rgba(148,163,184,.55); letter-spacing: .12em; text-transform: uppercase; }
+
+  /* ---------- Annotation blocks ---------- */
+  .annot-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 14px; margin-top: 20px; }
+  .annot {
+    border: 1px solid var(--border); border-radius: 14px; background: var(--surface);
+    padding: 13px 14px;
+  }
+  .annot h3 { margin: 0; display: flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 900; letter-spacing: -.01em; }
+  .annot h3 span { font-family: var(--mono); font-size: 8px; font-weight: 700; color: var(--telemetry); border: 1px solid rgba(0,210,190,.28); background: rgba(0,210,190,.08); border-radius: 5px; padding: 2px 5px; }
+  .annot ul { margin: 8px 0 0; padding-left: 16px; display: flex; flex-direction: column; gap: 5px; }
+  .annot li { font-size: 10px; line-height: 1.55; color: var(--textMuted); }
+  .annot li b { color: var(--textMain); font-weight: 700; }
+  .annot .tag { display: inline-flex; margin-top: 10px; padding: 4px 7px; border-radius: 6px; border: 1px solid var(--border); background: var(--bgMain); font-family: var(--mono); font-size: 8px; color: var(--textMuted); }
+
+  .callout {
+    display: flex; align-items: flex-start; gap: 9px;
+    border: 1px solid rgba(225,6,0,.3); background: rgba(225,6,0,.07);
+    border-radius: 12px; padding: 11px 12px; margin-top: 16px;
+    font-size: 10.5px; line-height: 1.6; color: #FECACA;
+  }
+  .callout b { color: #fff; }
+  .callout .ico { color: var(--racingRedLight); margin-top: 1px; }
+
+  /* ---------- Tables ---------- */
+  .tablewrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); }
+  table.spec { width: 100%; border-collapse: collapse; min-width: 720px; font-size: 10.5px; }
+  table.spec th, table.spec td { padding: 9px 11px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--border); }
+  table.spec th {
+    font-family: var(--mono); font-size: 8.5px; text-transform: uppercase; letter-spacing: .08em;
+    color: var(--textMuted); background: var(--bgMain); font-weight: 800;
+  }
+  table.spec tr:last-child td { border-bottom: 0; }
+  table.spec td b { font-weight: 700; }
+  table.spec .v15 { color: var(--telemetry); }
+  table.spec .v1 { color: var(--textMuted); }
+  table.spec .note { display: block; margin-top: 2px; font-size: 9px; color: var(--textMuted); }
+  table.spec .num { font-family: var(--mono); white-space: nowrap; }
+  .footnote { margin-top: 11px; font-size: 10.5px; line-height: 1.6; color: var(--textMuted); }
+  .footnote b { color: var(--textMain); }
+
+  /* ---------- Chain ---------- */
+  .chain { display: grid; grid-template-columns: repeat(7, minmax(0,1fr)); gap: 8px; margin-top: 14px; }
+  .chain .step { position: relative; border: 1px solid var(--border); border-radius: 11px; background: var(--surface); padding: 9px 8px; }
+  .chain .step .n { font-family: var(--mono); font-size: 8px; font-weight: 900; color: var(--telemetry); }
+  .chain .step b { display: block; margin-top: 3px; font-size: 9.5px; font-weight: 800; }
+  .chain .step small { display: block; margin-top: 3px; font-size: 8px; line-height: 1.4; color: var(--textMuted); }
+  .chain .step.hot { border-color: rgba(0,210,190,.35); background: rgba(0,210,190,.06); }
+  .chain .step.end { border-color: rgba(225,6,0,.35); background: rgba(225,6,0,.06); }
+  .chain .step.end .n { color: var(--racingRedLight); }
+
+  /* ---------- Phases ---------- */
+  .phases { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 9px; margin-top: 14px; }
+  .phase { border: 1px solid var(--border); border-radius: 12px; background: var(--surface); padding: 10px 11px; }
+  .phase.now { border-color: rgba(0,210,190,.38); background: rgba(0,210,190,.06); }
+  .phase .ph-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+  .phase .ph-n { font-family: var(--mono); font-size: 8px; font-weight: 900; color: var(--textMuted); }
+  .phase.now .ph-n { color: var(--telemetry); }
+  .phase .ph-state { font-family: var(--mono); font-size: 7px; font-weight: 800; padding: 2px 5px; border-radius: 4px; border: 1px solid var(--border); color: var(--textMuted); }
+  .phase.now .ph-state { border-color: rgba(0,210,190,.3); background: rgba(0,210,190,.1); color: var(--telemetry); }
+  .phase b { display: block; margin-top: 5px; font-size: 10.5px; font-weight: 800; }
+  .phase small { display: block; margin-top: 3px; font-size: 9px; line-height: 1.45; color: var(--textMuted); }
+
+  .footer { margin-top: 60px; padding-top: 16px; border-top: 1px solid var(--border); display: flex; justify-content: space-between; gap: 14px; flex-wrap: wrap; font-size: 10px; color: var(--textMuted); }
+  .footer b { color: var(--textMain); }
+
+  @media (max-width: 900px) {
+    .toc { position: static; }
+    .chain { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  }
+</style>
+</head>
+<body>
+
+<svg style="display:none" aria-hidden="true">
+  <symbol id="i-flag" viewBox="0 0 24 24"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><path d="M4 22v-7"/></symbol>
+  <symbol id="i-clipboard" viewBox="0 0 24 24"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M9 12h6M9 16h6"/></symbol>
+  <symbol id="i-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
+  <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9c.14.61.7 1.03 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></symbol>
+  <symbol id="i-share" viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 10.5l6.8-4M8.6 13.5l6.8 4"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5M12 15V3"/></symbol>
+  <symbol id="i-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></symbol>
+  <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></symbol>
+  <symbol id="i-swap" viewBox="0 0 24 24"><path d="M17 3l4 4-4 4"/><path d="M21 7H8a4 4 0 0 0-4 4"/><path d="M7 21l-4-4 4-4"/><path d="M3 17h13a4 4 0 0 0 4-4"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 10 8 10 8a18.5 18.5 0 0 1-2.16 3.19"/><path d="M6.61 6.61A18.5 18.5 0 0 0 2 12s3 8 10 8a9.12 9.12 0 0 0 5.39-1.61"/><path d="M2 2l20 20"/></symbol>
+  <symbol id="i-trend" viewBox="0 0 24 24"><path d="M22 7l-8.5 8.5-5-5L2 17"/><path d="M16 7h6v6"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></symbol>
+  <symbol id="i-medal" viewBox="0 0 24 24"><circle cx="12" cy="15" r="6"/><path d="M12 18v-6M9.5 24l2.5-4 2.5 4"/><path d="M8.2 3h7.6L14 9h-4L8.2 3z"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></symbol>
+  <symbol id="i-nose" viewBox="0 0 24 24"><path d="M8 4c0 4-2 6-2 9a5.5 5.5 0 0 0 11 0c0-2-1-3-2-4"/><path d="M8 10c2 1 4 1 6 0"/><circle cx="7" cy="7" r="1"/><circle cx="11" cy="6" r="1"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></symbol>
+  <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3z"/><path d="M19 17l.8 2.2L22 20l-2.2.8L19 23l-.8-2.2L16 20l2.2-.8L19 17z"/></symbol>
+</svg>
+
+<header class="boardbar">
+  <div class="boardbar-inner">
+    <div class="brand">
+      <div class="logo">AG</div>
+      <div>
+        <span class="wordmark">APEX<span>GRID</span></span>
+        <span class="kicker">Planche de maquettes · V1 + V1.5</span>
+      </div>
+    </div>
+    <div class="meta">
+      <span class="pill-tag teal">V1 livrée</span>
+      <span class="pill-tag red">V1.5 à valider</span>
+      <span class="pill-tag">Mobile 390 × 820</span>
+      <span class="pill-tag violet">Sans emoji · sans alert()</span>
+    </div>
+  </div>
+</header>
+
+<div class="wrap">
+
+  <section class="hero">
+    <span class="eyebrow">Référence visuelle · décisions figées du brief V1.5</span>
+    <h1>Ce qui existe déjà,<br>et ce que la <span>V1.5</span> ajoute.</h1>
+    <p>
+      La V1 est en place : OTP Brevo, week-end GP, ma grille, ligues, calendrier,
+      admin, PWA et worker Jolpica. Cette planche montre d'abord les écrans V1
+      tels qu'ils sont, puis les <b>sept ajouts V1.5</b> : jokers DRS et bouclier,
+      série, échange tardif, recalcul FIA, badges de ligue, carte exportable et
+      règle de visibilité <code class="mono">reveal_at_utc</code>.
+    </p>
+    <div class="chips">
+      <span class="pill-tag teal">Ligues (jamais « écurie »)</span>
+      <span class="pill-tag teal">Points en entiers</span>
+      <span class="pill-tag teal">Statut par séance</span>
+      <span class="pill-tag teal">getEffectiveStatus</span>
+      <span class="pill-tag teal">Masquage côté API</span>
+      <span class="pill-tag red">Le brief prévaut sur la maquette</span>
+    </div>
+  </section>
+
+  <nav class="toc" aria-label="Sommaire">
+    <span class="lbl">Sommaire</span>
+    <a href="#existant">00 · Base V1</a>
+    <a href="#jokers" class="new">01 · Jokers & série</a>
+    <a href="#fia" class="new">02 · Recalcul FIA</a>
+    <a href="#badges" class="new">03 · Badges & reveal</a>
+    <a href="#partage" class="new">04 · Carte de grille</a>
+    <a href="#regles" class="new">05 · Règles</a>
+    <a href="#phases" class="new">06 · Phases</a>
+  </nav>
+
+  <!-- ============================================================ -->
+  <!-- 00 — BASE V1                                                 -->
+  <!-- ============================================================ -->
+  <section class="section" id="existant">
+    <div class="section-head">
+      <div>
+        <span class="index">00 · Existant</span>
+        <h2>La base V1, telle qu'elle est livrée</h2>
+        <p>
+          Aucun écran V1 n'est remplacé. La V1.5 ajoute des panneaux, des bandeaux
+          et des états dans les mêmes pages, avec le même design system.
+        </p>
+      </div>
+      <span class="count">8 briques · 3 écrans clés</span>
+    </div>
+
+    <div class="inventory">
+      <div class="inv">
+        <div class="inv-top"><h3>Connexion sans mot de passe</h3><span class="route">/login</span></div>
+        <p>E-mail, code OTP 6 chiffres, session 30 jours. Aucun mot de passe stocké.</p>
+        <span class="tag"><svg class="ico xs"><use href="#i-check"/></svg>Livré</span>
+      </div>
+      <div class="inv">
+        <div class="inv-top"><h3>Week-end GP</h3><span class="route">/gp</span></div>
+        <p>Statut effectif, compte à rebours de verrouillage, résumé de la grille et gain max.</p>
+        <span class="tag"><svg class="ico xs"><use href="#i-check"/></svg>Livré</span>
+      </div>
+      <div class="inv">
+        <div class="inv-top"><h3>Ma Grille</h3><span class="route">/grid</span></div>
+        <p>3 paris en qualifications, 5 en sprint, 6 en course. Sélection sans doublon.</p>
+        <span class="tag"><svg class="ico xs"><use href="#i-check"/></svg>Livré</span>
+      </div>
+      <div class="inv">
+        <div class="inv-top"><h3>Ligues</h3><span class="route">/leagues</span></div>
+        <p>Classement saison, grilles des membres masquées avant verrouillage, code d'invitation.</p>
+        <span class="tag"><svg class="ico xs"><use href="#i-check"/></svg>Livré</span>
+      </div>
+      <div class="inv">
+        <div class="inv-top"><h3>Calendrier</h3><span class="route">/calendar</span></div>
+        <p>Timeline des manches, horaires locaux, séances passées et à venir.</p>
+        <span class="tag"><svg class="ico xs"><use href="#i-check"/></svg>Livré</span>
+      </div>
+      <div class="inv">
+        <div class="inv-top"><h3>Admin</h3><span class="route">/admin</span></div>
+        <p>Cotes par séance, saisie des résultats, passage en FINAL, outils de dev.</p>
+        <span class="tag"><svg class="ico xs"><use href="#i-check"/></svg>Livré</span>
+      </div>
+      <div class="inv">
+        <div class="inv-top"><h3>Worker &amp; notifications</h3><span class="route">/worker</span></div>
+        <p>Sync Jolpica, rappels VAPID, récupération des résultats toutes les 15 min.</p>
+        <span class="tag"><svg class="ico xs"><use href="#i-check"/></svg>Livré</span>
+      </div>
+      <div class="inv">
+        <div class="inv-top"><h3>PWA</h3><span class="route">manifest · sw</span></div>
+        <p>Installation iOS/Android, page hors ligne, icônes maskables.</p>
+        <span class="tag"><svg class="ico xs"><use href="#i-check"/></svg>Livré</span>
+      </div>
+    </div>
+
+    <div class="gallery">
+      <!-- V1 · Week-end GP -->
+      <div class="phone">
+        <div class="screen">
+          <div class="statusbar" data-statusbar></div>
+          <header class="apphead" data-head="gp"></header>
+          <main class="body">
+            <div class="pagehead">
+              <div>
+                <span class="eyebrow">Manche 8 / 24 · Monaco</span>
+                <h1>Week-end GP</h1>
+                <p>Séance active, verrouillage et gain potentiel.</p>
+              </div>
+              <span class="badge open"><i></i>OPEN</span>
+            </div>
+
+            <section class="card">
+              <div class="row">
+                <span class="mono-label">Course Principale</span>
+                <span class="tiny mono muted">Saison 2026</span>
+              </div>
+              <div class="row" style="margin-top:9px;justify-content:flex-start">
+                <span style="width:36px;height:36px;border-radius:10px;display:grid;place-items:center;background:linear-gradient(135deg,rgba(225,6,0,.8),rgba(249,115,22,.7));color:#fff">
+                  <svg class="ico"><use href="#i-flag"/></svg>
+                </span>
+                <div style="min-width:0">
+                  <div style="font-size:14px;font-weight:900;letter-spacing:-.02em">Grand Prix de Monaco</div>
+                  <div class="tiny muted truncate">Circuit de Monaco · Horaire local 15:00</div>
+                </div>
+              </div>
+              <div class="card flat" style="margin-top:9px">
+                <div class="row">
+                  <div>
+                    <span class="tiny mono muted">Verrouillage (Course Principale) dans</span>
+                    <div class="mono" style="font-size:15px;font-weight:900;margin-top:2px">02j 04h 18m 12s</div>
+                  </div>
+                  <span class="btn red sm" style="min-height:34px">Éditer ma grille <svg class="ico xs"><use href="#i-arrow-right"/></svg></span>
+                </div>
+                <div class="divider"></div>
+                <p class="tiny muted" style="margin:0"><b class="teal">Règle :</b> Verrouillage au début des qualifications du week-end.</p>
+              </div>
+            </section>
+
+            <div class="pills">
+              <div class="pill"><span class="pill-top"><b>QUALIFYING</b><i class="dot final"></i></span><strong>Qualifications</strong><span class="time">Sam. 16:00</span></div>
+              <div class="pill"><span class="pill-top"><b>SPRINT</b><i class="dot final"></i></span><strong>Course Sprint</strong><span class="time">Sam. 12:00</span></div>
+              <div class="pill active"><span class="pill-top"><b>RACE</b><i class="dot open"></i></span><strong>Course Principale</strong><span class="time">Dim. 15:00</span></div>
+            </div>
+
+            <section class="card">
+              <div class="row">
+                <div>
+                  <div style="font-size:12px;font-weight:800">Ma Grille — Course Principale</div>
+                  <span class="tiny muted">6 paris actifs sur cette séance</span>
+                </div>
+                <span class="chip">Max +439 pts</span>
+              </div>
+              <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:8px">
+                <div class="card flat" style="padding:7px">
+                  <div class="row tiny mono"><b class="muted">P1</b><span class="teal">2.10</span></div>
+                  <div class="row" style="justify-content:flex-start;gap:5px;margin-top:5px"><span class="team-bar" style="height:14px;background:#3671C6"></span><b style="font-size:11px">VER</b></div>
+                  <span class="tiny muted truncate">Red Bull Racing</span>
+                </div>
+                <div class="card flat" style="padding:7px">
+                  <div class="row tiny mono"><b class="muted">P2</b><span class="teal">2.55</span></div>
+                  <div class="row" style="justify-content:flex-start;gap:5px;margin-top:5px"><span class="team-bar" style="height:14px;background:#FF8000"></span><b style="font-size:11px">NOR</b></div>
+                  <span class="tiny muted truncate">McLaren</span>
+                </div>
+                <div class="card flat" style="padding:7px">
+                  <div class="row tiny mono"><b class="muted">P3</b><span class="teal">3.55</span></div>
+                  <div class="row" style="justify-content:flex-start;gap:5px;margin-top:5px"><span class="team-bar" style="height:14px;background:#E8002D"></span><b style="font-size:11px">LEC</b></div>
+                  <span class="tiny muted truncate">Ferrari</span>
+                </div>
+              </div>
+              <div class="row" style="flex-wrap:wrap;gap:5px;margin-top:8px;padding-top:8px;border-top:1px solid var(--border)">
+                <span class="chip muted">POLE : VER</span>
+                <span class="chip muted">MT : NOR</span>
+                <span class="chip muted">DNF : STR</span>
+              </div>
+            </section>
+
+            <div class="notice plain">Aucune surcouche V1.5 sur cet écran : il reste la référence.</div>
+          </main>
+          <nav class="bottomnav" data-nav="gp"></nav>
+        </div>
+      </div>
+
+      <!-- V1 · Ma Grille -->
+      <div class="phone">
+        <div class="screen">
+          <div class="statusbar" data-statusbar></div>
+          <header class="apphead" data-head="grid"></header>
+          <main class="body">
+            <div class="pagehead">
+              <div>
+                <span class="eyebrow">Vue 02 · Pronostics</span>
+                <h1>Ma Grille — Course Principale</h1>
+                <p>P1 des qualifications · 6 paris disponibles</p>
+              </div>
+              <span class="badge open"><i></i>OPEN</span>
+            </div>
+
+            <div class="pills">
+              <div class="pill"><span class="pill-top"><b>QUALIFYING</b><i class="dot final"></i></span><strong>Qualifications</strong><span class="time">Sam. 16:00</span></div>
+              <div class="pill"><span class="pill-top"><b>SPRINT</b><i class="dot final"></i></span><strong>Course Sprint</strong><span class="time">Sam. 12:00</span></div>
+              <div class="pill active"><span class="pill-top"><b>RACE</b><i class="dot open"></i></span><strong>Course Principale</strong><span class="time">Dim. 15:00</span></div>
+            </div>
+
+            <div class="row tiny mono muted" style="border:1px solid var(--border);border-radius:9px;padding:7px 9px;background:var(--surface)">
+              <span style="display:flex;align-items:center;gap:5px"><svg class="ico xs"><use href="#i-lock"/></svg> Cotes séance (immuables)</span>
+              <b style="color:var(--textMain)">1.25 – 15.00</b>
+            </div>
+
+            <section class="card">
+              <div class="card-head">
+                <h2 class="mono-label">Podium</h2>
+                <span class="meta">Sans doublon · exact 125 % · désordre 60 %</span>
+              </div>
+              <div class="bet">
+                <span class="bet-key">P1</span><span class="team-bar" style="background:#3671C6"></span>
+                <span class="bet-main"><span class="bet-name">Max Verstappen <em>#1</em></span><span class="bet-sub">Red Bull Racing · Base 25 × 125 %</span></span>
+                <span class="bet-right"><b class="odd">2.10</b><span class="pts">+66 pts</span></span>
+              </div>
+              <div class="bet">
+                <span class="bet-key">P2</span><span class="team-bar" style="background:#FF8000"></span>
+                <span class="bet-main"><span class="bet-name">Lando Norris <em>#4</em></span><span class="bet-sub">McLaren · Base 25 × 125 %</span></span>
+                <span class="bet-right"><b class="odd">2.55</b><span class="pts">+80 pts</span></span>
+              </div>
+              <div class="bet">
+                <span class="bet-key">P3</span><span class="team-bar" style="background:#E8002D"></span>
+                <span class="bet-main"><span class="bet-name">Charles Leclerc <em>#16</em></span><span class="bet-sub">Ferrari · Base 25 × 125 %</span></span>
+                <span class="bet-right"><b class="odd">3.55</b><span class="pts">+111 pts</span></span>
+              </div>
+            </section>
+
+            <section class="card">
+              <div class="card-head">
+                <h2 class="mono-label">Faits de séance</h2>
+                <span class="meta">P1 des qualifications</span>
+              </div>
+              <div class="bet">
+                <span class="bet-key">POLE</span><span class="team-bar" style="background:#3671C6"></span>
+                <span class="bet-main"><span class="bet-name">Max Verstappen <em>#1</em></span><span class="bet-sub">Red Bull Racing · Base 15 × 100 %</span></span>
+                <span class="bet-right"><b class="odd">2.30</b><span class="pts">+35 pts</span></span>
+              </div>
+              <div class="bet">
+                <span class="bet-key">MT</span><span class="team-bar" style="background:#FF8000"></span>
+                <span class="bet-main"><span class="bet-name">Lando Norris <em>#4</em></span><span class="bet-sub">McLaren · Base 15 × 100 % · finisher requis</span></span>
+                <span class="bet-right"><b class="odd">4.65</b><span class="pts">+70 pts</span></span>
+              </div>
+              <div class="bet">
+                <span class="bet-key">DNF</span><span class="team-bar" style="background:#006F62"></span>
+                <span class="bet-main"><span class="bet-name">Lance Stroll <em>#18</em></span><span class="bet-sub">Aston Martin · Base 20 × 100 %</span></span>
+                <span class="bet-right"><b class="odd">3.85</b><span class="pts">+77 pts</span></span>
+              </div>
+            </section>
+
+            <section class="card">
+              <div class="row">
+                <div>
+                  <div style="font-size:11px;font-weight:800">Gain maximum</div>
+                  <span class="tiny muted">Cotes × bases, calcul en centièmes entiers.</span>
+                </div>
+                <span class="mono" style="font-size:16px;font-weight:900;color:var(--telemetry)">Max +439 pts</span>
+              </div>
+              <div class="countdown-row" style="margin-top:8px"><svg class="ico xs teal"><use href="#i-clock"/></svg> Verrouillage dans <b>02j 04h 18m</b></div>
+              <div class="btn red" style="margin-top:7px"><svg class="ico sm"><use href="#i-check"/></svg> Enregistrer ma grille</div>
+            </section>
+          </main>
+          <nav class="bottomnav" data-nav="grid"></nav>
+        </div>
+      </div>
+
+      <!-- V1 · Ligues -->
+      <div class="phone">
+        <div class="screen">
+          <div class="statusbar" data-statusbar></div>
+          <header class="apphead" data-head="leagues"></header>
+          <main class="body">
+            <div class="pagehead">
+              <div>
+                <span class="eyebrow">Vue 03 · Entre amis</span>
+                <h1>Ligues</h1>
+                <p>Classement de la saison et grilles des membres.</p>
+              </div>
+              <span class="mono tiny muted" style="border:1px solid var(--border);border-radius:99px;padding:4px 7px;background:var(--surface)">Saison 2026</span>
+            </div>
+
+            <div class="row" style="gap:6px">
+              <div style="display:flex;gap:5px;overflow:hidden">
+                <span style="padding:6px 9px;border-radius:8px;background:var(--racingRed);color:#fff;font-size:9px;font-weight:800;white-space:nowrap">Les Copains du Paddock</span>
+                <span style="padding:6px 9px;border-radius:8px;border:1px solid var(--border);background:var(--surface);color:var(--textMuted);font-size:9px;font-weight:800;white-space:nowrap">Bureau</span>
+              </div>
+            </div>
+
+            <div class="row tiny mono muted">
+              <span style="display:inline-flex;align-items:center;gap:5px"><svg class="ico xs teal"><use href="#i-share"/></svg> APX7K2QM</span>
+              <span>4 membres</span>
+            </div>
+
+            <section class="card" style="padding:0;overflow:hidden">
+              <div class="rank-head" style="padding:8px 11px"><span>Classement · dernier FINAL</span><span>Points saison</span></div>
+              <div style="padding:0 11px">
+                <div class="rank-row">
+                  <div class="rank-left"><span class="rank-num first">1</span><span class="rank-avatar">CR</span><div><span class="rank-name">Chloé R.</span><span class="rank-sub">Dernier FINAL : 512 pts</span></div></div>
+                  <span class="rank-pts">1 248 pts</span>
+                </div>
+                <div class="rank-row me">
+                  <div class="rank-left"><span class="rank-num">2</span><span class="rank-avatar me">FL</span><div><span class="rank-name">Florian Demo <span class="tag-me">Moi</span></span><span class="rank-sub">Dernier FINAL : 480 pts · provisoire</span></div></div>
+                  <span class="rank-pts">1 196 pts</span>
+                </div>
+                <div class="rank-row">
+                  <div class="rank-left"><span class="rank-num">3</span><span class="rank-avatar">TM</span><div><span class="rank-name">Thomas M.</span><span class="rank-sub">Dernier FINAL : 455 pts</span></div></div>
+                  <span class="rank-pts">1 104 pts</span>
+                </div>
+                <div class="rank-row">
+                  <div class="rank-left"><span class="rank-num">4</span><span class="rank-avatar">SL</span><div><span class="rank-name">Sarah L.</span><span class="rank-sub">Dernier FINAL : 402 pts</span></div></div>
+                  <span class="rank-pts">988 pts</span>
+                </div>
+              </div>
+              <div style="padding:7px 11px;border-top:1px solid var(--border);background:rgba(11,13,18,.6);font-size:8px;color:rgba(251,191,36,.8)">Des points provisoires sont inclus. Ils seront confirmés au passage en FINAL.</div>
+            </section>
+
+            <div class="pills">
+              <div class="pill"><span class="pill-top"><b>QUALIFYING</b><i class="dot final"></i></span><strong>Qualifications</strong><span class="time">Sam. 16:00</span></div>
+              <div class="pill"><span class="pill-top"><b>SPRINT</b><i class="dot final"></i></span><strong>Course Sprint</strong><span class="time">Sam. 12:00</span></div>
+              <div class="pill active"><span class="pill-top"><b>RACE</b><i class="dot open"></i></span><strong>Course Principale</strong><span class="time">Dim. 15:00</span></div>
+            </div>
+
+            <section class="card">
+              <div class="row">
+                <div><div style="font-size:11px;font-weight:800">Grilles — Course Principale</div><span class="tiny muted">Champs absents tant que la séance est OPEN.</span></div>
+                <span class="badge open"><i></i>OPEN</span>
+              </div>
+              <div class="member" style="margin-top:8px">
+                <div class="member-head">
+                  <div class="member-id"><span class="rank-avatar" style="width:22px;height:22px">CR</span><span class="member-name">Chloé R.</span></div>
+                  <span class="status-mini mask" style="font-family:var(--mono);font-size:7px;border:1px solid var(--border);border-radius:5px;padding:2px 5px;color:var(--textMuted)">Masquée</span>
+                </div>
+                <div class="masked-line"><svg class="ico xs"><use href="#i-eye-off"/></svg> Grille et joker invisibles avant verrouillage</div>
+              </div>
+              <div class="member me" style="margin-top:6px">
+                <div class="member-head">
+                  <div class="member-id"><span class="rank-avatar me" style="width:22px;height:22px">FL</span><span class="member-name">Florian Demo <span class="tag-me">Moi</span></span></div>
+                  <span class="chip muted">Max +439 pts</span>
+                </div>
+                <div class="member-picks">
+                  <div class="pick"><b>P1</b><span><i class="bar" style="background:#3671C6"></i>VER</span></div>
+                  <div class="pick"><b>P2</b><span><i class="bar" style="background:#FF8000"></i>NOR</span></div>
+                  <div class="pick"><b>P3</b><span><i class="bar" style="background:#E8002D"></i>LEC</span></div>
+                </div>
+                <div class="chips-line"><span class="chip muted">Pole VER</span><span class="chip muted">MT NOR</span><span class="chip muted">DNF STR</span></div>
+              </div>
+            </section>
+          </main>
+          <nav class="bottomnav" data-nav="leagues"></nav>
+        </div>
+      </div>
+    </div>
+
+    <div class="footnote">
+      <b>Ce qui ne change pas :</b> la V1.5 ne crée aucun nouvel onglet. Les ajouts
+      vivent dans <code class="mono">/grid</code>, <code class="mono">/gp</code> et
+      <code class="mono">/leagues</code>, plus une route d'export PNG.
+    </div>
+  </section>
+
+  <!-- ============================================================ -->
+  <!-- 01 — JOKERS + SÉRIE                                          -->
+  <!-- ============================================================ -->
+  <section class="section" id="jokers">
+    <div class="section-head">
+      <div>
+        <span class="index v15">01 · Ma Grille · V1.5</span>
+        <h2>Jokers saisonniers et série de courses</h2>
+        <p>
+          Trois jokers par saison, un seul par séance. Le bandeau de série est
+          connu d'avance : il s'applique uniquement à la course, après le DRS et
+          avant l'arrondi final.
+        </p>
+      </div>
+      <span class="count">2 écrans · 2 états de joker</span>
+    </div>
+
+    <div class="gallery">
+      <!-- V1.5 · Jokers disponibles -->
+      <div class="phone">
+        <div class="screen">
+          <div class="statusbar" data-statusbar></div>
+          <header class="apphead" data-head="grid"></header>
+          <main class="body">
+            <div class="pagehead">
+              <div>
+                <span class="eyebrow">Vue 02 · Pronostics</span>
+                <h1>Ma Grille — Course Principale</h1>
+                <p>P1 des qualifications · 6 paris disponibles</p>
+              </div>
+              <span class="badge open"><i></i>OPEN</span>
+            </div>
+
+            <div class="streak">
+              <div class="streak-top">
+                <div>
+                  <span class="streak-title"><svg class="ico xs"><use href="#i-spark"/></svg> Série en cours · 3 GP</span>
+                  <p>3 courses de suite avec au moins 1 position exacte.</p>
+                </div>
+                <div style="text-align:right">
+                  <span class="streak-mult">×1,10</span>
+                  <span class="tiny mono muted" style="display:block">sur cette course</span>
+                </div>
+              </div>
+              <div class="ladder">
+                <i class="on"></i><i class="on"></i><i class="now"></i><i></i><i></i><i></i>
+              </div>
+              <div class="ladder-legend"><span>0–2 · ×1</span><span>3 · ×1,1</span><span>4 · ×1,2</span><span>5+ · ×1,3</span></div>
+            </div>
+
+            <section class="card">
+              <div class="card-head">
+                <h2 class="mono-label">Jokers · 1 par séance</h2>
+                <span class="meta">3 par saison</span>
+              </div>
+              <div class="joker-row">
+                <span class="joker-icon"><svg class="ico sm"><use href="#i-bolt"/></svg></span>
+                <span class="joker-main">
+                  <span class="joker-name">DRS ×2 <span>Q · S · C</span></span>
+                  <span class="joker-sub">Double le sous-total de la séance. Annulable tant que OPEN.</span>
+                </span>
+                <span style="display:flex;flex-direction:column;align-items:flex-end;gap:3px">
+                  <span class="joker-state ready">DISPONIBLE</span>
+                  <span class="btn dark sm" style="min-height:26px">Activer</span>
+                </span>
+              </div>
+              <div class="joker-row">
+                <span class="joker-icon violet"><svg class="ico sm"><use href="#i-shield"/></svg></span>
+                <span class="joker-main">
+                  <span class="joker-name">Bouclier DNF <span>S · C</span></span>
+                  <span class="joker-sub">Remplace 0 par 50 % de la base sur un podium DNF/DNS/DSQ.</span>
+                </span>
+                <span style="display:flex;flex-direction:column;align-items:flex-end;gap:3px">
+                  <span class="joker-state ready">DISPONIBLE</span>
+                  <span class="btn dark sm" style="min-height:26px">Activer</span>
+                </span>
+              </div>
+              <div class="joker-row">
+                <span class="joker-icon off"><svg class="ico sm"><use href="#i-swap"/></svg></span>
+                <span class="joker-main">
+                  <span class="joker-name">Échange tardif <span>C</span></span>
+                  <span class="joker-sub">Ouvre au verrouillage, ferme 5 min avant le départ.</span>
+                </span>
+                <span style="display:flex;flex-direction:column;align-items:flex-end;gap:3px">
+                  <span class="joker-state locked">VERROUILLÉ</span>
+                  <span class="chip muted">À 14:55</span>
+                </span>
+              </div>
+            </section>
+
+            <section class="card">
+              <div class="card-head">
+                <h2 class="mono-label">Podium</h2>
+                <span class="chip">DRS ×2 actif</span>
+              </div>
+              <div class="bet">
+                <span class="bet-key">P1</span><span class="team-bar" style="background:#3671C6"></span>
+                <span class="bet-main"><span class="bet-name">Max Verstappen <em>#1</em></span><span class="bet-sub">Red Bull Racing · Base 25 × 125 %</span></span>
+                <span class="bet-right"><b class="odd">2.10</b><span class="pts">+66 pts</span></span>
+              </div>
+              <div class="bet">
+                <span class="bet-key">P2</span><span class="team-bar" style="background:#FF8000"></span>
+                <span class="bet-main"><span class="bet-name">Lando Norris <em>#4</em></span><span class="bet-sub">McLaren · Base 25 × 125 %</span></span>
+                <span class="bet-right"><b class="odd">2.55</b><span class="pts">+80 pts</span></span>
+              </div>
+              <div class="bet">
+                <span class="bet-key">P3</span><span class="team-bar" style="background:#E8002D"></span>
+                <span class="bet-main"><span class="bet-name">Charles Leclerc <em>#16</em></span><span class="bet-sub">Ferrari · Base 25 × 125 %</span></span>
+                <span class="bet-right"><b class="odd">3.55</b><span class="pts">+111 pts</span></span>
+              </div>
+            </section>
+
+            <section class="card">
+              <div class="row">
+                <div>
+                  <div style="font-size:11px;font-weight:800">Gain maximum</div>
+                  <span class="tiny muted">Sous-total 439 · DRS ×2 · série ×1,10</span>
+                </div>
+                <span class="mono" style="font-size:16px;font-weight:900;color:var(--telemetry)">Max +966 pts</span>
+              </div>
+              <div class="kpi-strip" style="margin-top:8px">
+                <div class="kpi"><b>439</b><span>Sous-total</span></div>
+                <div class="kpi teal"><b>×2</b><span>DRS</span></div>
+                <div class="kpi violet"><b>×1,10</b><span>Série</span></div>
+              </div>
+              <div class="countdown-row" style="margin-top:7px"><svg class="ico xs teal"><use href="#i-clock"/></svg> Joker annulable jusqu'au verrouillage <b>02j 04h</b></div>
+              <div class="btn red" style="margin-top:7px"><svg class="ico sm"><use href="#i-check"/></svg> Enregistrer ma grille</div>
+              <div class="btn ghost" style="margin-top:6px"><svg class="ico sm"><use href="#i-share"/></svg> Aperçu de la carte à partager</div>
+            </section>
+          </main>
+          <nav class="bottomnav" data-nav="grid"></nav>
+        </div>
+      </div>
+
+      <!-- V1.5 · Échange tardif -->
+      <div class="phone">
+        <div class="screen">
+          <div class="statusbar" data-statusbar></div>
+          <header class="apphead" data-head="grid"></header>
+          <main class="body">
+            <div class="pagehead">
+              <div>
+                <span class="eyebrow violet">Vue 02 · Pronostics</span>
+                <h1>Ma Grille — Course Principale</h1>
+                <p>Fenêtre d'échange tardif ouverte</p>
+              </div>
+              <span class="badge locked"><i></i>LOCKED</span>
+            </div>
+
+            <div class="notice violet">
+              <b>Échange tardif — 1 pilote maximum.</b> Irréversible dès l'activation,
+              invisible des autres membres jusqu'à <b>14:55</b>.
+            </div>
+
+            <div class="countdown-row urgent">
+              <svg class="ico xs amber"><use href="#i-clock"/></svg>
+              Fermeture de la fenêtre dans
+              <b>00:03:42</b>
+            </div>
+
+            <section class="card">
+              <div class="card-head"><h2 class="mono-label">Ta grille verrouillée</h2><span class="chip muted">DRS utilisé</span></div>
+              <div class="bet">
+                <span class="bet-key">P1</span><span class="team-bar" style="background:#3671C6"></span>
+                <span class="bet-main"><span class="bet-name">Max Verstappen <em>#1</em></span><span class="bet-sub">Red Bull Racing · 2.10</span></span>
+                <span class="btn dark sm" style="min-height:26px">Échanger</span>
+              </div>
+              <div class="bet">
+                <span class="bet-key">P2</span><span class="team-bar" style="background:#FF8000"></span>
+                <span class="bet-main"><span class="bet-name">Lando Norris <em>#4</em></span><span class="bet-sub">McLaren · 2.55</span></span>
+                <span class="btn dark sm" style="min-height:26px">Échanger</span>
+              </div>
+              <div class="bet">
+                <span class="bet-key">P3</span><span class="team-bar" style="background:#E8002D"></span>
+                <span class="bet-main"><span class="bet-name">Charles Leclerc <em>#16</em></span><span class="bet-sub">Ferrari · 3.55</span></span>
+                <span class="chip violet">Sélectionné</span>
+              </div>
+            </section>
+
+            <div class="swap-row">
+              <span class="mono tiny muted">P3</span>
+              <span class="team-bar" style="background:#E8002D;height:20px"></span>
+              <b style="font-size:10px">LEC</b>
+              <svg class="ico sm arrow"><use href="#i-arrow-right"/></svg>
+              <span class="team-bar" style="background:#00D2BE;height:20px"></span>
+              <b style="font-size:10px">HAM</b>
+              <span class="mono tiny muted" style="margin-left:auto">cote 5.50</span>
+            </div>
+
+            <section class="card">
+              <div class="card-head"><h2 class="mono-label">Pilotes hors podium</h2><span class="meta">cote podium</span></div>
+              <div class="bet">
+                <span class="bet-key">—</span><span class="team-bar" style="background:#00D2BE"></span>
+                <span class="bet-main"><span class="bet-name">Lewis Hamilton <em>#44</em></span><span class="bet-sub">Ferrari · éligible à l'échange</span></span>
+                <span class="bet-right"><b class="odd">5.50</b><span class="pts dim">+171 pts</span></span>
+              </div>
+              <div class="bet">
+                <span class="bet-key">—</span><span class="team-bar" style="background:#27F4D2"></span>
+                <span class="bet-main"><span class="bet-name">George Russell <em>#63</em></span><span class="bet-sub">Mercedes · éligible à l'échange</span></span>
+                <span class="bet-right"><b class="odd">6.20</b><span class="pts dim">+194 pts</span></span>
+              </div>
+              <div class="bet">
+                <span class="bet-key">—</span><span class="team-bar" style="background:#FF8000"></span>
+                <span class="bet-main"><span class="bet-name">Oscar Piastri <em>#81</em></span><span class="bet-sub">McLaren · déjà en P2 ?</span></span>
+                <span class="bet-right"><b class="odd">4.80</b><span class="points" style="font-family:var(--mono);font-size:7.5px;color:var(--rose)">refusé</span></span>
+              </div>
+            </section>
+
+            <div class="notice amber">
+              <b>Un seul joker par séance.</b> Le DRS déjà posé reste actif ; l'échange
+              consomme le joker <b>Échange tardif</b> de la saison.
+            </div>
+
+            <div class="btn violet"><svg class="ico sm"><use href="#i-swap"/></svg> Confirmer P3 → HAM</div>
+            <div class="btn ghost">Annuler</div>
+          </main>
+          <nav class="bottomnav" data-nav="grid"></nav>
+        </div>
+      </div>
+    </div>
+
+    <div class="annot-grid">
+      <div class="annot">
+        <h3>Jokers <span>un seul par séance</span></h3>
+        <ul>
+          <li><b>DRS ×2</b> : qualifications, sprint, course. Étape 5 de la chaîne.</li>
+          <li><b>Bouclier DNF</b> : sprint et course. Remplace un 0 podium par 50 % de la base.</li>
+          <li><b>Échange tardif</b> : course uniquement, de <code class="mono">lock_at_utc</code> à départ − 5 min.</li>
+          <li>Annulation possible seulement en <b>OPEN</b>. Séance annulée = joker rendu.</li>
+        </ul>
+        <span class="tag">Contrainte unique (user, saison, type) · index unique partiel par séance</span>
+      </div>
+      <div class="annot">
+        <h3>Série <span>course uniquement</span></h3>
+        <ul>
+          <li>Un GP compte si la course a <b>au moins 1 pilote exactement à sa place</b> (P1, P2 ou P3).</li>
+          <li>Paliers : 0–2 → ×1,00 · 3 → ×1,10 · 4 → ×1,20 · 5+ → ×1,30.</li>
+          <li>Grille absente ou 0 position exacte → retour à 0. GP annulé → ignoré.</li>
+          <li>La cascade recalcule les courses suivantes dans la même transaction.</li>
+        </ul>
+        <span class="tag">Le multiplicateur est connu avant la course</span>
+      </div>
+    </div>
+
+    <div class="callout">
+      <svg class="ico sm"><use href="#i-info"/></svg>
+      <div><b>Ordre de calcul figé :</b> prédiction effective → lignes de base →
+      bouclier DNF → sous-total → DRS → série → <b>un seul arrondi final</b>.
+      Exemple : 439 × 2 × 1,10 = 965,8 → <b>966 pts</b>.</div>
+    </div>
+  </section>
+
+  <!-- ============================================================ -->
+  <!-- 02 — RECALCUL FIA                                            -->
+  <!-- ============================================================ -->
+  <section class="section" id="fia">
+    <div class="section-head">
+      <div>
+        <span class="index v15">02 · Week-end GP · V1.5</span>
+        <h2>Recalcul FIA : bandeau, delta et détail complet</h2>
+        <p>
+          Les résultats peuvent bouger dans les 24 h. Le score est recalculé en
+          delta, écrit dans <code class="mono">score_adjustments</code>, notifié
+          une seule fois, puis la série des courses suivantes est recalculée.
+        </p>
+      </div>
+      <span class="count">1 écran · 1 bandeau</span>
+    </div>
+
+    <div class="gallery">
+      <div class="phone">
+        <div class="screen">
+          <div class="statusbar" data-statusbar></div>
+          <header class="apphead" data-head="gp"></header>
+          <main class="body">
+            <div class="pagehead">
+              <div>
+                <span class="eyebrow rose">Manche 8 / 24 · Monaco</span>
+                <h1>Week-end GP</h1>
+                <p>Séance active, verrouillage et gain potentiel.</p>
+              </div>
+              <span class="badge provisional"><i></i>PROVISIONAL</span>
+            </div>
+
+            <div class="notice rose">
+              <div class="row" style="align-items:flex-start">
+                <div style="display:flex;gap:7px">
+                  <svg class="ico sm" style="color:var(--rose);margin-top:1px"><use href="#i-trend"/></svg>
+                  <div>
+                    <b>Classement officiel modifié par la FIA.</b><br>
+                    Ton score passe de 614 à 649 pts (+35).
+                  </div>
+                </div>
+                <span class="chip muted" style="flex:none">Voir</span>
+              </div>
+            </div>
+
+            <div class="pills">
+              <div class="pill"><span class="pill-top"><b>QUALIFYING</b><i class="dot final"></i></span><strong>Qualifications</strong><span class="time">Sam. 16:00</span></div>
+              <div class="pill"><span class="pill-top"><b>SPRINT</b><i class="dot final"></i></span><strong>Course Sprint</strong><span class="time">Sam. 12:00</span></div>
+              <div class="pill active"><span class="pill-top"><b>RACE</b><i class="dot provisional"></i></span><strong>Course Principale</strong><span class="time">Dim. 15:00</span></div>
+            </div>
+
+            <section class="card">
+              <div class="row">
+                <div><div style="font-size:12px;font-weight:800">Score réel — Course Principale</div><span class="tiny muted">Résultat officiel appliqué à ta grille.</span></div>
+                <span class="mono" style="font-size:16px;font-weight:900;color:var(--telemetry)">+649 pts</span>
+              </div>
+              <div class="divider"></div>
+              <ul class="bdown">
+                <li><span class="line-main">P1 Verstappen · exact</span><span class="line-calc">25×2.10×125 %</span><span class="line-pts">+66</span></li>
+                <li><span class="line-main">P2 Norris · exact</span><span class="line-calc">25×2.55×125 %</span><span class="line-pts">+80</span></li>
+                <li><span class="line-main">P3 Leclerc · DNF → bouclier</span><span class="line-calc">0 → 25×3.55×50 %</span><span class="line-pts">+44</span></li>
+                <li><span class="line-main">Pole Verstappen</span><span class="line-calc">15×2.30×100 %</span><span class="line-pts">+35</span></li>
+                <li><span class="line-main">Meilleur tour Norris</span><span class="line-calc">15×4.65×100 %</span><span class="line-pts">+70</span></li>
+                <li class="lost"><span class="line-main">DNF Stroll · manqué</span><span class="line-calc">20×3.85×100 %</span><span class="line-pts">0</span></li>
+              </ul>
+              <div class="divider"></div>
+              <ul class="bdown">
+                <li><span class="line-main"><b>Sous-total</b></span><span class="line-pts">295</span></li>
+                <li><span class="line-main"><b>DRS ×2</b> appliqué</span><span class="line-calc">295 × 2</span><span class="line-pts">590</span></li>
+                <li><span class="line-main"><b>Série</b> 3 GP · ×1,10</span><span class="line-calc">590 × 1,10</span><span class="line-pts">649</span></li>
+              </ul>
+            </section>
+
+            <div class="card">
+              <div class="card-head"><h2 class="mono-label">Journal du recalcul</h2><span class="meta">PROVISIONAL</span></div>
+              <div class="row tiny"><span class="muted">Résultat précédent</span><span class="mono">614 pts</span></div>
+              <div class="row tiny" style="margin-top:4px"><span class="muted">Résultat officiel</span><span class="mono">649 pts</span></div>
+              <div class="row tiny" style="margin-top:4px"><span class="muted">Delta</span><span class="mono teal">+35 pts</span></div>
+              <div class="notice plain" style="margin-top:7px">Notification envoyée une seule fois par joueur et par jeu de résultats.</div>
+            </div>
+
+            <div class="footer-line" style="font-size:8px;color:var(--textMuted);line-height:1.5">
+              Aucun nom de pilote ni motif dans la notification : Jolpica ne fournit pas la cause.
+            </div>
+          </main>
+          <nav class="bottomnav" data-nav="gp"></nav>
+        </div>
+      </div>
+    </div>
+
+    <div class="annot-grid">
+      <div class="annot">
+        <h3>Ce que le bandeau dit <span>et ne dit pas</span></h3>
+        <ul>
+          <li>Message générique : <b>« Classement officiel modifié : ton score passe de 62 à 78 pts (+16) »</b>.</li>
+          <li>Jamais de nom de pilote, jamais de motif supposé.</li>
+          <li>Une ligne <code class="mono">score_adjustments</code> par changement, en append-only.</li>
+          <li>Déduplication VAPID via <code class="mono">notification_log</code> (hash des résultats).</li>
+        </ul>
+        <span class="tag">Idempotent · FINAL non modifié sans action admin</span>
+      </div>
+      <div class="annot">
+        <h3>Chaîne de calcul <span>7 étapes</span></h3>
+        <ul>
+          <li>Le bouclier s'applique <b>avant</b> le sous-total.</li>
+          <li>Le DRS multiplie le sous-total, la série multiplie ensuite.</li>
+          <li>Un seul arrondi, à la fin : <code class="mono">Math.round(sousTotal × drs × streakPct / 100)</code>.</li>
+          <li><code class="mono">breakdown_json</code> porte une <code class="mono">version</code> et tous les jokers appliqués.</li>
+        </ul>
+        <span class="tag">Cotes extrêmes 1.25 et 15.00 testées</span>
+      </div>
+    </div>
+
+    <div class="chain">
+      <div class="step"><span class="n">01</span><b>Prédiction</b><small>Échange tardif appliqué</small></div>
+      <div class="step"><span class="n">02</span><b>Lignes de base</b><small>25/15/15/20 × cote</small></div>
+      <div class="step hot"><span class="n">03</span><b>Bouclier DNF</b><small>0 → 50 % de la base</small></div>
+      <div class="step"><span class="n">04</span><b>Sous-total</b><small>Somme des lignes</small></div>
+      <div class="step hot"><span class="n">05</span><b>DRS ×2</b><small>Sous-total doublé</small></div>
+      <div class="step hot"><span class="n">06</span><b>Série</b><small>×1,00 à ×1,30</small></div>
+      <div class="step end"><span class="n">07</span><b>Arrondi unique</b><small>Entier, en centièmes</small></div>
+    </div>
+  </section>
+
+  <!-- ============================================================ -->
+  <!-- 03 — BADGES + REVEAL                                         -->
+  <!-- ============================================================ -->
+  <section class="section" id="badges">
+    <div class="section-head">
+      <div>
+        <span class="index v15">03 · Ligues · V1.5</span>
+        <h2>Badges du week-end et visibilité différée</h2>
+        <p>
+          Les badges sont provisoires à la clôture de la course, recalculés à
+          chaque changement puis figés au FINAL. Les jokers et échanges des
+          autres membres restent masqués jusqu'à <code class="mono">reveal_at_utc</code>.
+        </p>
+      </div>
+      <span class="count">2 écrans · 3 badges</span>
+    </div>
+
+    <div class="gallery">
+      <!-- V1.5 · Badges -->
+      <div class="phone">
+        <div class="screen">
+          <div class="statusbar" data-statusbar></div>
+          <header class="apphead" data-head="leagues"></header>
+          <main class="body">
+            <div class="pagehead">
+              <div>
+                <span class="eyebrow">Vue 03 · Entre amis</span>
+                <h1>Ligues</h1>
+                <p>Classement de la saison et grilles des membres.</p>
+              </div>
+              <span class="mono tiny muted" style="border:1px solid var(--border);border-radius:99px;padding:4px 7px;background:var(--surface)">Saison 2026</span>
+            </div>
+
+            <div class="row tiny mono muted">
+              <span style="display:inline-flex;align-items:center;gap:5px"><svg class="ico xs teal"><use href="#i-share"/></svg> APX7K2QM</span>
+              <span>4 membres</span>
+            </div>
+
+            <section class="card">
+              <div class="card-head">
+                <h2 class="mono-label">Badges du week-end</h2>
+                <span class="chip amber">PROVISIONAL</span>
+              </div>
+              <div class="award">
+                <span class="award-icon"><svg class="ico sm"><use href="#i-nose"/></svg></span>
+                <span class="award-main">
+                  <span class="award-name">LE NEZ CREUX <small>la plus grosse cote gagnante</small></span>
+                  <span class="award-sub">P3 · cote 12.00 · +375 pts</span>
+                </span>
+                <span class="award-owner">Chloé R.<small>+375 pts</small></span>
+              </div>
+              <div class="award">
+                <span class="award-icon moon"><svg class="ico sm"><use href="#i-moon"/></svg></span>
+                <span class="award-main">
+                  <span class="award-name">LE CHAT NOIR <small>le DNF le moins de tours</small></span>
+                  <span class="award-sub">DNF · 12 tours effectués</span>
+                </span>
+                <span class="award-owner">Thomas M.<small>P2 · DNF</small></span>
+              </div>
+              <div class="award">
+                <span class="award-icon silver"><svg class="ico sm"><use href="#i-medal"/></svg></span>
+                <span class="award-main">
+                  <span class="award-name">L'ÉTERNEL SECOND <small>bon podium, zéro bonne place</small></span>
+                  <span class="award-sub">NOR · HAM · VER · 0 position exacte</span>
+                </span>
+                <span class="award-owner">Florian<small>3/3 pilotes</small></span>
+              </div>
+              <div class="notice plain" style="margin-top:7px">Minimum 2 membres avec une grille. Badges recalculés à chaque changement, figés au FINAL.</div>
+            </section>
+
+            <div class="pills">
+              <div class="pill"><span class="pill-top"><b>QUALIFYING</b><i class="dot final"></i></span><strong>Qualifications</strong><span class="time">Sam. 16:00</span></div>
+              <div class="pill"><span class="pill-top"><b>SPRINT</b><i class="dot final"></i></span><strong>Course Sprint</strong><span class="time">Sam. 12:00</span></div>
+              <div class="pill active"><span class="pill-top"><b>RACE</b><i class="dot provisional"></i></span><strong>Course Principale</strong><span class="time">Dim. 15:00</span></div>
+            </div>
+
+            <section class="card">
+              <div class="row">
+                <div><div style="font-size:11px;font-weight:800">Grilles — Course Principale</div><span class="tiny muted">Révélées : <b class="teal">14:55</b> (départ − 5 min).</span></div>
+                <span class="badge provisional"><i></i>PROVISIONAL</span>
+              </div>
+              <div class="member" style="margin-top:8px">
+                <div class="member-head">
+                  <div class="member-id"><span class="rank-avatar" style="width:22px;height:22px">CR</span><span class="member-name">Chloé R.</span></div>
+                  <span class="chip amber">DRS ×2</span>
+                </div>
+                <div class="member-picks">
+                  <div class="pick"><b>P1</b><span><i class="bar" style="background:#00D2BE"></i>HAM</span></div>
+                  <div class="pick"><b>P2</b><span><i class="bar" style="background:#3671C6"></i>VER</span></div>
+                  <div class="pick"><b>P3</b><span><i class="bar" style="background:#27F4D2"></i>RUS</span></div>
+                </div>
+                <div class="chips-line"><span class="chip amber">Bouclier DNF</span><span class="chip violet">Échange P2 → VER</span></div>
+              </div>
+              <div class="member me" style="margin-top:6px">
+                <div class="member-head">
+                  <div class="member-id"><span class="rank-avatar me" style="width:22px;height:22px">FL</span><span class="member-name">Florian Demo <span class="tag-me">Moi</span></span></div>
+                  <span class="chip">DRS ×2</span>
+                </div>
+                <div class="member-picks">
+                  <div class="pick"><b>P1</b><span><i class="bar" style="background:#FF8000"></i>NOR</span></div>
+                  <div class="pick"><b>P2</b><span><i class="bar" style="background:#00D2BE"></i>HAM</span></div>
+                  <div class="pick"><b>P3</b><span><i class="bar" style="background:#3671C6"></i>VER</span></div>
+                </div>
+                <div class="chips-line"><span class="chip">Série ×1,10</span><span class="chip muted">Pole VER</span><span class="chip muted">MT NOR</span><span class="chip muted">DNF STR</span></div>
+              </div>
+            </section>
+          </main>
+          <nav class="bottomnav" data-nav="leagues"></nav>
+        </div>
+      </div>
+
+      <!-- V1.5 · Masqué avant reveal -->
+      <div class="phone">
+        <div class="screen">
+          <div class="statusbar" data-statusbar></div>
+          <header class="apphead" data-head="leagues"></header>
+          <main class="body">
+            <div class="pagehead">
+              <div>
+                <span class="eyebrow">Vue 03 · Entre amis</span>
+                <h1>Ligues</h1>
+                <p>Classement de la saison et grilles des membres.</p>
+              </div>
+              <span class="mono tiny muted" style="border:1px solid var(--border);border-radius:99px;padding:4px 7px;background:var(--surface)">Saison 2026</span>
+            </div>
+
+            <div class="card">
+              <div class="row">
+                <div>
+                  <div style="font-size:11px;font-weight:800">Avant la révélation</div>
+                  <span class="tiny muted">Nous sommes à 14:42, la course part à 15:00.</span>
+                </div>
+                <span class="badge locked"><i></i>LOCKED</span>
+              </div>
+              <div class="notice violet" style="margin-top:7px">
+                <b>Grilles, jokers et échanges masqués.</b><br>
+                Révélation à <b>14:55</b> — 5 min avant le départ.
+              </div>
+              <div class="countdown-row urgent" style="margin-top:7px">
+                <svg class="ico xs amber"><use href="#i-eye-off"/></svg>
+                Révélation dans <b>00:12:37</b>
+              </div>
+              <div class="notice plain" style="margin-top:7px">
+                Raison : un joueur qui échange après les qualifs ne doit pas pouvoir
+                copier les grilles de ses amis.
+              </div>
+            </div>
+
+            <section class="card">
+              <div class="card-head"><h2 class="mono-label">Grilles — Course Principale</h2><span class="meta">4 membres</span></div>
+              <div class="member">
+                <div class="member-head">
+                  <div class="member-id"><span class="rank-avatar" style="width:22px;height:22px">CR</span><span class="member-name">Chloé R.</span></div>
+                  <span class="chip muted">Grille posée</span>
+                </div>
+                <div class="masked-line"><svg class="ico xs"><use href="#i-lock"/></svg> Pilotes, joker et échange absents de l'API</div>
+              </div>
+              <div class="member" style="margin-top:6px">
+                <div class="member-head">
+                  <div class="member-id"><span class="rank-avatar" style="width:22px;height:22px">TM</span><span class="member-name">Thomas M.</span></div>
+                  <span class="chip muted">Grille posée</span>
+                </div>
+                <div class="masked-line"><svg class="ico xs"><use href="#i-lock"/></svg> Rien à copier avant 14:55</div>
+              </div>
+              <div class="member me" style="margin-top:6px">
+                <div class="member-head">
+                  <div class="member-id"><span class="rank-avatar me" style="width:22px;height:22px">FL</span><span class="member-name">Florian Demo <span class="tag-me">Moi</span></span></div>
+                  <span class="chip">Visible par moi</span>
+                </div>
+                <div class="member-picks">
+                  <div class="pick"><b>P1</b><span><i class="bar" style="background:#FF8000"></i>NOR</span></div>
+                  <div class="pick"><b>P2</b><span><i class="bar" style="background:#00D2BE"></i>HAM</span></div>
+                  <div class="pick"><b>P3</b><span><i class="bar" style="background:#3671C6"></i>VER</span></div>
+                </div>
+                <div class="chips-line"><span class="chip">DRS ×2</span><span class="chip muted">Série ×1,10</span></div>
+              </div>
+            </section>
+
+            <div class="card">
+              <div class="card-head"><h2 class="mono-label">Badges du week-end</h2><span class="meta">en attente</span></div>
+              <div class="masked-line" style="margin-top:0"><svg class="ico xs"><use href="#i-lock"/></svg> Calculés à la clôture de la course</div>
+            </div>
+          </main>
+          <nav class="bottomnav" data-nav="leagues"></nav>
+        </div>
+      </div>
+    </div>
+
+    <div class="annot-grid">
+      <div class="annot">
+        <h3>Trois badges <span>ligue uniquement</span></h3>
+        <ul>
+          <li><b>LE NEZ CREUX</b> : la ligne gagnante à la plus haute cote. Égalité : plus de points, puis grille la plus ancienne.</li>
+          <li><b>LE CHAT NOIR</b> : un pronostic sur un DNF/DNS/DSQ avec le moins de tours. DNS = 0 tour.</li>
+          <li><b>L'ÉTERNEL SECOND</b> : les 3 pilotes du podium réel, zéro position exacte. Plusieurs lauréats possibles.</li>
+        </ul>
+        <span class="tag">Minimum 2 membres avec une grille · upsert idempotent</span>
+      </div>
+      <div class="annot">
+        <h3>Visibilité <span>reveal_at_utc</span></h3>
+        <ul>
+          <li>Qualifications et sprint : révélation = verrouillage.</li>
+          <li>Course : révélation = départ − 5 min (fermeture de l'échange).</li>
+          <li>Avant : champs absents de la réponse API, pas seulement floutés en CSS.</li>
+          <li>Non-membre : jamais de grille, même après révélation.</li>
+        </ul>
+        <span class="tag">Backfill des séances existantes dans la migration</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================================================ -->
+  <!-- 04 — CARTE DE GRILLE                                         -->
+  <!-- ============================================================ -->
+  <section class="section" id="partage">
+    <div class="section-head">
+      <div>
+        <span class="index v15">04 · Partage · V1.5</span>
+        <h2>Carte de grille exportable</h2>
+        <p>
+          Rendu serveur <code class="mono">next/og</code> en 1080 × 1350 ou
+          1080 × 1080, polices embarquées, réservé au propriétaire. Aucun logo F1,
+          aucun e-mail. Partage natif si disponible, sinon téléchargement.
+        </p>
+      </div>
+      <span class="count">2 formats + 1 confirmation</span>
+    </div>
+
+    <div class="share-gallery">
+      <div class="share-frame">
+        <div class="cap"><span><b>Portrait</b> · 4:5</span><span>1080 × 1350</span></div>
+        <div class="sharecard portrait">
+          <div class="sc-top">
+            <div class="sc-brand"><div class="sc-logo">AG</div><span class="sc-word">APEX<span>GRID</span></span></div>
+            <div class="sc-round">Manche 8<b>Monaco</b></div>
+          </div>
+          <div class="sc-gp">Grand Prix<br>de Monaco</div>
+          <div class="sc-session">Course Principale</div>
+          <div class="sc-owner">
+            <div>
+              <div class="sc-owner-name">Florian Demo</div>
+              <span class="sc-owner-league">Les Copains du Paddock</span>
+            </div>
+            <span class="chip">DRS ×2</span>
+          </div>
+          <div class="sc-picks">
+            <div class="sc-pick"><span class="sc-slot">P1</span><span class="sc-bar" style="background:#3671C6"></span><span class="sc-driver"><b>Max Verstappen</b><small>Red Bull Racing</small></span><span class="sc-odd">2.10</span></div>
+            <div class="sc-pick"><span class="sc-slot">P2</span><span class="sc-bar" style="background:#FF8000"></span><span class="sc-driver"><b>Lando Norris</b><small>McLaren</small></span><span class="sc-odd">2.55</span></div>
+            <div class="sc-pick"><span class="sc-slot">P3</span><span class="sc-bar" style="background:#E8002D"></span><span class="sc-driver"><b>Charles Leclerc</b><small>Ferrari</small></span><span class="sc-odd">3.55</span></div>
+            <div class="sc-pick"><span class="sc-slot">POLE</span><span class="sc-bar" style="background:#3671C6"></span><span class="sc-driver"><b>Max Verstappen</b><small>Red Bull Racing</small></span><span class="sc-odd">2.30</span></div>
+            <div class="sc-pick"><span class="sc-slot">MT</span><span class="sc-bar" style="background:#FF8000"></span><span class="sc-driver"><b>Lando Norris</b><small>McLaren</small></span><span class="sc-odd">4.65</span></div>
+          </div>
+          <div class="sc-foot">
+            <div class="sc-jokers"><span class="chip">Série ×1,10</span></div>
+            <div class="sc-total"><b>+741</b><span>points · PROVISIONAL</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="share-frame">
+        <div class="cap"><span><b>Carré</b> · 1:1</span><span>1080 × 1080</span></div>
+        <div class="sharecard square">
+          <div class="sc-top">
+            <div class="sc-brand"><div class="sc-logo">AG</div><span class="sc-word">APEX<span>GRID</span></span></div>
+            <div class="sc-round">Manche 8<b>Monaco</b></div>
+          </div>
+          <div class="sc-gp" style="font-size:16px;margin-top:10px">Grand Prix de Monaco</div>
+          <div class="sc-session">Course Principale</div>
+          <div class="sc-owner" style="margin-top:8px;padding-top:7px">
+            <div>
+              <div class="sc-owner-name">Florian Demo</div>
+              <span class="sc-owner-league">Les Copains du Paddock</span>
+            </div>
+            <span class="chip">DRS ×2</span>
+          </div>
+          <div class="sc-picks" style="margin-top:7px;gap:3px">
+            <div class="sc-pick"><span class="sc-slot">P1</span><span class="sc-bar" style="background:#3671C6;height:14px"></span><span class="sc-driver"><b style="font-size:9px">Max Verstappen</b></span><span class="sc-odd">2.10</span></div>
+            <div class="sc-pick"><span class="sc-slot">P2</span><span class="sc-bar" style="background:#FF8000;height:14px"></span><span class="sc-driver"><b style="font-size:9px">Lando Norris</b></span><span class="sc-odd">2.55</span></div>
+            <div class="sc-pick"><span class="sc-slot">P3</span><span class="sc-bar" style="background:#E8002D;height:14px"></span><span class="sc-driver"><b style="font-size:9px">Charles Leclerc</b></span><span class="sc-odd">3.55</span></div>
+          </div>
+          <div class="sc-foot" style="bottom:14px">
+            <div class="sc-jokers"><span class="chip">Série ×1,10</span></div>
+            <div class="sc-total"><b>+741</b><span>points</span></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Share sheet -->
+      <div class="share-frame">
+        <div class="cap"><span><b>Partage</b> · confirmation</span><span>mobile</span></div>
+        <div class="sharecard portrait" style="height:375px;padding:0;background:var(--bgMain)">
+          <div style="padding:14px 16px 0;border-bottom:1px solid var(--border)">
+            <div class="row"><span class="mono-label">Aperçu de la carte</span><span class="chip muted">1080 × 1350</span></div>
+            <div style="margin-top:10px;border:1px solid var(--border);border-radius:10px;height:96px;background:linear-gradient(150deg,#171C27,#0B0D12);display:grid;place-items:center">
+              <div style="text-align:center">
+                <div class="sc-word" style="font-size:15px">APEX<span>GRID</span></div>
+                <div class="tiny mono muted" style="margin-top:4px">MONACO · COURSE PRINCIPALE</div>
+                <div class="mono" style="margin-top:6px;font-size:18px;font-weight:900;color:var(--telemetry)">+741 pts</div>
+              </div>
+            </div>
+          </div>
+          <div style="padding:14px 16px">
+            <div class="notice amber">
+              <b>Partager révèle ta grille.</b> Avant le verrouillage, l'image montre
+              tes pilotes et tes jokers à toute personne qui la reçoit.
+            </div>
+            <div class="btn teal" style="margin-top:12px"><svg class="ico sm"><use href="#i-share"/></svg> Partager l'image</div>
+            <div class="btn dark" style="margin-top:7px"><svg class="ico sm"><use href="#i-download"/></svg> Télécharger le PNG</div>
+            <div class="btn ghost" style="margin-top:7px">Annuler</div>
+            <div class="tiny mono muted" style="margin-top:10px;line-height:1.5">navigator.canShare({ files }) → navigator.share({ files }) ; sinon téléchargement.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="annot-grid">
+      <div class="annot">
+        <h3>Contenu <span>et exclusions</span></h3>
+        <ul>
+          <li>APEX GRID, GP, séance, nom d'affichage, <b>nom de la ligue</b>.</li>
+          <li>Pilotes avec couleur d'équipe et cotes, joker actif, points si notée.</li>
+          <li><b>Aucun</b> logo ou marque F1, <b>aucun</b> e-mail, aucune donnée inutile.</li>
+          <li>Route propriétaire uniquement : <code class="mono">/api/share/grid/[sessionId]</code>.</li>
+        </ul>
+        <span class="tag">Inter + JetBrains Mono embarquées · rate limité</span>
+      </div>
+      <div class="annot">
+        <h3>Confirmation <span>avant verrouillage</span></h3>
+        <ul>
+          <li>Avant <code class="mono">lock_at_utc</code>, une confirmation avertit que l'image révèle la grille.</li>
+          <li>Après verrouillage, l'avertissement disparaît : la grille est déjà révélée.</li>
+          <li>Si le partage natif échoue ou n'existe pas : <b>téléchargement</b> de repli.</li>
+          <li>Jamais de partage automatique, jamais d'URL publique permanente.</li>
+        </ul>
+        <span class="tag">Aucun alert() · toast et dialog maison</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================================================ -->
+  <!-- 05 — RÈGLES                                                  -->
+  <!-- ============================================================ -->
+  <section class="section" id="regles">
+    <div class="section-head">
+      <div>
+        <span class="index v15">05 · Règles</span>
+        <h2>Matrice des fenêtres et des paliers</h2>
+        <p>Référence unique pour l'implémentation. Le brief prévaut sur cette planche.</p>
+      </div>
+      <span class="count">3 tableaux</span>
+    </div>
+
+    <div class="tablewrap">
+      <table class="spec">
+        <thead>
+          <tr>
+            <th>Joker</th>
+            <th>Séances</th>
+            <th>Activation</th>
+            <th>Fermeture</th>
+            <th>Effet</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><b>DRS ×2</b><span class="note">DRS_DOUBLE</span></td>
+            <td class="v15">Qualifications · Sprint · Course</td>
+            <td>Statut effectif <b>OPEN</b></td>
+            <td class="num">now &lt; lock_at_utc</td>
+            <td>Étape 5 : sous-total × 2</td>
+          </tr>
+          <tr>
+            <td><b>Bouclier DNF</b><span class="note">SUPER_SOFT_DNF_SHIELD</span></td>
+            <td class="v15">Sprint · Course</td>
+            <td>Statut effectif <b>OPEN</b></td>
+            <td class="num">now &lt; lock_at_utc</td>
+            <td>Étape 3 : 0 → round(25 × cote × 50 %)</td>
+          </tr>
+          <tr>
+            <td><b>Échange tardif</b><span class="note">UNDERCUT_LATE_SWAP</span></td>
+            <td class="v15">Course</td>
+            <td>Après <b>LOCKED</b></td>
+            <td class="num">starts_at − 5 min</td>
+            <td>Remplace 1 pilote du podium, irréversible</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div style="height:12px"></div>
+
+    <div class="tablewrap">
+      <table class="spec">
+        <thead>
+          <tr>
+            <th>Séance</th>
+            <th>Ouverture des pronostics</th>
+            <th>Verrouillage</th>
+            <th>Révélation aux autres</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><b>Qualifications</b></td>
+            <td>À la publication des cotes</td>
+            <td class="num">lock_at_utc</td>
+            <td class="v15 num">= lock_at_utc</td>
+          </tr>
+          <tr>
+            <td><b>Course Sprint</b></td>
+            <td>À la publication des cotes</td>
+            <td class="num">lock_at_utc</td>
+            <td class="v15 num">= lock_at_utc</td>
+          </tr>
+          <tr>
+            <td><b>Course Principale</b></td>
+            <td>À la publication des cotes</td>
+            <td class="num">début des qualifications</td>
+            <td class="v15 num">= starts_at − 5 min</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div style="height:12px"></div>
+
+    <div class="tablewrap">
+      <table class="spec">
+        <thead>
+          <tr>
+            <th>Série avant la course</th>
+            <th>0</th>
+            <th>1</th>
+            <th>2</th>
+            <th>3</th>
+            <th>4</th>
+            <th>5 et +</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><b>Multiplicateur</b></td>
+            <td class="num v1">×1,00</td>
+            <td class="num v1">×1,00</td>
+            <td class="num v1">×1,00</td>
+            <td class="num v15">×1,10</td>
+            <td class="num v15">×1,20</td>
+            <td class="num v15">×1,30</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="footnote">
+      <b>Arrondi unique :</b> <code class="mono">total = Math.round(sousTotal × drs × streakPct / 100)</code>,
+      en arithmétique entière (cotes en centièmes). Aucun flottant intermédiaire n'est persisté.
+    </div>
+  </section>
+
+  <!-- ============================================================ -->
+  <!-- 06 — PHASES                                                  -->
+  <!-- ============================================================ -->
+  <section class="section" id="phases">
+    <div class="section-head">
+      <div>
+        <span class="index v15">06 · Livraison</span>
+        <h2>Ordre des phases</h2>
+        <p>Une phase livrée, testée, résumée, puis validation avant la suivante.</p>
+      </div>
+      <span class="count">6 phases</span>
+    </div>
+
+    <div class="phases">
+      <div class="phase now">
+        <div class="ph-top"><span class="ph-n">PHASE 1</span><span class="ph-state">EN COURS</span></div>
+        <b>Schéma &amp; visibilité</b>
+        <small>Migrations, <code class="mono">reveal_at_utc</code>, backfill, tests de visibilité.</small>
+      </div>
+      <div class="phase">
+        <div class="ph-top"><span class="ph-n">PHASE 2</span><span class="ph-state">EN ATTENTE</span></div>
+        <b>Moteur pur</b>
+        <small>Chaîne de calcul, bouclier, DRS, <code class="mono">streak.ts</code>, tests.</small>
+      </div>
+      <div class="phase">
+        <div class="ph-top"><span class="ph-n">PHASE 3</span><span class="ph-state">EN ATTENTE</span></div>
+        <b>Recalcul FIA</b>
+        <small>Delta, ajustements, cascade de série, notifications, bandeau.</small>
+      </div>
+      <div class="phase">
+        <div class="ph-top"><span class="ph-n">PHASE 4</span><span class="ph-state">EN ATTENTE</span></div>
+        <b>Jokers DRS &amp; bouclier</b>
+        <small>Transactions, UI Ma Grille, masquage avant révélation.</small>
+      </div>
+      <div class="phase">
+        <div class="ph-top"><span class="ph-n">PHASE 5</span><span class="ph-state">EN ATTENTE</span></div>
+        <b>Badges &amp; carte PNG</b>
+        <small><code class="mono">league_awards</code>, panneau, export <code class="mono">next/og</code>, partage.</small>
+      </div>
+      <div class="phase">
+        <div class="ph-top"><span class="ph-n">PHASE 6</span><span class="ph-state">EN ATTENTE</span></div>
+        <b>Échange tardif</b>
+        <small><code class="mono">applyLateSwap</code>, fenêtre, audit, compte à rebours.</small>
+      </div>
+    </div>
+
+    <div class="callout">
+      <svg class="ico sm"><use href="#i-info"/></svg>
+      <div><b>Prochaine action après validation de la planche :</b> Phase 1 seule —
+      schéma Drizzle, migration <code class="mono">reveal_at_utc</code> avec backfill,
+      et mise à jour des tests de visibilité V1. Aucun code de scoring ou d'UI V1.5
+      n'est inclus dans cette phase.</div>
+    </div>
+  </section>
+
+  <footer class="footer">
+    <span><b>APEX GRID</b> · planche V1 + V1.5 · référence visuelle</span>
+    <span>Design system : bg #0B0D12 · surface #141821 · racing red #E10600 · telemetry #00D2BE</span>
+    <span>Le brief <code class="mono">prompt-f1-v1_5.md</code> prévaut sur cette maquette.</span>
+  </footer>
+</div>
+
+<script>
+  const ICONS = {
+    gp: "flag", grid: "clipboard", leagues: "users", calendar: "calendar", admin: "settings"
+  };
+  const NAV = [
+    ["gp", "Week-end"],
+    ["grid", "Grille"],
+    ["leagues", "Ligues"],
+    ["calendar", "Calendrier"],
+    ["admin", "Admin"]
+  ];
+  const icon = (id, cls = "") =>
+    `<svg class="ico ${cls}" aria-hidden="true"><use href="#i-${id}"></use></svg>`;
+
+  document.querySelectorAll("[data-statusbar]").forEach((el) => {
+    el.innerHTML = `
+      <span>14:42</span>
+      <span class="notch"></span>
+      <span class="sb-right"><b>PWA</b><span class="battery"><i></i></span></span>`;
+  });
+
+  document.querySelectorAll("[data-head]").forEach((el) => {
+    el.innerHTML = `
+      <div class="head-left">
+        <div class="logo">AG</div>
+        <div class="brand-txt">
+          <span class="wordmark">APEX<span>GRID</span></span>
+          <span class="tz">UTC → Europe/Paris</span>
+        </div>
+      </div>
+      <div class="head-right">
+        <button class="iconbtn" type="button" aria-label="Notifications">${icon("bell")}<i class="ping"></i></button>
+        <div class="userpill">
+          <span class="avatar">FL</span>
+          <span class="user-txt"><small>Compte</small><b>Florian</b></span>
+        </div>
+      </div>`;
+  });
+
+  document.querySelectorAll("[data-nav]").forEach((el) => {
+    const active = el.dataset.nav;
+    el.className = "bottomnav";
+    el.innerHTML = NAV.map(([id, label]) => (
+      `<span class="navitem${id === active ? " active" : ""}">${icon(ICONS[id])}${label}</span>`
+    )).join("");
+  });
+</script>
+
+<style>
+  .bottomnav {
+    flex: none; height: 56px; padding: 0 8px;
+    display: grid; grid-template-columns: repeat(5, minmax(0,1fr));
+    align-items: center; gap: 2px;
+    border-top: 1px solid var(--border); background: rgba(11,13,18,.97);
+  }
+  .navitem {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+    padding: 6px 2px; border-radius: 9px;
+    font-size: 7.5px; font-weight: 700; color: var(--textMuted);
+  }
+  .navitem .ico { width: 17px; height: 17px; }
+  .navitem.active { color: var(--racingRedLight); background: rgba(225,6,0,.1); }
+</style>
+
+</body>
+</html>

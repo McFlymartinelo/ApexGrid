@@ -238,6 +238,7 @@ export async function getWeekendView(
       startsAtUtc: toIso(row.startsAtUtc),
       endsAtUtc: toIso(row.endsAtUtc),
       lockAtUtc: toIso(row.lockAtUtc),
+      revealAtUtc: toIso(row.revealAtUtc),
       status: effectiveStatus,
       storedStatus: row.status,
       oddsPublished: row.oddsPublishedAt !== null,

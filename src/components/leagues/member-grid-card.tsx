@@ -88,8 +88,8 @@ export function MemberGridCard({
 
       {member.masked ? (
         <p className="mt-3 rounded-xl border border-borderSubtle bg-surface px-3 py-2.5 text-[11px] leading-relaxed text-textMuted">
-          Les choix de ce joueur sont masqués tant que la séance est ouverte.
-          Ils seront révélés à tous les membres de la ligue au verrouillage.
+          Les choix de ce joueur sont masqués jusqu&apos;à la révélation :
+          verrouillage, ou départ − 5 min pour la course.
         </p>
       ) : member.picks === null ? (
         <p className="mt-3 rounded-xl border border-dashed border-borderSubtle bg-surface px-3 py-2.5 text-[11px] text-textMuted">
