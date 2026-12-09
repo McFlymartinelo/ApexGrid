@@ -468,6 +468,11 @@ stable ; l'admin peut aussi forcer `FINAL`.
 - **iOS** : l'interface explique d'installer la PWA sur l'écran d'accueil
   (iOS 16.4+) avant d'activer les notifications.
 - **Sans clés VAPID** : le worker saute les rappels et l'interface l'indique.
+- **Si la cloche affiche « notifications non configurées »** : générer les clés
+  avec `npx web-push generate-vapid-keys`, les placer dans le `.env` utilisé par
+  **l'app et le worker**, puis recréer les conteneurs
+  (`docker compose up -d --force-recreate app worker`) ou relancer `npm run dev`.
+  Une simple modification du `.env` ne met pas à jour un conteneur existant.
 
 ## Calendrier (Phase 7)
 

@@ -241,10 +241,23 @@ export function PushBell({ publicKey }: { publicKey: string | null }) {
             </p>
 
             {!publicKey ? (
-              <p className="mt-4 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2.5 text-[11px] leading-relaxed text-amber-200">
-                Les clés VAPID ne sont pas configurées sur ce serveur. Le worker
-                ne peut pas envoyer de notifications.
-              </p>
+              <div className="mt-4 space-y-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2.5 text-[11px] leading-relaxed text-amber-200">
+                <p>
+                  Les notifications ne sont pas configurées sur cette instance :
+                  le worker ne peut pas envoyer de rappels.
+                </p>
+                <p className="font-mono text-[10px] leading-relaxed text-amber-200/80">
+                  VAPID_PUBLIC_KEY
+                  <br />
+                  VAPID_PRIVATE_KEY
+                  <br />
+                  VAPID_SUBJECT
+                </p>
+                <p>
+                  Renseigne ces trois variables dans le <code>.env</code> du
+                  serveur, puis redémarre l&apos;application et le worker.
+                </p>
+              </div>
             ) : !supported ? (
               <p className="mt-4 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2.5 text-[11px] leading-relaxed text-amber-200">
                 Ce navigateur ne prend pas en charge les notifications push.
