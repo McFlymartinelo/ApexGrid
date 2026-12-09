@@ -1,6 +1,6 @@
 /* APEX GRID service worker — installable PWA + push notifications. */
 
-const VERSION = "apex-grid-v4";
+const VERSION = "apex-grid-v5";
 const STATIC_CACHE = `${VERSION}-static`;
 const OFFLINE_URL = "/offline.html";
 const PRECACHE = [
@@ -33,6 +33,7 @@ self.addEventListener("install", (event) => {
           }
         }),
       );
+      await self.skipWaiting();
     })(),
   );
 });
@@ -78,6 +79,27 @@ async function cacheFirst(request) {
   return response;
 }
 
+/**
+ * Next.js chunk names are not guaranteed to change on every deployment in
+ * every bundler mode. Always try the network first for `/_next/static` so a
+ * new deployment is never masked by an old cached chunk; fall back to cache
+ * only when offline.
+ */
+async function networkFirst(request) {
+  const cache = await caches.open(STATIC_CACHE);
+  try {
+    const response = await fetch(request);
+    if (response.ok && response.type === "basic") {
+      await cache.put(request, response.clone());
+    }
+    return response;
+  } catch {
+    const cached = await cache.match(request);
+    if (cached) return cached;
+    throw new Error("Static asset unavailable offline.");
+  }
+}
+
 async function offlineResponse(request) {
   if (request.mode === "navigate") {
     const cache = await caches.open(STATIC_CACHE);
@@ -116,6 +138,13 @@ self.addEventListener("fetch", (event) => {
           return offlineResponse(request);
         }
       })(),
+    );
+    return;
+  }
+
+  if (url.pathname.startsWith("/_next/static/")) {
+    event.respondWith(
+      networkFirst(request).catch(() => offlineResponse(request)),
     );
     return;
   }
