@@ -1,6 +1,5 @@
 import type { Metadata, Viewport } from "next";
 import { Inter, JetBrains_Mono } from "next/font/google";
-import Script from "next/script";
 
 import { ServiceWorkerManager } from "@/components/pwa/service-worker-manager";
 
@@ -64,9 +63,6 @@ export default function RootLayout({
   return (
     <html lang="fr" className={`${inter.variable} ${jetBrainsMono.variable}`}>
       <body className="min-h-dvh bg-bgMain font-sans text-textMain antialiased">
-        <Script id="apex-install-capture" strategy="beforeInteractive">
-          {`window.addEventListener('beforeinstallprompt', function (event) { event.preventDefault(); window.__apexInstallPrompt = event; });`}
-        </Script>
         {children}
         <ServiceWorkerManager />
       </body>

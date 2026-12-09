@@ -8,10 +8,6 @@ type BeforeInstallPromptEvent = Event & {
   userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
 };
 
-type InstallWindow = Window & {
-  __apexInstallPrompt?: BeforeInstallPromptEvent;
-};
-
 const INSTALL_DISMISS_KEY = "apex-install-dismissed-until";
 const INSTALL_DISMISS_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -106,15 +102,11 @@ export function ServiceWorkerManager() {
       setInstallPrompt(event as BeforeInstallPromptEvent);
     };
     const onInstalled = () => {
-      delete (window as InstallWindow).__apexInstallPrompt;
       setInstallPrompt(null);
     };
 
     window.addEventListener("beforeinstallprompt", onPrompt);
     window.addEventListener("appinstalled", onInstalled);
-
-    const pending = (window as InstallWindow).__apexInstallPrompt;
-    if (pending) setInstallPrompt(pending);
 
     try {
       const until = Number(localStorage.getItem(INSTALL_DISMISS_KEY) ?? 0);
@@ -150,7 +142,6 @@ export function ServiceWorkerManager() {
       const choice = await event.userChoice;
       if (choice.outcome !== "accepted") dismissInstall();
     } finally {
-      delete (window as InstallWindow).__apexInstallPrompt;
       setInstallPrompt(null);
       setBusy(false);
     }
