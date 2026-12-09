@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   Bell,
   BellRing,
@@ -201,18 +202,20 @@ export function PushBell({ publicKey }: { publicKey: string | null }) {
         )}
       </button>
 
-      {open && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
-          onClick={() => closeRef.current()}
-        >
+      {open &&
+        typeof document !== "undefined" &&
+        createPortal(
           <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="push-modal-title"
-            className="w-full max-w-[380px] rounded-3xl border border-borderSubtle bg-surface p-5 shadow-2xl"
-            onClick={(event) => event.stopPropagation()}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
+            onClick={() => closeRef.current()}
           >
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="push-modal-title"
+              className="max-h-[calc(100dvh-2rem)] w-full max-w-[380px] overflow-y-auto rounded-3xl border border-borderSubtle bg-surface p-5 shadow-2xl"
+              onClick={(event) => event.stopPropagation()}
+            >
             <div className="flex items-start justify-between gap-3">
               <div>
                 <span className="font-mono text-[11px] uppercase tracking-[0.16em] text-telemetry">
@@ -300,8 +303,9 @@ export function PushBell({ publicKey }: { publicKey: string | null }) {
               </p>
             )}
           </div>
-        </div>
-      )}
+        </div>,
+          document.body,
+        )}
     </>
   );
 }
