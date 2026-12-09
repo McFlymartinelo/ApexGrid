@@ -1,6 +1,6 @@
 /* APEX GRID service worker — installable PWA + push notifications. */
 
-const VERSION = "apex-grid-v3";
+const VERSION = "apex-grid-v4";
 const STATIC_CACHE = `${VERSION}-static`;
 const OFFLINE_URL = "/offline.html";
 const PRECACHE = [
