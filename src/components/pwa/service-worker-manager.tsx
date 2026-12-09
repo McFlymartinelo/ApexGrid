@@ -28,7 +28,48 @@ export function ServiceWorkerManager() {
     const enabled =
       process.env.NODE_ENV === "production" ||
       process.env.NEXT_PUBLIC_DEV_TOOLS !== "1";
-    if (!enabled || !("serviceWorker" in navigator)) return;
+
+    if (!enabled) {
+      // A production service worker may have been registered on the same
+      // origin (e.g. Docker on :3000) before switching back to `next dev`.
+      // Remove it and its caches so HMR never serves a stale app shell.
+      if ("serviceWorker" in navigator) {
+        void navigator.serviceWorker
+          .getRegistrations()
+          .then(async (registrations) => {
+            const hadController = Boolean(navigator.serviceWorker.controller);
+            await Promise.all(
+              registrations.map((registration) => registration.unregister()),
+            );
+            if (hadController) {
+              try {
+                if (sessionStorage.getItem("apex-sw-dev-clean") !== "1") {
+                  sessionStorage.setItem("apex-sw-dev-clean", "1");
+                  window.location.reload();
+                }
+              } catch {
+                window.location.reload();
+              }
+            }
+          })
+          .catch(() => {});
+      }
+      if (typeof caches !== "undefined") {
+        void caches
+          .keys()
+          .then((keys) =>
+            Promise.all(
+              keys
+                .filter((key) => key.startsWith("apex-grid-"))
+                .map((key) => caches.delete(key)),
+            ),
+          )
+          .catch(() => {});
+      }
+      return;
+    }
+
+    if (!("serviceWorker" in navigator)) return;
 
     let disposed = false;
     let reloading = false;
