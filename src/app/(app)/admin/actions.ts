@@ -24,6 +24,7 @@ import {
   generateDefaultOdds,
   parseOddToCents,
 } from "@/lib/odds";
+import { refundJokersForCancelledSession } from "@/lib/jokers-service";
 import { processSessionResults } from "@/lib/results/fetch-service";
 import {
   finalizeSession,
@@ -527,7 +528,14 @@ export async function saveManualResultAction(input: {
 
     const recalculated = await recalculateSessionScores(
       parsed.data.sessionId,
-      { allowFinal: session.status === "FINAL" },
+      session.status === "FINAL"
+        ? {
+            // A post-FINAL correction is an explicit admin reopen (§1.5).
+            allowFinal: true,
+            reopenFinal: true,
+            reason: "ADMIN_REOPEN",
+          }
+        : {},
     );
 
     revalidateAll();
@@ -567,9 +575,72 @@ export async function forceRecalcAction(
   try {
     const session = await loadSession(sessionId);
     if (!session) return { ok: false, error: "SESSION_NOT_FOUND" };
+    if (session.status === "FINAL") {
+      return {
+        ok: false,
+        error: "SESSION_FINAL",
+        message:
+          "Séance FINAL : utilise l'action « Rouvrir et recalculer ».",
+      };
+    }
+
+    const result = await recalculateSessionScores(sessionId);
+
+    revalidateAll();
+
+    if (!result.ok) {
+      return {
+        ok: false,
+        error:
+          result.reason === "INCOMPLETE"
+            ? "INCOMPLETE"
+            : result.reason === "NO_RESULT"
+              ? "NO_RESULT"
+              : result.reason === "SESSION_FINAL"
+                ? "SESSION_FINAL"
+                : "INTERNAL",
+        message: result.reason,
+      };
+    }
+
+    return {
+      ok: true,
+      message: `Scores recalculés (${result.scored} grille(s)).`,
+    };
+  } catch (error) {
+    return failure(error);
+  }
+}
+
+/**
+ * V1.5 §1.5 — post-FINAL correction. Reopens the session, recalculates with
+ * the latest stored result and records the adjustment as `ADMIN_REOPEN`.
+ */
+export async function reopenAndRecalcAction(
+  sessionId: string,
+): Promise<AdminActionResult> {
+  if (!(await authorized())) {
+    return { ok: false, error: "UNAUTHORIZED" };
+  }
+  if (!sessionIdSchema.safeParse(sessionId).success) {
+    return { ok: false, error: "INVALID_INPUT" };
+  }
+
+  try {
+    const session = await loadSession(sessionId);
+    if (!session) return { ok: false, error: "SESSION_NOT_FOUND" };
+    if (session.status !== "FINAL") {
+      return {
+        ok: false,
+        error: "INVALID_INPUT",
+        message: "Cette action ne s'applique qu'à une séance FINAL.",
+      };
+    }
 
     const result = await recalculateSessionScores(sessionId, {
-      allowFinal: session.status === "FINAL",
+      allowFinal: true,
+      reopenFinal: true,
+      reason: "ADMIN_REOPEN",
     });
 
     revalidateAll();
@@ -589,7 +660,51 @@ export async function forceRecalcAction(
 
     return {
       ok: true,
-      message: `Scores recalculés (${result.scored} grille(s)).`,
+      message: `Séance rouverte et recalculée (${result.scored} grille(s), ${result.adjustments} ajustement(s)).`,
+    };
+  } catch (error) {
+    return failure(error);
+  }
+}
+
+/**
+ * V1.5 §1.2 — a cancelled session gives its jokers back. Refused as soon as a
+ * result exists, because the session is no longer "cancelled".
+ */
+export async function refundSessionJokersAction(
+  sessionId: string,
+): Promise<AdminActionResult> {
+  if (!(await authorized())) {
+    return { ok: false, error: "UNAUTHORIZED" };
+  }
+  if (!sessionIdSchema.safeParse(sessionId).success) {
+    return { ok: false, error: "INVALID_INPUT" };
+  }
+
+  try {
+    const result = await refundJokersForCancelledSession({ sessionId });
+
+    if (!result.ok) {
+      if (result.error === "SESSION_HAS_RESULT") {
+        return {
+          ok: false,
+          error: "SESSION_HAS_RESULT",
+          message:
+            "Un résultat existe déjà : la séance n'est pas annulée, les jokers restent consommés.",
+        };
+      }
+      return {
+        ok: false,
+        error:
+          result.error === "SESSION_NOT_FOUND" ? "SESSION_NOT_FOUND" : "INTERNAL",
+        message: result.error,
+      };
+    }
+
+    revalidateAll();
+    return {
+      ok: true,
+      message: `${result.refunded ?? 0} joker(s) rendu(s).`,
     };
   } catch (error) {
     return failure(error);
@@ -648,6 +763,13 @@ export async function fetchResultsAction(
     }
     if (outcome.status === "SESSION_NOT_FOUND") {
       return { ok: false, error: "SESSION_NOT_FOUND" };
+    }
+    if (outcome.status === "FINAL_PROTECTED") {
+      return {
+        ok: false,
+        error: "SESSION_FINAL",
+        message: outcome.message ?? "Séance FINAL : rouvre-la pour recalculer.",
+      };
     }
 
     return {

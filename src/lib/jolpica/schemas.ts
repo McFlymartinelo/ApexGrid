@@ -82,6 +82,7 @@ const sprintRaceJsonSchema = baseRaceJsonSchema
           Driver: driverJsonSchema,
           Constructor: constructorJsonSchema,
           status: z.string(),
+          laps: z.string().optional(),
           FastestLap: z
             .object({ lap: z.string().optional() })
             .passthrough()
@@ -102,6 +103,7 @@ const resultRaceJsonSchema = baseRaceJsonSchema
           Driver: driverJsonSchema,
           Constructor: constructorJsonSchema,
           status: z.string(),
+          laps: z.string().optional(),
           FastestLap: z
             .object({
               rank: z.string().optional(),

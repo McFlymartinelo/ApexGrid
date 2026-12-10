@@ -1,5 +1,6 @@
 import type { BetKey, SessionStatus, SessionType } from "./domain";
 import type { DraftPicks } from "./grid-picks";
+import type { JokerActionError, JokerType, JokerUiState } from "./jokers";
 import type { PredictionWriteReason } from "./prediction-write";
 import type {
   DriverOdds,
@@ -26,6 +27,19 @@ export type SessionScoreView = {
   total: number;
   complete: boolean;
   lines: ScoreBreakdownLine[];
+  /** 1 = legacy V1 breakdown, 2 = V1.5 chain with jokers/streak detail. */
+  version: number;
+  subtotal: number;
+  jokers: { drsDouble: boolean; dnfShield: boolean } | null;
+  streak: { races: number; percentage: number } | null;
+};
+
+export type SessionAdjustmentView = {
+  oldPoints: number;
+  newPoints: number;
+  delta: number;
+  reason: "RESULT_CHANGE" | "STREAK_CASCADE" | "ADMIN_REOPEN";
+  createdAtUtc: string;
 };
 
 export type WeekendSessionView = {
@@ -46,6 +60,8 @@ export type WeekendSessionView = {
   prediction: DraftPicks | null;
   potential: PotentialScore;
   score: SessionScoreView | null;
+  /** Last FIA/admin recalculation affecting this viewer and session. */
+  adjustment: SessionAdjustmentView | null;
   canEdit: boolean;
 };
 
@@ -60,6 +76,32 @@ export type WeekendGrandPrix = {
   endsAtUtc: string;
 };
 
+export type WeekendJokerView = {
+  type: JokerType;
+  state: JokerUiState;
+  allowedHere: boolean;
+  activatable: boolean;
+  cancelable: boolean;
+  usedOnSessionId: string | null;
+  usedOnSessionLabel: string | null;
+  usedOnGrandPrixName: string | null;
+  activatedAtUtc: string | null;
+  lateSwapOpen: boolean;
+  /** Human-readable late-swap audit, e.g. "P3 · LEC → HAM". */
+  lateSwapDetail: string | null;
+  /** Race only: closure of the late-swap window (start − 5 min). */
+  lateSwapCloseAtUtc: string | null;
+  reason: JokerActionError | null;
+};
+
+export type WeekendStreakView = {
+  /** Consecutive GPs before the weekend's race. */
+  races: number;
+  /** 100, 110, 120 or 130. */
+  percentage: number;
+  grandPrixId: string;
+};
+
 export type WeekendView = {
   grandPrix: WeekendGrandPrix;
   seasonYear: number;
@@ -67,6 +109,10 @@ export type WeekendView = {
   drivers: WeekendDriver[];
   sessions: WeekendSessionView[];
   selectedSessionType: SessionType;
+  /** Seasonal jokers of the viewer, with their state for the current GP. */
+  jokers: WeekendJokerView[];
+  /** Streak applying to this weekend's race. */
+  streak: WeekendStreakView | null;
 };
 
 export type SavePredictionInput = {

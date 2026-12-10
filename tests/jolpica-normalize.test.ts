@@ -196,6 +196,7 @@ const raceResult: RaceResultJson = {
       },
       Constructor: { constructorId: "ferrari", name: "Ferrari" },
       status: "Finished",
+      laps: "44",
       FastestLap: { rank: "1", lap: "44" },
     },
     {
@@ -203,6 +204,7 @@ const raceResult: RaceResultJson = {
       Driver: { driverId: "stroll", givenName: "Lance", familyName: "Stroll" },
       Constructor: { constructorId: "aston_martin", name: "Aston Martin" },
       status: "Retired",
+      laps: "12",
     },
   ],
 };
@@ -216,12 +218,14 @@ describe("normalizeRace", () => {
         position: 1,
         status: "Finished",
         fastestLapRank: 1,
+        lapsCompleted: 44,
       },
       {
         driverExternalId: "stroll",
         position: 2,
         status: "Retired",
         fastestLapRank: null,
+        lapsCompleted: 12,
       },
     ]);
     expect(feed.fastestLapDataAvailable).toBe(true);

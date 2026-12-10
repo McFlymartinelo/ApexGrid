@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ArrowRight, Flag } from "lucide-react";
+import { ArrowRight, Flag, TrendingUp } from "lucide-react";
 
 import { DevSessionStatus } from "@/components/dev/dev-session-status";
+import { BreakdownPanel } from "@/components/grid/breakdown-panel";
 import { betMetaFor, oddForBet } from "@/components/grid/bet-meta";
 import { Countdown } from "@/components/grid/countdown";
 import { LocalTime } from "@/components/grid/local-time";
@@ -14,6 +15,7 @@ import { getCurrentUser } from "@/lib/auth/current-user";
 import { SESSION_RULES } from "@/lib/domain";
 import { devToolsEnabled } from "@/lib/flags";
 import { PODIUM_SLOTS } from "@/lib/grid-picks";
+import { signedDelta } from "@/lib/results/adjustments";
 import { getWeekendView } from "@/lib/weekend";
 
 export const metadata: Metadata = { title: "Week-end GP" };
@@ -105,6 +107,31 @@ export default async function GrandPrixPage({ searchParams }: PageProps) {
         description="Séance active, verrouillage et gain potentiel du week-end."
         right={<StatusBadge status={session.status} />}
       />
+
+      {session.adjustment && (
+        <section className="flex items-start gap-2.5 rounded-2xl border border-rose-500/30 bg-rose-500/10 p-3.5">
+          <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl border border-rose-500/40 bg-rose-500/15 text-rose-300">
+            <TrendingUp className="h-4 w-4" aria-hidden="true" />
+          </span>
+          <div className="min-w-0">
+            <p className="text-xs font-extrabold text-rose-100">
+              {session.adjustment.reason === "STREAK_CASCADE"
+                ? "Série recalculée"
+                : "Classement officiel modifié par la FIA"}
+            </p>
+            <p className="mt-0.5 text-[11px] leading-relaxed text-rose-200/90">
+              Ton score passe de {session.adjustment.oldPoints} à{" "}
+              {session.adjustment.newPoints} pts (
+              {signedDelta(session.adjustment.delta)}).{" "}
+              <LocalTime
+                iso={session.adjustment.createdAtUtc}
+                mode="datetime"
+                className="font-mono"
+              />
+            </p>
+          </div>
+        </section>
+      )}
 
       <section className="relative space-y-3.5 overflow-hidden rounded-2xl border border-borderSubtle bg-surface p-4">
         <div className="flex items-center justify-between gap-2">
@@ -288,6 +315,13 @@ export default async function GrandPrixPage({ searchParams }: PageProps) {
           </div>
         )}
       </section>
+
+      <BreakdownPanel
+        sessionType={session.type}
+        potential={session.potential}
+        score={session.score}
+        drivers={view.drivers}
+      />
     </>
   );
 }

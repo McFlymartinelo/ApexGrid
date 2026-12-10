@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { EMPTY_PICKS, type DraftPicks } from "@/lib/grid-picks";
 import {
   getPredictionVisibility,
+  toVisibleJokers,
   toVisiblePrediction,
 } from "@/lib/prediction-visibility";
 
@@ -102,5 +103,26 @@ describe("toVisiblePrediction (§1.3)", () => {
       submitted: true,
       picks: PICKS,
     });
+  });
+});
+
+describe("toVisibleJokers (§1.3)", () => {
+  const JOKERS = ["DRS_DOUBLE", "SUPER_SOFT_DNF_SHIELD"] as const;
+
+  it("never serialises a joker before reveal_at_utc", () => {
+    expect(toVisibleJokers(JOKERS, "MASKED")).toBeNull();
+    expect(JSON.stringify(toVisibleJokers(JOKERS, "MASKED"))).not.toContain(
+      "DRS",
+    );
+  });
+
+  it("serialises jokers to the owner and after the reveal", () => {
+    expect(toVisibleJokers(JOKERS, "OWNER")).toEqual([...JOKERS]);
+    expect(toVisibleJokers(JOKERS, "REVEALED")).toEqual([...JOKERS]);
+  });
+
+  it("returns an empty list when the member used no joker", () => {
+    expect(toVisibleJokers([], "REVEALED")).toEqual([]);
+    expect(toVisibleJokers([], "MASKED")).toBeNull();
   });
 });

@@ -1,4 +1,6 @@
+import type { BadgeType } from "./badges";
 import type { DraftPicks } from "./grid-picks";
+import type { JokerType } from "./jokers";
 import type { WeekendSessionView, WeekendView } from "./weekend-types";
 
 export type LeagueSummary = {
@@ -30,6 +32,18 @@ export type MemberGrid = {
   masked: boolean;
   /** Null while masked: the picks are not serialised at all. */
   picks: DraftPicks | null;
+  /** Jokers used on this session. Null while masked (fields absent). */
+  jokers: JokerType[] | null;
+};
+
+export type LeagueAwardView = {
+  id: string;
+  badgeType: BadgeType;
+  userId: string;
+  displayName: string;
+  avatarSeed: string;
+  valueJson: Record<string, unknown>;
+  status: "PROVISIONAL" | "FINAL";
 };
 
 export type LeaguesView = {
@@ -40,6 +54,7 @@ export type LeaguesView = {
   weekend: WeekendView | null;
   selectedSession: WeekendSessionView | null;
   memberGrids: MemberGrid[];
+  weekendAwards: LeagueAwardView[];
   hasProvisionalScores: boolean;
 };
 

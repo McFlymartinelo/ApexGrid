@@ -6,6 +6,8 @@ import {
   drivers,
   grandsPrix,
   predictions,
+  scoreAdjustments,
+  seasonJokers,
   seasons,
   sessionScores,
   sessions,
@@ -24,12 +26,20 @@ import {
   type SessionScoreBreakdown,
 } from "./scoring";
 import {
+  JOKER_TYPES,
+  buildJokerView,
+} from "./jokers";
+import {
   checkPredictionWrite,
   getEffectiveStatus,
 } from "./session-status";
+import { computeStreakBefore } from "./streak-service";
+import { streakMultiplierPct } from "./streak";
+import { lateSwapCloseAt } from "./late-swap";
 import type {
   SessionScoreView,
   WeekendDriver,
+  WeekendJokerView,
   WeekendSessionView,
   WeekendView,
 } from "./weekend-types";
@@ -42,6 +52,31 @@ const SESSION_ORDER: Record<SessionType, number> = {
 
 function toIso(date: Date): string {
   return date.toISOString();
+}
+
+function readLateSwapDetail(
+  payload: unknown,
+  codeById: Map<string, string>,
+): string | null {
+  if (!payload || typeof payload !== "object") return null;
+  const value = payload as {
+    slot?: unknown;
+    old_driver_id?: unknown;
+    new_driver_id?: unknown;
+  };
+  if (value.slot !== "p1" && value.slot !== "p2" && value.slot !== "p3") {
+    return null;
+  }
+  if (
+    typeof value.old_driver_id !== "string" ||
+    typeof value.new_driver_id !== "string"
+  ) {
+    return null;
+  }
+  const oldCode = codeById.get(value.old_driver_id);
+  const newCode = codeById.get(value.new_driver_id);
+  if (!oldCode || !newCode) return null;
+  return `${value.slot.toUpperCase()} · ${oldCode} → ${newCode}`;
 }
 
 function picksFromRow(
@@ -187,6 +222,39 @@ export async function getWeekendView(
     scoreRows.map((row) => [row.sessionId, row]),
   );
 
+  const adjustmentRows = await db
+    .select({
+      sessionId: scoreAdjustments.sessionId,
+      oldPoints: scoreAdjustments.oldPoints,
+      newPoints: scoreAdjustments.newPoints,
+      delta: scoreAdjustments.delta,
+      reason: scoreAdjustments.reason,
+      createdAtUtc: scoreAdjustments.createdAtUtc,
+    })
+    .from(scoreAdjustments)
+    .where(
+      and(
+        eq(scoreAdjustments.userId, viewerId),
+        inArray(scoreAdjustments.sessionId, sessionIds),
+      ),
+    )
+    .orderBy(desc(scoreAdjustments.createdAtUtc));
+
+  const adjustmentBySession = new Map<
+    string,
+    WeekendSessionView["adjustment"]
+  >();
+  for (const row of adjustmentRows) {
+    if (adjustmentBySession.has(row.sessionId)) continue;
+    adjustmentBySession.set(row.sessionId, {
+      oldPoints: row.oldPoints,
+      newPoints: row.newPoints,
+      delta: row.delta,
+      reason: row.reason,
+      createdAtUtc: toIso(row.createdAtUtc),
+    });
+  }
+
   const sortedSessions = [...sessionRows].sort(
     (a, b) => SESSION_ORDER[a.type] - SESSION_ORDER[b.type],
   );
@@ -222,12 +290,18 @@ export async function getWeekendView(
       scoreRow &&
       (effectiveStatus === "PROVISIONAL" || effectiveStatus === "FINAL")
     ) {
-      const breakdown = scoreRow.breakdownJson as SessionScoreBreakdown | null;
+      const breakdown = scoreRow.breakdownJson as
+        | Partial<SessionScoreBreakdown>
+        | null;
       score = {
         status: scoreRow.status,
         total: scoreRow.pointsAwarded,
         complete: breakdown?.complete ?? true,
         lines: Array.isArray(breakdown?.lines) ? breakdown.lines : [],
+        version: breakdown?.version ?? 1,
+        subtotal: breakdown?.subtotal ?? scoreRow.pointsAwarded,
+        jokers: breakdown?.jokers ?? null,
+        streak: breakdown?.streak ?? null,
       };
     }
 
@@ -247,6 +321,7 @@ export async function getWeekendView(
       prediction,
       potential,
       score,
+      adjustment: adjustmentBySession.get(row.id) ?? null,
       canEdit:
         checkPredictionWrite(
           { status: row.status, lockAtUtc: row.lockAtUtc },
@@ -254,6 +329,86 @@ export async function getWeekendView(
         ).writable && row.oddsPublishedAt !== null,
     };
   });
+
+  const selectedSession =
+    sessionViews.find((view) => view.type === selectedSessionType) ??
+    sessionViews[0]!;
+
+  const jokerRows = await db
+    .select({
+      type: seasonJokers.type,
+      usedOnSessionId: seasonJokers.usedOnSessionId,
+      activatedAtUtc: seasonJokers.activatedAtUtc,
+      payloadJson: seasonJokers.payloadJson,
+      usedSessionType: sessions.type,
+      usedGrandPrixName: grandsPrix.name,
+    })
+    .from(seasonJokers)
+    .leftJoin(sessions, eq(sessions.id, seasonJokers.usedOnSessionId))
+    .leftJoin(grandsPrix, eq(grandsPrix.id, sessions.grandPrixId))
+    .where(
+      and(
+        eq(seasonJokers.userId, viewerId),
+        eq(seasonJokers.seasonId, season.id),
+      ),
+    );
+
+  const usageByType = new Map(jokerRows.map((row) => [row.type, row]));
+  const anotherJokerActiveHere = jokerRows.some(
+    (row) => row.usedOnSessionId === selectedSession.id,
+  );
+  const codeById = new Map(
+    weekendDrivers.map((driver) => [driver.id, driver.code]),
+  );
+  const lateSwapCloseAtUtc =
+    selectedSession.type === "RACE"
+      ? toIso(lateSwapCloseAt(new Date(selectedSession.startsAtUtc)))
+      : null;
+
+  const jokers: WeekendJokerView[] = JOKER_TYPES.map((type) => {
+    const usage = usageByType.get(type);
+    const view = buildJokerView({
+      type,
+      sessionId: selectedSession.id,
+      sessionType: selectedSession.type,
+      status: selectedSession.storedStatus,
+      lockAtUtc: new Date(selectedSession.lockAtUtc),
+      startsAtUtc: new Date(selectedSession.startsAtUtc),
+      now,
+      hasPrediction: selectedSession.prediction !== null,
+      usedOnSessionId: usage?.usedOnSessionId ?? null,
+      otherJokerOnSession:
+        anotherJokerActiveHere &&
+        usage?.usedOnSessionId !== selectedSession.id,
+    });
+
+    return {
+      ...view,
+      usedOnSessionLabel: usage?.usedSessionType
+        ? SESSION_LABELS[usage.usedSessionType]
+        : null,
+      usedOnGrandPrixName: usage?.usedGrandPrixName ?? null,
+      activatedAtUtc: usage?.activatedAtUtc ? toIso(usage.activatedAtUtc) : null,
+      lateSwapDetail:
+        type === "UNDERCUT_LATE_SWAP"
+          ? readLateSwapDetail(usage?.payloadJson, codeById)
+          : null,
+      lateSwapCloseAtUtc,
+    };
+  });
+
+  const raceSession = sessionViews.find((view) => view.type === "RACE");
+  const streakRaces = raceSession
+    ? await computeStreakBefore(db, viewerId, season.id, grandPrix.round)
+    : null;
+  const streak =
+    streakRaces === null
+      ? null
+      : {
+          races: streakRaces,
+          percentage: streakMultiplierPct(streakRaces),
+          grandPrixId: grandPrix.id,
+        };
 
   return {
     grandPrix: {
@@ -271,5 +426,7 @@ export async function getWeekendView(
     drivers: weekendDrivers,
     sessions: sessionViews,
     selectedSessionType,
+    jokers,
+    streak,
   };
 }

@@ -4,6 +4,10 @@ import type { SessionScoreView, WeekendDriver } from "@/lib/weekend-types";
 
 import { betMetaFor } from "./bet-meta";
 
+function multiplierLabel(percentage: number): string {
+  return `×${(percentage / 100).toFixed(2).replace(".", ",")}`;
+}
+
 const OUTCOME_TITLES: Record<ScoreOutcome, string> = {
   EXACT_POSITION: "exact",
   OTHER_PODIUM_POSITION: "podium",
@@ -32,6 +36,10 @@ export function BreakdownPanel({
   const total = score ? score.total : potential.total;
   const lines = score ? score.lines : potential.lines;
   const pending = score !== null && !score.complete;
+  const multipliersApplied =
+    score !== null &&
+    (score.jokers?.drsDouble === true ||
+      (score.streak !== null && score.streak.percentage > 100));
 
   return (
     <section className="rounded-2xl border border-borderSubtle bg-surface p-4">
@@ -59,16 +67,21 @@ export function BreakdownPanel({
               ? driversByExternal.get(line.driverExternalId)
               : null;
             const outcome = "outcome" in line ? line.outcome : null;
+            const shielded =
+              "shieldApplied" in line && line.shieldApplied === true;
             const lost =
-              outcome === "MISS" ||
-              outcome === "LOSS" ||
-              outcome === "NOT_PREDICTED";
+              !shielded &&
+              (outcome === "MISS" ||
+                outcome === "LOSS" ||
+                outcome === "NOT_PREDICTED");
             const isPending =
               outcome === "PENDING_RESULT" || outcome === "MISSING_ODDS";
 
-            const title = outcome
-              ? OUTCOME_TITLES[outcome]
-              : `${line.percentage} %`;
+            const title = shielded
+              ? "bouclier DNF"
+              : outcome
+                ? OUTCOME_TITLES[outcome]
+                : `${line.percentage} %`;
 
             return (
               <li
@@ -111,6 +124,31 @@ export function BreakdownPanel({
             );
           })}
         </ul>
+      )}
+
+      {score && multipliersApplied && (
+        <div className="mt-2 space-y-1 border-t border-borderSubtle pt-2 font-mono text-[11px]">
+          <div className="flex items-center justify-between gap-2 text-textMuted">
+            <span>Sous-total</span>
+            <span>{score.subtotal} pts</span>
+          </div>
+          {score.jokers?.drsDouble && (
+            <div className="flex items-center justify-between gap-2 text-telemetry">
+              <span>DRS double</span>
+              <span>×2</span>
+            </div>
+          )}
+          {score.streak && score.streak.percentage > 100 && (
+            <div className="flex items-center justify-between gap-2 text-violet-300">
+              <span>Série · {score.streak.races} GP</span>
+              <span>{multiplierLabel(score.streak.percentage)}</span>
+            </div>
+          )}
+          <div className="flex items-center justify-between gap-2 font-bold text-textMain">
+            <span>Total</span>
+            <span className="text-telemetry">+{score.total} pts</span>
+          </div>
+        </div>
       )}
 
       {pending && (

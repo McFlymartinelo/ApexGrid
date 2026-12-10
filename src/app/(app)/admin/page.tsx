@@ -149,7 +149,8 @@ export default async function AdminPage({ searchParams }: PageProps) {
           Les cotes publiées sont immuables. Un résultat manuel remplace la
           récupération Jolpica et sert de référence jusqu&apos;à la prochaine
           correction admin. Un passage en FINAL n&apos;est plus recalculé
-          automatiquement.
+          automatiquement : utilise « Rouvrir et recalculer » pour appliquer
+          une pénalité tardive.
         </span>
       </section>
     </>

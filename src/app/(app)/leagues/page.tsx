@@ -3,6 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Crown, Users } from "lucide-react";
 
+import { AwardPanel } from "@/components/leagues/award-panel";
 import { CopyInviteCode } from "@/components/leagues/copy-invite-code";
 import { LeagueActions } from "@/components/leagues/league-actions";
 import { MemberGridCard } from "@/components/leagues/member-grid-card";
@@ -205,6 +206,10 @@ export default async function LeaguesPage({ searchParams }: PageProps) {
           </p>
         )}
       </section>
+
+      {selectedSession?.type === "RACE" && (
+        <AwardPanel awards={view.weekendAwards} />
+      )}
 
       {selectedSession && view.weekend ? (
         <>

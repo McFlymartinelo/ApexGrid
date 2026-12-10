@@ -237,6 +237,12 @@ function parsePosition(value: string): number | null {
   return Number.isInteger(position) && position > 0 ? position : null;
 }
 
+function parseLaps(value: string | undefined): number | null {
+  if (value === undefined) return null;
+  const laps = Number.parseInt(value, 10);
+  return Number.isInteger(laps) && laps >= 0 ? laps : null;
+}
+
 function sortRows(rows: NormalizedResultRow[]): NormalizedResultRow[] {
   return rows.sort(
     (a, b) =>
@@ -273,6 +279,7 @@ export function normalizeSprint(race: SprintRaceJson): NormalizedFeedResult {
         position: parsePosition(entry.position),
         status: entry.status,
         fastestLapRank: null,
+        lapsCompleted: parseLaps(entry.laps),
       })),
     ),
     // The shootout result is not exposed by Jolpica; the admin enters it.
@@ -292,6 +299,7 @@ export function normalizeRace(race: RaceResultJson): NormalizedFeedResult {
         position: parsePosition(entry.position),
         status: entry.status,
         fastestLapRank: Number.isInteger(rank) ? rank : null,
+        lapsCompleted: parseLaps(entry.laps),
       };
     }),
   );

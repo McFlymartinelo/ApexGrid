@@ -3,9 +3,11 @@ import { and, asc, eq, inArray } from "drizzle-orm";
 import { getDb } from "./db";
 import {
   grandsPrix,
+  leagueAwards,
   leagueMembers,
   leagues,
   predictions,
+  seasonJokers,
   seasons,
   sessionScores,
   sessions,
@@ -14,11 +16,15 @@ import {
 import type { DraftPicks } from "./grid-picks";
 import { rankMembers } from "./league-ranking";
 import type {
+  LeagueAwardView,
   LeaguesView,
   MemberGrid,
   RankedLeagueMember,
 } from "./league-types";
-import { getPredictionVisibility } from "./prediction-visibility";
+import {
+  getPredictionVisibility,
+  toVisibleJokers,
+} from "./prediction-visibility";
 import { getWeekendView } from "./weekend";
 
 /**
@@ -75,6 +81,7 @@ export async function getLeaguesView(
       weekend: null,
       selectedSession: null,
       memberGrids: [],
+      weekendAwards: [],
       hasProvisionalScores: false,
     };
   }
@@ -185,6 +192,30 @@ export async function getLeaguesView(
     const predictionByUser = new Map(
       predictionRows.map((row) => [row.userId, row]),
     );
+
+    const jokerRows =
+      memberIds.length === 0
+        ? []
+        : await db
+            .select({
+              userId: seasonJokers.userId,
+              type: seasonJokers.type,
+            })
+            .from(seasonJokers)
+            .where(
+              and(
+                inArray(seasonJokers.userId, memberIds),
+                eq(seasonJokers.usedOnSessionId, selectedSession.id),
+              ),
+            );
+
+    const jokersByUser = new Map<string, (typeof jokerRows)[number]["type"][]>();
+    for (const row of jokerRows) {
+      const list = jokersByUser.get(row.userId) ?? [];
+      list.push(row.type);
+      jokersByUser.set(row.userId, list);
+    }
+
     const driverExternalById = new Map(
       weekend.drivers.map((driver) => [driver.id, driver.externalId]),
     );
@@ -224,6 +255,7 @@ export async function getLeaguesView(
         submitted: row !== undefined,
         masked,
         picks,
+        jokers: toVisibleJokers(jokersByUser.get(member.userId) ?? [], visibility),
       };
     });
 
@@ -237,6 +269,42 @@ export async function getLeaguesView(
     );
   }
 
+  let weekendAwards: LeagueAwardView[] = [];
+  if (selectedSession?.type === "RACE") {
+    const awardRows = await db
+      .select({
+        id: leagueAwards.id,
+        badgeType: leagueAwards.badgeType,
+        userId: leagueAwards.userId,
+        displayName: users.displayName,
+        avatarSeed: users.avatarSeed,
+        valueJson: leagueAwards.valueJson,
+        status: leagueAwards.status,
+      })
+      .from(leagueAwards)
+      .innerJoin(users, eq(users.id, leagueAwards.userId))
+      .where(
+        and(
+          eq(leagueAwards.leagueId, selectedRow.id),
+          eq(leagueAwards.sessionId, selectedSession.id),
+        ),
+      )
+      .orderBy(asc(leagueAwards.badgeType), asc(users.displayName));
+
+    weekendAwards = awardRows.map((row) => ({
+      id: row.id,
+      badgeType: row.badgeType,
+      userId: row.userId,
+      displayName: row.displayName,
+      avatarSeed: row.avatarSeed,
+      valueJson:
+        row.valueJson && typeof row.valueJson === "object"
+          ? (row.valueJson as Record<string, unknown>)
+          : {},
+      status: row.status,
+    }));
+  }
+
   return {
     seasonYear: season.year,
     leagues: leagueSummaries,
@@ -245,6 +313,7 @@ export async function getLeaguesView(
     weekend,
     selectedSession,
     memberGrids,
+    weekendAwards,
     hasProvisionalScores: provisionalUsers.size > 0,
   };
 }

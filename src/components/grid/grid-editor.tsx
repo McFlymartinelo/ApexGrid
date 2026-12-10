@@ -27,6 +27,10 @@ import { betMetaFor, oddForBet } from "./bet-meta";
 import { BreakdownPanel } from "./breakdown-panel";
 import { Countdown } from "./countdown";
 import { DriverPicker } from "./driver-picker";
+import { JokerPanel } from "./joker-panel";
+import { LateSwapPanel } from "./late-swap-panel";
+import { ShareCardModal } from "./share-card-modal";
+import { StreakBanner } from "./streak-banner";
 import { Toast, type ToastMessage } from "@/components/ui/toast";
 
 const SAVE_ERRORS: Record<SavePredictionError, string> = {
@@ -180,6 +184,18 @@ export function GridEditor({
         </div>
       )}
 
+      <StreakBanner streak={view.streak} />
+
+      <JokerPanel sessionId={session.id} jokers={view.jokers} />
+
+      <LateSwapPanel
+        session={session}
+        drivers={view.drivers}
+        odds={session.odds}
+        jokers={view.jokers}
+        now={now}
+      />
+
       <section className="space-y-2.5 rounded-2xl border border-borderSubtle bg-surface p-3.5">
         <div className="flex flex-wrap items-center justify-between gap-1">
           <h2 className="font-mono text-[11px] font-bold uppercase tracking-[0.12em] text-textMain">
@@ -328,6 +344,14 @@ export function GridEditor({
           </p>
         )}
       </section>
+
+      <ShareCardModal
+        sessionId={session.id}
+        hasPrediction={session.prediction !== null}
+        beforeReveal={
+          now !== null && now < new Date(session.revealAtUtc).getTime()
+        }
+      />
 
       <DriverPicker
         open={pickerBet !== null}

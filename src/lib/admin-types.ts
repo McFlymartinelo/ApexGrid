@@ -48,6 +48,8 @@ export type AdminActionError =
   | "NO_STANDINGS"
   | "INCOMPLETE"
   | "NO_RESULT"
+  | "SESSION_FINAL"
+  | "SESSION_HAS_RESULT"
   | "INTERNAL";
 
 export type AdminActionResult =

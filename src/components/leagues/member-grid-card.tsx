@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Crown, Lock, Pencil } from "lucide-react";
 
 import { PODIUM_SLOTS } from "@/lib/grid-picks";
+import { JOKER_LABELS } from "@/lib/jokers";
 import type { MemberGrid } from "@/lib/league-types";
 import type { BetKey } from "@/lib/domain";
 import type {
@@ -155,6 +156,19 @@ export function MemberGridCard({
                     </span>
                   );
                 })}
+            </div>
+          )}
+
+          {member.jokers !== null && member.jokers.length > 0 && (
+            <div className="mt-2 flex flex-wrap gap-1.5 font-mono text-[11px]">
+              {member.jokers.map((type) => (
+                <span
+                  key={type}
+                  className="rounded-lg border border-telemetry/30 bg-telemetry/10 px-2 py-1 font-bold text-telemetry"
+                >
+                  {JOKER_LABELS[type]}
+                </span>
+              ))}
             </div>
           )}
 

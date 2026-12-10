@@ -35,6 +35,7 @@ export type ProcessResultStatus =
   | "UNCHANGED"
   | "FINALIZED"
   | "INCOMPLETE"
+  | "FINAL_PROTECTED"
   | "SKIPPED_MANUAL"
   | "SKIPPED_NON_JOLPICA"
   | "NO_RESULT"
@@ -78,6 +79,16 @@ export async function processSessionResults(
 
   if (!row) {
     return { status: "SESSION_NOT_FOUND", sessionId };
+  }
+
+  // V1.5 §1.5 — a FINAL score is frozen. A late FIA change only goes through
+  // the admin "Rouvrir et recalculer" action.
+  if (row.status === "FINAL") {
+    return {
+      status: "FINAL_PROTECTED",
+      sessionId,
+      message: "Séance FINAL : utilisez « Rouvrir et recalculer ».",
+    };
   }
 
   if (!row.grandPrixExternalId.startsWith("jolpica:")) {
@@ -202,7 +213,7 @@ export async function processSessionResults(
     .orderBy(asc(sessionResults.fetchedAt));
 
   const newest = history[history.length - 1];
-  if (row.status !== "FINAL" && newest?.source === "JOLPICA") {
+  if (newest?.source === "JOLPICA") {
     let stableSince = newest.fetchedAt;
     for (let index = history.length - 1; index >= 0; index -= 1) {
       const entry = history[index]!;

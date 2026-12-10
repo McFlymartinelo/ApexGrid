@@ -2,11 +2,20 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Loader2, RefreshCcw, Save, ShieldCheck } from "lucide-react";
+import {
+  Loader2,
+  RefreshCcw,
+  RotateCcw,
+  Save,
+  ShieldCheck,
+  Undo2,
+} from "lucide-react";
 
 import {
   fetchResultsAction,
   forceRecalcAction,
+  refundSessionJokersAction,
+  reopenAndRecalcAction,
   saveManualResultAction,
   setFinalAction,
 } from "@/app/(app)/admin/actions";
@@ -15,7 +24,14 @@ import type { AdminResultView } from "@/lib/admin-types";
 import type { SessionType } from "@/lib/domain";
 import type { WeekendDriver } from "@/lib/weekend-types";
 
-type Busy = "save" | "recalc" | "fetch" | "final" | null;
+type Busy =
+  | "save"
+  | "recalc"
+  | "fetch"
+  | "final"
+  | "reopen"
+  | "refund"
+  | null;
 
 export function AdminResultPanel({
   sessionId,
@@ -290,6 +306,38 @@ export function AdminResultPanel({
             <ShieldCheck className="h-4 w-4" aria-hidden="true" />
           )}
           Passer en FINAL
+        </button>
+        {status === "FINAL" && (
+          <button
+            type="button"
+            onClick={() =>
+              run("reopen", () => reopenAndRecalcAction(sessionId))
+            }
+            disabled={busy !== null}
+            className="flex min-h-touch items-center gap-2 rounded-xl border border-amber-500/40 bg-amber-500/15 px-3.5 text-xs font-extrabold text-amber-200 transition hover:bg-amber-500/20 disabled:opacity-50"
+          >
+            {busy === "reopen" ? (
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+            ) : (
+              <RotateCcw className="h-4 w-4" aria-hidden="true" />
+            )}
+            Rouvrir et recalculer
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={() =>
+            run("refund", () => refundSessionJokersAction(sessionId))
+          }
+          disabled={busy !== null}
+          className="flex min-h-touch items-center gap-2 rounded-xl border border-violet-500/35 bg-violet-500/10 px-3.5 text-xs font-bold text-violet-200 transition hover:bg-violet-500/15 disabled:opacity-50"
+        >
+          {busy === "refund" ? (
+            <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+          ) : (
+            <Undo2 className="h-4 w-4" aria-hidden="true" />
+          )}
+          Rendre les jokers
         </button>
       </div>
 

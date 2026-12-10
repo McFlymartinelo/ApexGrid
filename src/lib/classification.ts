@@ -84,6 +84,11 @@ export type NormalizedResultRow = {
   status: string;
   /** Jolpica `FastestLap.rank`, null when absent (sprint, qualifying). */
   fastestLapRank: number | null;
+  /**
+   * V1.5 §3.4 — laps completed, used by LE_CHAT_NOIR. Null when the feed (or a
+   * manual result) does not provide it.
+   */
+  lapsCompleted?: number | null;
 };
 
 export type OfficialPodium = readonly [
@@ -104,6 +109,10 @@ export type OfficialSessionResult = {
   fastestLapWinnerDriverId: string | null;
   /** Drivers classified DNF, DNS or DSQ. */
   nonFinishers: readonly string[];
+  /** V1.5 §3.4 — normalised category per driver. */
+  categoriesByDriver: Readonly<Record<string, ClassificationCategory>>;
+  /** V1.5 §3.4 — laps completed per driver (null when unknown). */
+  lapsCompletedByDriver: Readonly<Record<string, number | null>>;
   /** False when no classification rows were provided at all. */
   classificationAvailable: boolean;
   /** Raw statuses outside the frozen table, for the worker's alert log. */
@@ -156,9 +165,19 @@ export function buildOfficialSessionResult(
 
   const nonFinishers: string[] = [];
   const unknownStatuses = new Set<string>();
+  const categoriesByDriver: Record<string, ClassificationCategory> = {};
+  const lapsCompletedByDriver: Record<string, number | null> = {};
 
   for (const row of rows) {
     const category = classifyStatus(row.status);
+    categoriesByDriver[row.driverExternalId] = category;
+    lapsCompletedByDriver[row.driverExternalId] =
+      typeof row.lapsCompleted === "number" &&
+      Number.isInteger(row.lapsCompleted) &&
+      row.lapsCompleted >= 0
+        ? row.lapsCompleted
+        : null;
+
     if (!isFinisher(category)) {
       if (!nonFinishers.includes(row.driverExternalId)) {
         nonFinishers.push(row.driverExternalId);
@@ -194,6 +213,8 @@ export function buildOfficialSessionResult(
     fastestLapAvailable,
     fastestLapWinnerDriverId: fastestLapWinner,
     nonFinishers,
+    categoriesByDriver,
+    lapsCompletedByDriver,
     classificationAvailable: rows.length > 0,
     unknownStatuses: [...unknownStatuses],
   };

@@ -27,6 +27,8 @@ const rowSchema = z.object({
   position: z.number().int().nullable(),
   status: z.string(),
   fastestLapRank: z.number().int().nullable(),
+  /** V1.5 — absent in V1 rows, hence the default. */
+  lapsCompleted: z.number().int().nonnegative().nullable().default(null),
 });
 
 const payloadSchema = z.object({

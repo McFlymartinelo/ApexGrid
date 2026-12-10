@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
 import { getCurrentUser } from "@/lib/auth/current-user";
+import { createDrizzleRateLimiter } from "@/lib/auth/rate-limit";
 import { getDb } from "@/lib/db";
 import {
   driverOdds,
@@ -13,6 +14,17 @@ import {
   predictions,
   sessions,
 } from "@/lib/db/schema";
+import { JOKER_TYPES, type JokerActionResult, type JokerType } from "@/lib/jokers";
+import {
+  activateJoker,
+  deactivateJoker,
+} from "@/lib/jokers-service";
+import {
+  LATE_SWAP_SLOTS,
+  type LateSwapActionResult,
+  type LateSwapSlot,
+} from "@/lib/late-swap";
+import { applyLateSwap } from "@/lib/late-swap-service";
 import { validatePredictionWrite } from "@/lib/prediction-write";
 import { checkPredictionWrite } from "@/lib/session-status";
 import type {
@@ -32,6 +44,17 @@ const picksSchema = z.object({
 const inputSchema = z.object({
   sessionId: z.string().uuid(),
   picks: picksSchema,
+});
+
+const jokerInputSchema = z.object({
+  sessionId: z.string().uuid(),
+  type: z.enum(JOKER_TYPES),
+});
+
+const lateSwapInputSchema = z.object({
+  sessionId: z.string().uuid(),
+  slot: z.enum(LATE_SWAP_SLOTS),
+  newDriverExternalId: z.string().min(1).max(64),
 });
 
 /**
@@ -180,6 +203,169 @@ export async function savePrediction(
   } catch (error) {
     console.error(
       "[grid] savePrediction failed:",
+      error instanceof Error ? error.message : "unknown error",
+    );
+    return { ok: false, error: "INTERNAL" };
+  }
+}
+
+const JOKER_RATE_LIMIT = {
+  limit: 10,
+  windowSeconds: 60,
+} as const;
+
+async function consumeJokerRateLimit(
+  userId: string,
+  action: "activate" | "deactivate" | "late-swap",
+): Promise<{ allowed: true } | { allowed: false; retryAfterSeconds: number }> {
+  const result = await createDrizzleRateLimiter(getDb()).consume({
+    key: `joker-${action}:${userId}`,
+    ...JOKER_RATE_LIMIT,
+    now: new Date(),
+  });
+  return result.allowed
+    ? { allowed: true }
+    : { allowed: false, retryAfterSeconds: result.retryAfterSeconds };
+}
+
+function toJokerActionResult(
+  result: Awaited<ReturnType<typeof activateJoker>>,
+): JokerActionResult {
+  if (result.ok) return { ok: true };
+  return {
+    ok: false,
+    error: result.error === "SESSION_HAS_RESULT" ? "INTERNAL" : result.error,
+  };
+}
+
+/**
+ * V1.5 §3.1 — activation of a DRS/bouclier joker. All checks are replayed
+ * inside the service transaction after locking the session and the joker row.
+ */
+export async function activateJokerAction(input: {
+  sessionId: string;
+  type: JokerType;
+}): Promise<JokerActionResult> {
+  const user = await getCurrentUser();
+  if (!user) return { ok: false, error: "UNAUTHENTICATED" };
+
+  const parsed = jokerInputSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "INVALID_INPUT" };
+
+  try {
+    const rate = await consumeJokerRateLimit(user.id, "activate");
+    if (!rate.allowed) {
+      return {
+        ok: false,
+        error: "RATE_LIMITED",
+        retryAfterSeconds: rate.retryAfterSeconds,
+      };
+    }
+
+    const result = await activateJoker({
+      userId: user.id,
+      sessionId: parsed.data.sessionId,
+      type: parsed.data.type,
+    });
+    if (result.ok) {
+      revalidatePath("/grid");
+      revalidatePath("/gp");
+      revalidatePath("/leagues");
+    }
+    return toJokerActionResult(result);
+  } catch (error) {
+    console.error(
+      "[grid] activateJokerAction failed:",
+      error instanceof Error ? error.message : "unknown error",
+    );
+    return { ok: false, error: "INTERNAL" };
+  }
+}
+
+/** V1.5 §3.1 — cancellation is allowed only while the session is OPEN. */
+export async function deactivateJokerAction(input: {
+  sessionId: string;
+  type: JokerType;
+}): Promise<JokerActionResult> {
+  const user = await getCurrentUser();
+  if (!user) return { ok: false, error: "UNAUTHENTICATED" };
+
+  const parsed = jokerInputSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "INVALID_INPUT" };
+
+  try {
+    const rate = await consumeJokerRateLimit(user.id, "deactivate");
+    if (!rate.allowed) {
+      return {
+        ok: false,
+        error: "RATE_LIMITED",
+        retryAfterSeconds: rate.retryAfterSeconds,
+      };
+    }
+
+    const result = await deactivateJoker({
+      userId: user.id,
+      sessionId: parsed.data.sessionId,
+      type: parsed.data.type,
+    });
+    if (result.ok) {
+      revalidatePath("/grid");
+      revalidatePath("/gp");
+      revalidatePath("/leagues");
+    }
+    return toJokerActionResult(result);
+  } catch (error) {
+    console.error(
+      "[grid] deactivateJokerAction failed:",
+      error instanceof Error ? error.message : "unknown error",
+    );
+    return { ok: false, error: "INTERNAL" };
+  }
+}
+
+/**
+ * V1.5 §3.3 — dedicated late-swap write path. The normal save action keeps
+ * returning 409 after the lock; only this one may change the podium inside
+ * `[lock_at_utc, start − 5 min]`.
+ */
+export async function applyLateSwapAction(input: {
+  sessionId: string;
+  slot: LateSwapSlot;
+  newDriverExternalId: string;
+}): Promise<LateSwapActionResult> {
+  const user = await getCurrentUser();
+  if (!user) return { ok: false, error: "UNAUTHENTICATED" };
+
+  const parsed = lateSwapInputSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "INVALID_INPUT" };
+
+  try {
+    const rate = await consumeJokerRateLimit(user.id, "late-swap");
+    if (!rate.allowed) {
+      return {
+        ok: false,
+        error: "RATE_LIMITED",
+        retryAfterSeconds: rate.retryAfterSeconds,
+      };
+    }
+
+    const result = await applyLateSwap({
+      userId: user.id,
+      sessionId: parsed.data.sessionId,
+      slot: parsed.data.slot,
+      newDriverExternalId: parsed.data.newDriverExternalId,
+    });
+
+    if (result.ok) {
+      revalidatePath("/grid");
+      revalidatePath("/gp");
+      revalidatePath("/leagues");
+    }
+
+    return result;
+  } catch (error) {
+    console.error(
+      "[grid] applyLateSwapAction failed:",
       error instanceof Error ? error.message : "unknown error",
     );
     return { ok: false, error: "INTERNAL" };

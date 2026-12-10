@@ -31,6 +31,17 @@ export type VisiblePrediction = {
   picks: DraftPicks | null;
 };
 
+/**
+ * V1.5 §1.3 — same rule for jokers and late swaps: nothing is serialised
+ * before `reveal_at_utc`, not even the joker type.
+ */
+export function toVisibleJokers<T>(
+  jokers: readonly T[],
+  visibility: PredictionVisibility,
+): T[] | null {
+  return visibility === "MASKED" ? null : [...jokers];
+}
+
 export function toVisiblePrediction(
   picks: DraftPicks | null,
   visibility: PredictionVisibility,
