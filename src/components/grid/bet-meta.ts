@@ -1,8 +1,10 @@
 import {
+  PADDOCK_CONSTANTS,
   SESSION_RULES,
   SCORING_CONSTANTS,
   SCORING_PERCENTAGES,
   type BetKey,
+  type PaddockBetKey,
   type SessionType,
 } from "@/lib/domain";
 import type { WeekendOdds } from "@/lib/weekend-types";
@@ -37,6 +39,55 @@ const BASE_META: Record<BetKey, BetMeta> = {
     basePoints: SCORING_CONSTANTS.BASE_PODIUM_POINTS,
     percentage: SCORING_PERCENTAGES.PODIUM_EXACT,
   },
+  p4: {
+    short: "P4",
+    label: "Position P4",
+    subtitle: "Base 15 × 125 % • Top 10 ±6 = 50 %",
+    basePoints: SCORING_CONSTANTS.BASE_TOP10_POINTS,
+    percentage: SCORING_PERCENTAGES.TOP10_EXACT,
+  },
+  p5: {
+    short: "P5",
+    label: "Position P5",
+    subtitle: "Base 15 × 125 % • Top 10 ±6 = 50 %",
+    basePoints: SCORING_CONSTANTS.BASE_TOP10_POINTS,
+    percentage: SCORING_PERCENTAGES.TOP10_EXACT,
+  },
+  p6: {
+    short: "P6",
+    label: "Position P6",
+    subtitle: "Base 15 × 125 % • Top 10 ±6 = 50 %",
+    basePoints: SCORING_CONSTANTS.BASE_TOP10_POINTS,
+    percentage: SCORING_PERCENTAGES.TOP10_EXACT,
+  },
+  p7: {
+    short: "P7",
+    label: "Position P7",
+    subtitle: "Base 15 × 125 % • Top 10 ±6 = 50 %",
+    basePoints: SCORING_CONSTANTS.BASE_TOP10_POINTS,
+    percentage: SCORING_PERCENTAGES.TOP10_EXACT,
+  },
+  p8: {
+    short: "P8",
+    label: "Position P8",
+    subtitle: "Base 15 × 125 % • Top 10 ±6 = 50 %",
+    basePoints: SCORING_CONSTANTS.BASE_TOP10_POINTS,
+    percentage: SCORING_PERCENTAGES.TOP10_EXACT,
+  },
+  p9: {
+    short: "P9",
+    label: "Position P9",
+    subtitle: "Base 15 × 125 % • Top 10 ±6 = 50 %",
+    basePoints: SCORING_CONSTANTS.BASE_TOP10_POINTS,
+    percentage: SCORING_PERCENTAGES.TOP10_EXACT,
+  },
+  p10: {
+    short: "P10",
+    label: "Position P10",
+    subtitle: "Base 15 × 125 % • Top 10 ±6 = 50 %",
+    basePoints: SCORING_CONSTANTS.BASE_TOP10_POINTS,
+    percentage: SCORING_PERCENTAGES.TOP10_EXACT,
+  },
   pole: {
     short: "POLE",
     label: "Pole",
@@ -68,6 +119,38 @@ export function betMetaFor(bet: BetKey, sessionType: SessionType): BetMeta {
   };
 }
 
+/**
+ * V2 Lot A — display metadata for Paddock lines. They use a flat base and the
+ * rarity bonus instead of an odd, so the percentages stay at 0.
+ */
+const PADDOCK_META: Record<PaddockBetKey, BetMeta> = {
+  PADDOCK_DUEL: {
+    short: "DUEL",
+    label: "Duel coéquipiers",
+    subtitle: "Base 10 + bonus de rareté",
+    basePoints: PADDOCK_CONSTANTS.BASE_POINTS,
+    percentage: 0,
+  },
+  PADDOCK_SAFETY_CAR: {
+    short: "SC",
+    label: "Safety Car",
+    subtitle: "Base 10 + bonus de rareté",
+    basePoints: PADDOCK_CONSTANTS.BASE_POINTS,
+    percentage: 0,
+  },
+  PADDOCK_DNF_BUCKET: {
+    short: "DNF",
+    label: "Abandons (seau)",
+    subtitle: "Base 10 + bonus de rareté",
+    basePoints: PADDOCK_CONSTANTS.BASE_POINTS,
+    percentage: 0,
+  },
+};
+
+export function paddockBetMetaFor(bet: PaddockBetKey): BetMeta {
+  return PADDOCK_META[bet];
+}
+
 export type WeekendOddField =
   | "podiumOdd"
   | "poleOdd"
@@ -79,6 +162,13 @@ export function oddFieldForBet(bet: BetKey): WeekendOddField {
     case "p1":
     case "p2":
     case "p3":
+    case "p4":
+    case "p5":
+    case "p6":
+    case "p7":
+    case "p8":
+    case "p9":
+    case "p10":
       return "podiumOdd";
     case "pole":
       return "poleOdd";

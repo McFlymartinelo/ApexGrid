@@ -6,11 +6,23 @@ import type { NormalizedResultRow } from "../classification";
 import { SESSION_TYPES, type SessionType } from "../domain";
 import type { NormalizedFeedResult } from "../jolpica/normalize";
 
+/** V2 Lot A §2.1 — race events resolved after the session (never live). */
+export type StoredResultEvents = {
+  /** `null` while the Safety-Car question is still pending. */
+  safetyCarDeployed: boolean | null;
+  source: "OPENF1" | "MANUAL";
+};
+
 export type StoredResultPayload = {
   sessionType: SessionType;
   rows: NormalizedResultRow[];
   poleDriverExternalId: string | null;
   fastestLapDataAvailable: boolean;
+  /**
+   * V2 Lot A — optional so V1/V1.5 rows keep parsing unchanged. Present on
+   * RACE payloads once the Safety-Car question has been resolved.
+   */
+  events?: StoredResultEvents | null;
 };
 
 export type StoredResult = {
@@ -31,11 +43,18 @@ const rowSchema = z.object({
   lapsCompleted: z.number().int().nonnegative().nullable().default(null),
 });
 
+const eventsSchema = z.object({
+  safetyCarDeployed: z.boolean().nullable(),
+  source: z.enum(["OPENF1", "MANUAL"]),
+});
+
 const payloadSchema = z.object({
   sessionType: z.enum(SESSION_TYPES),
   rows: z.array(rowSchema),
   poleDriverExternalId: z.string().nullable().default(null),
   fastestLapDataAvailable: z.boolean().default(false),
+  /** V2 Lot A — absent in V1/V1.5 rows. */
+  events: eventsSchema.nullable().default(null),
 });
 
 export function parseStoredResultPayload(
@@ -53,7 +72,7 @@ export function hashResultPayload(payload: StoredResultPayload): string {
       a.driverExternalId.localeCompare(b.driverExternalId),
   );
 
-  const canonical = JSON.stringify({
+  const canonical: Record<string, unknown> = {
     sessionType: payload.sessionType,
     rows: rows.map((row) => ({
       d: row.driverExternalId,
@@ -63,9 +82,19 @@ export function hashResultPayload(payload: StoredResultPayload): string {
     })),
     pole: payload.poleDriverExternalId,
     fl: payload.fastestLapDataAvailable,
-  });
+  };
 
-  return createHash("sha256").update(canonical).digest("hex");
+  // V2 Lot A: only hash `events` when it is resolved. Rows stored before V2
+  // (no `events` key) keep the exact same hash, so deploying V2 never
+  // triggers a spurious full re-score; resolving the Safety Car later does.
+  if (payload.events) {
+    canonical.events = {
+      sc: payload.events.safetyCarDeployed,
+      src: payload.events.source,
+    };
+  }
+
+  return createHash("sha256").update(JSON.stringify(canonical)).digest("hex");
 }
 
 export function buildFeedResultPayload(
@@ -84,6 +113,8 @@ export function buildFeedResultPayload(
     poleDriverExternalId: pole,
     fastestLapDataAvailable:
       sessionType === "RACE" ? feed.fastestLapDataAvailable : false,
+    /** V2 Lot A — resolved later by the historical OpenF1 pass or the admin. */
+    events: null,
   };
 }
 
@@ -178,6 +209,7 @@ export function buildManualResultPayload(input: ManualResultInput): {
     poleDriverExternalId:
       input.sessionType === "QUALIFYING" ? input.p1 : input.pole,
     fastestLapDataAvailable,
+    events: null,
   };
 
   return { payload, hash: hashResultPayload(payload) };

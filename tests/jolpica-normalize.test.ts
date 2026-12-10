@@ -65,6 +65,7 @@ describe("normalizeCalendar", () => {
     expect(plan.warnings).toEqual([]);
     const grandPrix = plan.grandsPrix[0]!;
     expect(grandPrix.externalId).toBe("jolpica:2026:12");
+    expect(grandPrix.circuitExternalId).toBe("spa");
     expect(grandPrix.timezone).toBe("Europe/Brussels");
     expect(grandPrix.sessions.map((session) => session.type)).toEqual([
       "QUALIFYING",
@@ -324,5 +325,34 @@ describe("normalizeDrivers", () => {
     );
 
     expect(drivers[0]?.teamName).toBe("Ferrari");
+  });
+
+  it("uses the canonical id both for the row and the standings lookup", () => {
+    const drivers = normalizeDrivers(
+      [
+        {
+          driverId: "verstappen",
+          code: "VER",
+          givenName: "Max",
+          familyName: "Verstappen",
+        },
+      ],
+      [
+        {
+          driverExternalId: "max_verstappen",
+          position: 1,
+          constructorId: "red_bull",
+          constructorName: "Red Bull",
+        },
+      ],
+    );
+
+    expect(drivers[0]).toMatchObject({
+      externalId: "max_verstappen",
+      code: "VER",
+      fullName: "Max Verstappen",
+      teamName: "Red Bull Racing",
+      teamColorHex: "#3671C6",
+    });
   });
 });

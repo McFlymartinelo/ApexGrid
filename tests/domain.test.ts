@@ -22,8 +22,21 @@ describe("session × bet matrix (§2.2)", () => {
     expect(isBetAvailable("QUALIFYING", "dnf")).toBe(false);
   });
 
-  it("offers pole and DNF but no fastest lap in a sprint", () => {
-    expect(SESSION_BETS.SPRINT).toEqual(["p1", "p2", "p3", "pole", "dnf"]);
+  it("offers the top 10, pole and DNF but no fastest lap in a sprint", () => {
+    expect(SESSION_BETS.SPRINT).toEqual([
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5",
+      "p6",
+      "p7",
+      "p8",
+      "p9",
+      "p10",
+      "pole",
+      "dnf",
+    ]);
     expect(isBetAvailable("SPRINT", "fastest_lap")).toBe(false);
   });
 
@@ -32,6 +45,13 @@ describe("session × bet matrix (§2.2)", () => {
       "p1",
       "p2",
       "p3",
+      "p4",
+      "p5",
+      "p6",
+      "p7",
+      "p8",
+      "p9",
+      "p10",
       "pole",
       "fastest_lap",
       "dnf",
@@ -43,6 +63,7 @@ describe("scoring constants (§4)", () => {
   it("matches the frozen bases", () => {
     expect(SCORING_CONSTANTS).toEqual({
       BASE_PODIUM_POINTS: 25,
+      BASE_TOP10_POINTS: 15,
       BASE_POLE_POINTS: 15,
       BASE_FASTEST_LAP_POINTS: 15,
       BASE_DNF_POINTS: 20,

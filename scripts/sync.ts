@@ -2,6 +2,7 @@ import "dotenv/config";
 
 import { closeDb } from "../src/lib/db";
 import { syncCalendar } from "../src/lib/sync/calendar-sync";
+import { syncStandings } from "../src/lib/sync/standings-sync";
 
 const seasonYear = Number(
   process.env.SEASON_YEAR ?? new Date().getUTCFullYear(),
@@ -23,6 +24,19 @@ syncCalendar(seasonYear)
       `[sync] season ${result.seasonYear}: ${result.grandsPrix} GP, ${result.sessions} new sessions, ${result.drivers} drivers.`,
     );
     for (const warning of result.warnings) console.warn(`[sync] ${warning}`);
+
+    return syncStandings(result.seasonYear).then((standings) => {
+      if (standings.skipped) {
+        console.log(`[sync] standings skipped: ${standings.skipped}.`);
+      } else {
+        console.log(
+          `[sync] standings R${standings.round}: ${standings.drivers} driver(s), ${standings.constructors} constructor(s).`,
+        );
+      }
+      for (const warning of standings.warnings) {
+        console.warn(`[sync] ${warning}`);
+      }
+    });
   })
   .catch((error) => {
     console.error(

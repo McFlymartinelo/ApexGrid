@@ -35,10 +35,37 @@ export type CalendarGrandPrixView = {
   podium: CalendarPodiumEntry[];
 };
 
+export type DriverStandingView = {
+  position: number;
+  driverExternalId: string;
+  code: string;
+  fullName: string;
+  teamName: string;
+  teamColorHex: string;
+  points: string;
+  wins: number;
+};
+
+export type ConstructorStandingView = {
+  position: number;
+  teamName: string;
+  teamColorHex: string;
+  points: string;
+  wins: number;
+};
+
+export type StandingsView = {
+  /** Last completed round the snapshot belongs to; null when unavailable. */
+  round: number | null;
+  drivers: DriverStandingView[];
+  constructors: ConstructorStandingView[];
+};
+
 export type CalendarView = {
   seasonYear: number;
   totalRounds: number;
   past: CalendarGrandPrixView[];
   current: CalendarGrandPrixView[];
   upcoming: CalendarGrandPrixView[];
+  standings: StandingsView;
 };

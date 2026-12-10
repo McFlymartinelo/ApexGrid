@@ -2,6 +2,7 @@ import { and, asc, eq } from "drizzle-orm";
 
 import { getDb } from "../db";
 import {
+  drivers,
   grandsPrix,
   seasons,
   sessionResults,
@@ -13,6 +14,7 @@ import {
   normalizeRace,
   normalizeSprint,
 } from "../jolpica/normalize";
+import { resolveHistoricalSafetyCar } from "../openf1/history";
 import {
   qualifyingResponseSchema,
   resultsResponseSchema,
@@ -46,6 +48,12 @@ export type ProcessResultOutcome = {
   sessionId: string;
   message?: string;
   hash?: string;
+  /**
+   * Result `driverId`s that have no matching `drivers.external_id` for the
+   * season. They are logged loudly instead of being ignored: an unresolved id
+   * makes a podium position disappear from the calendar and the scoring.
+   */
+  unknownDrivers?: string[];
 };
 
 /**
@@ -54,7 +62,7 @@ export type ProcessResultOutcome = {
  */
 export async function processSessionResults(
   sessionId: string,
-  options: { force?: boolean } = {},
+  options: { force?: boolean; allowFinal?: boolean } = {},
 ): Promise<ProcessResultOutcome> {
   const db = getDb();
 
@@ -69,6 +77,7 @@ export async function processSessionResults(
       grandPrixId: sessions.grandPrixId,
       grandPrixExternalId: grandsPrix.externalId,
       round: grandsPrix.round,
+      seasonId: grandsPrix.seasonId,
       seasonYear: seasons.year,
     })
     .from(sessions)
@@ -82,8 +91,9 @@ export async function processSessionResults(
   }
 
   // V1.5 §1.5 — a FINAL score is frozen. A late FIA change only goes through
-  // the admin "Rouvrir et recalculer" action.
-  if (row.status === "FINAL") {
+  // the admin "Rouvrir et recalculer" action; the explicit full resync
+  // (`allowFinal`) may re-read a FINAL result without reopening it.
+  if (row.status === "FINAL" && !options.allowFinal) {
     return {
       status: "FINAL_PROTECTED",
       sessionId,
@@ -143,6 +153,31 @@ export async function processSessionResults(
     };
   }
 
+  // Never ignore an unknown `driverId`: a mismatch (e.g. legacy
+  // `verstappen` vs canonical `max_verstappen`) silently drops the driver
+  // from the podium and from scoring.
+  const seasonDrivers = await db
+    .select({ externalId: drivers.externalId })
+    .from(drivers)
+    .where(eq(drivers.seasonId, row.seasonId));
+  const knownDriverIds = new Set(
+    seasonDrivers.map((driver) => driver.externalId),
+  );
+  const unknownDrivers = [
+    ...new Set(
+      feed.rows
+        .map((entry) => entry.driverExternalId)
+        .filter((driverId) => !knownDriverIds.has(driverId)),
+    ),
+  ];
+  if (unknownDrivers.length > 0) {
+    console.warn(
+      `[results] ALERT unknown driver id(s) in ${row.seasonYear} R${row.round} ${row.type} ` +
+        `(session ${sessionId}) — no drivers.external_id match for: ${unknownDrivers.join(", ")}. ` +
+        "Run the admin “Re-synchroniser les pilotes & re-parser les résultats” action.",
+    );
+  }
+
   let pole: string | null = null;
 
   if (row.type === "RACE") {
@@ -169,6 +204,34 @@ export async function processSessionResults(
   }
 
   const payload = buildFeedResultPayload(row.type, feed, pole);
+
+  // V2 Lot A §2.2 — Safety Car from OpenF1 historical data. A manual admin
+  // value, or a value already resolved from OpenF1, is authoritative and is
+  // carried over unchanged (historical events do not change).
+  if (row.type === "RACE") {
+    const previousEvents = latest?.payload.events ?? null;
+    if (previousEvents) {
+      payload.events = previousEvents;
+    } else {
+      const resolution = await resolveHistoricalSafetyCar({
+        year: row.seasonYear,
+        startsAtUtc: row.startsAtUtc,
+      });
+      if (resolution.status === "RESOLVED") {
+        payload.events = {
+          safetyCarDeployed: resolution.safetyCarDeployed,
+          source: "OPENF1",
+        };
+      } else {
+        console.warn(
+          `[results] OpenF1 Safety Car unavailable for ${row.seasonYear} R${row.round} ` +
+            `(session ${sessionId}, ${resolution.reason})` +
+            (resolution.message ? `: ${resolution.message}` : "."),
+        );
+      }
+    }
+  }
+
   const hash = hashResultPayload(payload);
   const changed = !latest || latest.resultsHash !== hash;
 
@@ -182,8 +245,11 @@ export async function processSessionResults(
   let scored: Awaited<ReturnType<typeof recalculateSessionScores>> | null =
     null;
 
-  if (changed || row.status === "LOCKED") {
-    scored = await recalculateSessionScores(sessionId);
+  if (changed || row.status === "LOCKED" || options.allowFinal) {
+    scored = await recalculateSessionScores(
+      sessionId,
+      options.allowFinal ? { allowFinal: true } : {},
+    );
   }
 
   await db
@@ -196,6 +262,7 @@ export async function processSessionResults(
       status: "INCOMPLETE",
       sessionId,
       hash,
+      unknownDrivers,
       message: "Pole/meilleur tour/odds missing: scores left pending.",
     };
   }
@@ -234,5 +301,6 @@ export async function processSessionResults(
     status: changed ? "SCORED" : "UNCHANGED",
     sessionId,
     hash,
+    unknownDrivers,
   };
 }

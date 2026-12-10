@@ -8,11 +8,31 @@ import type { SessionStatus } from "@/lib/domain";
 const NOW = new Date("2026-09-06T12:00:00.000Z");
 const LOCK = new Date("2026-09-06T14:00:00.000Z");
 
+const DRIVER_IDS = [
+  "LEC",
+  "VER",
+  "NOR",
+  "HAM",
+  "RUS",
+  "ALO",
+  "GAS",
+  "OCO",
+  "STR",
+  "TSU",
+] as const;
+
 const PICKS: DraftPicks = {
   ...EMPTY_PICKS,
   p1: "LEC",
   p2: "VER",
   p3: "NOR",
+  p4: "HAM",
+  p5: "RUS",
+  p6: "ALO",
+  p7: "GAS",
+  p8: "OCO",
+  p9: "STR",
+  p10: "TSU",
   pole: "LEC",
   fastest_lap: "NOR",
   dnf: "STR",
@@ -37,9 +57,8 @@ function validate(options?: {
     picks: options?.picks ?? PICKS,
     oddsPublished: options?.oddsPublished ?? true,
     allowedDriverIds:
-      options?.allowedDriverIds ?? new Set(["LEC", "VER", "NOR", "STR"]),
-    oddsDriverIds:
-      options?.oddsDriverIds ?? new Set(["LEC", "VER", "NOR", "STR"]),
+      options?.allowedDriverIds ?? new Set(DRIVER_IDS),
+    oddsDriverIds: options?.oddsDriverIds ?? new Set(DRIVER_IDS),
     now: options?.now ?? NOW,
   });
 }
@@ -82,7 +101,18 @@ describe("validatePredictionWrite (§2.2, §4)", () => {
   });
 
   it("rejects bets that are unavailable for the session", () => {
-    const result = validate({ sessionType: "QUALIFYING" });
+    const result = validate({
+      sessionType: "QUALIFYING",
+      picks: {
+        ...EMPTY_PICKS,
+        p1: "LEC",
+        p2: "VER",
+        p3: "NOR",
+        pole: "LEC",
+        fastest_lap: "NOR",
+        dnf: "STR",
+      },
+    });
     expect(result).toMatchObject({
       ok: false,
       reason: "INVALID_BETS",
@@ -121,7 +151,7 @@ describe("validatePredictionWrite (§2.2, §4)", () => {
     expect(
       validate({
         picks: { ...PICKS, dnf: "GHOST" },
-        allowedDriverIds: new Set(["LEC", "VER", "NOR", "STR"]),
+        allowedDriverIds: new Set(DRIVER_IDS),
       }),
     ).toMatchObject({ ok: false, reason: "UNKNOWN_DRIVER" });
   });

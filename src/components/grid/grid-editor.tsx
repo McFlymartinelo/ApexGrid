@@ -11,10 +11,12 @@ import { SESSION_RULES } from "@/lib/domain";
 import {
   EMPTY_PICKS,
   PODIUM_SLOTS,
-  hasCompletePodium,
+  POINTS_SLOTS,
+  hasCompleteGrid,
   selectDriverForBet,
   type DraftPicks,
 } from "@/lib/grid-picks";
+import { parseOddToCents } from "@/lib/odds";
 import { computePotentialScore } from "@/lib/scoring";
 import type {
   SavePredictionError,
@@ -29,6 +31,7 @@ import { Countdown } from "./countdown";
 import { DriverPicker } from "./driver-picker";
 import { JokerPanel } from "./joker-panel";
 import { LateSwapPanel } from "./late-swap-panel";
+import { PaddockSection } from "./paddock-section";
 import { ShareCardModal } from "./share-card-modal";
 import { StreakBanner } from "./streak-banner";
 import { Toast, type ToastMessage } from "@/components/ui/toast";
@@ -42,9 +45,10 @@ const SAVE_ERRORS: Record<SavePredictionError, string> = {
     "Le verrouillage est atteint : la grille n'a pas été enregistrée.",
   ODDS_NOT_PUBLISHED: "Les cotes de cette séance ne sont pas encore publiées.",
   INVALID_BETS: "Un pari envoyé n'est pas disponible pour cette séance.",
-  MISSING_PICKS: "Complète le podium avant d'enregistrer (P1, P2, P3).",
+  MISSING_PICKS:
+    "Complète toutes les positions avant d'enregistrer (P1 à P10 en course/sprint, P1 à P3 en qualifications).",
   DUPLICATE_PODIUM:
-    "Un pilote ne peut occuper qu'une seule place du podium.",
+    "Un pilote ne peut occuper qu'une seule place de la grille.",
   UNKNOWN_DRIVER: "Un pilote sélectionné n'est plus disponible cette saison.",
   MISSING_ODDS: "Une cote manque pour un pilote sélectionné.",
   INTERNAL: "Erreur serveur. Réessaie dans un instant.",
@@ -106,17 +110,56 @@ export function GridEditor({
     [session.score],
   );
 
-  const podiumComplete = hasCompletePodium(picks);
+  const gridComplete = hasCompleteGrid(session.type, picks);
   const dirty = JSON.stringify(picks) !== JSON.stringify(savedPicks);
   const otherBets = session.availableBets.filter(
     (bet) => bet === "pole" || bet === "fastest_lap" || bet === "dnf",
   );
+  const pointsZoneAvailable = session.availableBets.includes("p4");
 
   function selectDriver(driverExternalId: string) {
     if (!pickerBet) return;
     setPicks((current) =>
       selectDriverForBet(current, pickerBet, driverExternalId),
     );
+    setPickerBet(null);
+  }
+
+  /**
+   * Fills P1–P10 (or P1–P3 in qualifying) using the odds order: the shortest
+   * odd is the favourite and goes to P1. Existing fact bets are preserved.
+   */
+  function prefillFromOdds() {
+    const slots = pointsZoneAvailable
+      ? ([...PODIUM_SLOTS, ...POINTS_SLOTS] as const)
+      : PODIUM_SLOTS;
+    const oddField = pointsZoneAvailable ? "podiumOdd" : "poleOdd";
+
+    const ranked = view.drivers
+      .filter((driver) => driver.isActive)
+      .map((driver) => ({
+        driver,
+        odd: oddsByDriver.get(driver.externalId)?.[oddField] ?? null,
+      }))
+      .filter(
+        (entry): entry is { driver: (typeof view.drivers)[number]; odd: string } =>
+          entry.odd !== null,
+      )
+      .sort((a, b) => {
+        try {
+          return parseOddToCents(a.odd) - parseOddToCents(b.odd);
+        } catch {
+          return a.driver.fullName.localeCompare(b.driver.fullName, "fr");
+        }
+      });
+
+    setPicks((current) => {
+      const next: DraftPicks = { ...current };
+      slots.forEach((slot, index) => {
+        next[slot] = ranked[index]?.driver.externalId ?? null;
+      });
+      return next;
+    });
     setPickerBet(null);
   }
 
@@ -235,6 +278,50 @@ export function GridEditor({
         })}
       </section>
 
+      {pointsZoneAvailable && (
+        <section className="space-y-2.5 rounded-2xl border border-telemetry/20 bg-surface p-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-1">
+            <h2 className="font-mono text-[11px] font-bold uppercase tracking-[0.12em] text-telemetry">
+              Zone des points · P4 → P10
+            </h2>
+            <span className="font-mono text-[11px] text-textMuted">
+              Base 15 · exact 125 % · top 10 ±6 = 50 %
+            </span>
+          </div>
+          <div className="h-px w-full bg-gradient-to-r from-telemetry/40 via-borderSubtle to-transparent" />
+          {POINTS_SLOTS.map((bet) => {
+            const driverId = picks[bet];
+            const driver = driverId
+              ? driversByExternal.get(driverId)
+              : undefined;
+            const odd = driver
+              ? oddForBet(oddsByDriver.get(driver.externalId), bet)
+              : null;
+            const line = scoreByBet.get(bet);
+            const potentialLine = potential.lines.find(
+              (entry) => entry.bet === bet,
+            );
+
+            return (
+              <BetCard
+                key={bet}
+                bet={bet}
+                meta={betMetaFor(bet, session.type)}
+                driver={driver}
+                odd={odd}
+                points={
+                  scored ? (line?.points ?? 0) : (potentialLine?.points ?? 0)
+                }
+                outcome={line?.outcome}
+                scored={scored}
+                disabled={!editable}
+                onClick={() => setPickerBet(bet)}
+              />
+            );
+          })}
+        </section>
+      )}
+
       {otherBets.length > 0 && (
         <section className="space-y-2.5 rounded-2xl border border-borderSubtle bg-surface p-3.5">
           <div className="flex flex-wrap items-center justify-between gap-1">
@@ -278,6 +365,15 @@ export function GridEditor({
         </section>
       )}
 
+      {session.type === "RACE" && session.paddock && (
+        <PaddockSection
+          sessionId={session.id}
+          paddock={session.paddock}
+          drivers={view.drivers}
+          editable={editable}
+        />
+      )}
+
       <BreakdownPanel
         sessionType={session.type}
         potential={potential}
@@ -318,19 +414,20 @@ export function GridEditor({
             <button
               type="button"
               onClick={handleSave}
-              disabled={!podiumComplete || !dirty || saving}
+              disabled={!gridComplete || !dirty || saving}
               className="flex min-h-touch w-full items-center justify-center gap-2 rounded-xl bg-racingRed text-sm font-extrabold text-white transition hover:bg-[#c00500] disabled:opacity-50"
             >
               <Save className="h-4 w-4" aria-hidden="true" />
               {saving ? "Enregistrement…" : "Enregistrer ma grille"}
             </button>
 
-            {!podiumComplete && (
+            {!gridComplete && (
               <p className="text-[11px] text-amber-300">
-                Complète le podium (P1, P2, P3) pour enregistrer.
+                Complète toutes les positions ({pointsZoneAvailable ? "P1 à P10" : "P1 à P3"}) pour
+                enregistrer.
               </p>
             )}
-            {podiumComplete && !dirty && (
+            {gridComplete && !dirty && (
               <p className="text-[11px] text-textMuted">
                 Grille déjà enregistrée.
               </p>
@@ -361,6 +458,8 @@ export function GridEditor({
         odds={session.odds}
         picks={picks}
         onSelect={selectDriver}
+        onPrefill={prefillFromOdds}
+        prefilledSlots={pointsZoneAvailable ? 10 : 3}
         onClose={() => setPickerBet(null)}
       />
 

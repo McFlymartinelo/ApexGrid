@@ -5,17 +5,22 @@ import {
   closeAdvisoryLockClient,
   withAdvisoryLock,
 } from "@/lib/jobs/advisory-lock";
+import { runCircuitInsightsJob } from "@/lib/jobs/insights";
+import { runLiveJob } from "@/lib/jobs/live";
 import { runLockJob } from "@/lib/jobs/lock";
 import { purgeExpiredAuthData } from "@/lib/jobs/purge";
 import { runReminderJob } from "@/lib/jobs/reminders";
 import { runResultsJob } from "@/lib/jobs/results";
 import { syncCalendar } from "@/lib/sync/calendar-sync";
+import { syncStandings } from "@/lib/sync/standings-sync";
 
 const LOCKS = {
   calendar: 1001,
   lock: 1002,
   results: 1003,
   reminders: 1004,
+  insights: 1005,
+  live: 1006,
 } as const;
 
 async function calendarTask(): Promise<void> {
@@ -30,6 +35,29 @@ async function calendarTask(): Promise<void> {
     );
     for (const warning of result.warnings) {
       console.warn(`[worker] calendar warning: ${warning}`);
+    }
+
+    const standings = await syncStandings(result.seasonYear).catch(
+      (error: unknown) => {
+        console.warn(
+          `[worker] standings sync failed: ${
+            error instanceof Error ? error.message : "unknown error"
+          }`,
+        );
+        return null;
+      },
+    );
+    if (standings) {
+      if (standings.skipped) {
+        console.info(`[worker] standings skipped: ${standings.skipped}.`);
+      } else {
+        console.info(
+          `[worker] standings R${standings.round}: ${standings.drivers} driver(s), ${standings.constructors} constructor(s).`,
+        );
+      }
+      for (const warning of standings.warnings) {
+        console.warn(`[worker] standings warning: ${warning}`);
+      }
     }
 
     const purged = await purgeExpiredAuthData();
@@ -61,6 +89,37 @@ async function resultsTask(): Promise<void> {
   });
 }
 
+async function insightsTask(): Promise<void> {
+  await withAdvisoryLock(LOCKS.insights, "circuit insights", async () => {
+    const result = await runCircuitInsightsJob();
+    if (result.circuits > 0) {
+      console.info(
+        `[worker] circuit insights: ${result.refreshed}/${result.circuits} refreshed, ${result.failed} failed.`,
+      );
+    }
+  });
+}
+
+async function liveTask(): Promise<void> {
+  await withAdvisoryLock(LOCKS.live, "live replay", async () => {
+    const result = await runLiveJob();
+    if (result.skipped) return;
+    if (result.message) {
+      console.warn(`[worker] live replay ${result.sessionId}: ${result.message}`);
+      return;
+    }
+    if (result.done) {
+      console.info(`[worker] live replay finished for ${result.sessionId}.`);
+      return;
+    }
+    if (result.ingest) {
+      console.info(
+        `[worker] live replay ${result.sessionId}: ${result.ingest.health}, ${result.ingest.scored} score(s), ${result.ingest.leagues} league(s).`,
+      );
+    }
+  });
+}
+
 async function remindersTask(): Promise<void> {
   await withAdvisoryLock(LOCKS.reminders, "reminders", async () => {
     const result = await runReminderJob();
@@ -81,10 +140,12 @@ const tasks: ScheduledTask[] = [
   cron.schedule("* * * * *", lockTask, { timezone: "UTC" }),
   cron.schedule("*/15 * * * *", resultsTask, { timezone: "UTC" }),
   cron.schedule("*/15 * * * *", remindersTask, { timezone: "UTC" }),
+  cron.schedule("0 4 * * 1", insightsTask, { timezone: "UTC" }),
+  cron.schedule("*/15 * * * *", liveTask, { timezone: "UTC" }),
 ];
 
 console.info(
-  "[worker] started — calendar daily 03:00 UTC, lock every minute, results/reminders every 15 min.",
+  "[worker] started — calendar daily 03:00 UTC, lock every minute, results/reminders/live replay every 15 min, circuit insights weekly (Monday 04:00 UTC).",
 );
 
 // Catch up on a fresh install (calendar) and on sessions that may have locked

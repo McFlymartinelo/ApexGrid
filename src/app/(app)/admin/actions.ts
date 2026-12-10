@@ -7,12 +7,14 @@ import { z } from "zod";
 import { isAdminViewer } from "@/lib/auth/current-user";
 import { getDb } from "@/lib/db";
 import {
+  circuitInsights,
   driverOdds,
   drivers,
   grandsPrix,
   seasons,
   sessions,
 } from "@/lib/db/schema";
+import { refreshCircuitInsights } from "@/lib/insights-service";
 import { devToolsEnabled } from "@/lib/flags";
 import { fetchJolpica } from "@/lib/jolpica/client";
 import {
@@ -27,14 +29,25 @@ import {
 import { refundJokersForCancelledSession } from "@/lib/jokers-service";
 import { processSessionResults } from "@/lib/results/fetch-service";
 import {
+  formatResyncMessage,
+  resyncDriversAndResults,
+} from "@/lib/sync/resync";
+import {
   finalizeSession,
+  getLatestStoredResult,
   recalculateSessionScores,
   storeSessionResult,
 } from "@/lib/results/service";
 import {
   buildManualResultPayload,
+  hashResultPayload,
   type ManualResultInput,
+  type StoredResultPayload,
 } from "@/lib/results/types";
+import {
+  ensurePaddockDuelForSession,
+  overridePaddockDuel,
+} from "@/lib/paddock-service";
 import type {
   AdminActionError,
   AdminActionResult,
@@ -67,6 +80,28 @@ function revalidateAll(): void {
   revalidatePath("/gp");
   revalidatePath("/grid");
   revalidatePath("/leagues");
+}
+
+/**
+ * V2 Lot A — a duel is generated with the RACE odds. Never blocks the odds
+ * operation: an admin can still set the duel manually before publication.
+ */
+async function ensureDuelAfterOdds(
+  sessionId: string,
+  sessionType: string,
+): Promise<void> {
+  if (sessionType !== "RACE") return;
+  try {
+    const result = await ensurePaddockDuelForSession(sessionId);
+    if (!result.created && result.reason !== "EXISTS") {
+      console.warn(`[admin] Paddock duel not generated: ${result.reason}.`);
+    }
+  } catch (error) {
+    console.error(
+      "[admin] Paddock duel generation failed:",
+      error instanceof Error ? error.message : "unknown error",
+    );
+  }
 }
 
 const sessionIdSchema = z.string().uuid();
@@ -224,6 +259,7 @@ export async function generateOddsAction(
       }
     });
 
+    await ensureDuelAfterOdds(sessionId, session.type);
     revalidateAll();
     return { ok: true, message: "Cotes par défaut générées." };
   } catch (error) {
@@ -346,6 +382,7 @@ export async function saveOddsAction(input: {
       }
     });
 
+    await ensureDuelAfterOdds(parsed.data.sessionId, session.type);
     revalidateAll();
     return { ok: true, message: "Cotes enregistrées." };
   } catch (error) {
@@ -369,6 +406,9 @@ export async function publishOddsAction(
     if (session.oddsPublishedAt) {
       return { ok: false, error: "ODDS_PUBLISHED" };
     }
+
+    // The duel must exist before the session becomes OPEN (frozen afterwards).
+    await ensureDuelAfterOdds(sessionId, session.type);
 
     const db = getDb();
     const activeDrivers = await db
@@ -562,6 +602,279 @@ export async function saveManualResultAction(input: {
   }
 }
 
+const safetyCarResultSchema = z.object({
+  sessionId: z.string().uuid(),
+  safetyCarDeployed: z.boolean(),
+});
+
+/**
+ * V2 Lot A §2.4 — manual Safety-Car result when OpenF1 cannot resolve it.
+ * Stored inside the latest result payload with `source: "MANUAL"`; the worker
+ * preserves it on the next refresh.
+ */
+export async function setSafetyCarResultAction(input: {
+  sessionId: string;
+  safetyCarDeployed: boolean;
+}): Promise<AdminActionResult> {
+  if (!(await authorized())) {
+    return { ok: false, error: "UNAUTHORIZED" };
+  }
+
+  const parsed = safetyCarResultSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "INVALID_INPUT" };
+
+  try {
+    const session = await loadSession(parsed.data.sessionId);
+    if (!session) return { ok: false, error: "SESSION_NOT_FOUND" };
+    if (session.type !== "RACE") {
+      return {
+        ok: false,
+        error: "INVALID_INPUT",
+        message: "Le pari Safety Car ne concerne que la course.",
+      };
+    }
+
+    const latest = await getLatestStoredResult(parsed.data.sessionId);
+    if (!latest) {
+      return {
+        ok: false,
+        error: "NO_RESULT",
+        message: "Récupère d'abord le classement officiel de la course.",
+      };
+    }
+
+    const payload: StoredResultPayload = {
+      ...latest.payload,
+      events: {
+        safetyCarDeployed: parsed.data.safetyCarDeployed,
+        source: "MANUAL",
+      },
+    };
+
+    await storeSessionResult({
+      sessionId: parsed.data.sessionId,
+      payload,
+      source: latest.source,
+      hash: hashResultPayload(payload),
+    });
+
+    const recalculated = await recalculateSessionScores(
+      parsed.data.sessionId,
+      session.status === "FINAL"
+        ? { allowFinal: true, reopenFinal: true, reason: "ADMIN_REOPEN" }
+        : {},
+    );
+
+    revalidateAll();
+
+    if (!recalculated.ok && recalculated.reason === "INCOMPLETE") {
+      return {
+        ok: false,
+        error: "INCOMPLETE",
+        message:
+          "Safety Car enregistrée, mais une autre donnée manque encore (pole/meilleur tour/cotes).",
+      };
+    }
+    if (!recalculated.ok && recalculated.reason !== "SESSION_FINAL") {
+      return {
+        ok: false,
+        error: "INTERNAL",
+        message: recalculated.reason,
+      };
+    }
+
+    return {
+      ok: true,
+      message: "Résultat Safety Car enregistré et scores recalculés.",
+    };
+  } catch (error) {
+    return failure(error);
+  }
+}
+
+const paddockDuelSchema = z.object({
+  sessionId: z.string().uuid(),
+  driverAExternalId: z.string().min(1).max(64),
+  driverBExternalId: z.string().min(1).max(64),
+});
+
+/** V2 Lot A §2.4 — admin override of the teammate duel before publication. */
+export async function setPaddockDuelAction(input: {
+  sessionId: string;
+  driverAExternalId: string;
+  driverBExternalId: string;
+}): Promise<AdminActionResult> {
+  if (!(await authorized())) {
+    return { ok: false, error: "UNAUTHORIZED" };
+  }
+
+  const parsed = paddockDuelSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "INVALID_INPUT" };
+
+  try {
+    const result = await overridePaddockDuel(parsed.data);
+    if (!result.ok) {
+      return {
+        ok: false,
+        error:
+          result.reason === "SESSION_NOT_FOUND"
+            ? "SESSION_NOT_FOUND"
+            : result.reason === "ODDS_PUBLISHED"
+              ? "ODDS_PUBLISHED"
+              : "INVALID_INPUT",
+        message: result.message ?? result.reason,
+      };
+    }
+
+    revalidateAll();
+    return { ok: true, message: "Duel Paddock enregistré." };
+  } catch (error) {
+    return failure(error);
+  }
+}
+
+const gridPenaltySchema = z.object({
+  driverExternalId: z.string().min(1).max(64),
+  label: z.string().trim().min(1).max(120),
+});
+
+const gridPenaltiesInputSchema = z.object({
+  sessionId: z.string().uuid(),
+  penalties: z.array(gridPenaltySchema).max(30),
+});
+
+/** V2 Lot A §2.4 — known grid penalties shown in the circuit context drawer. */
+export async function saveCircuitGridPenaltiesAction(input: {
+  sessionId: string;
+  penalties: { driverExternalId: string; label: string }[];
+}): Promise<AdminActionResult> {
+  if (!(await authorized())) {
+    return { ok: false, error: "UNAUTHORIZED" };
+  }
+
+  const parsed = gridPenaltiesInputSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "INVALID_INPUT" };
+
+  try {
+    const session = await loadSession(parsed.data.sessionId);
+    if (!session) return { ok: false, error: "SESSION_NOT_FOUND" };
+
+    const db = getDb();
+    const [grandPrix] = await db
+      .select({ circuitExternalId: grandsPrix.circuitExternalId })
+      .from(grandsPrix)
+      .where(eq(grandsPrix.id, session.grandPrixId))
+      .limit(1);
+    if (!grandPrix?.circuitExternalId) {
+      return {
+        ok: false,
+        error: "INVALID_INPUT",
+        message: "Ce Grand Prix n'a pas d'identifiant de circuit.",
+      };
+    }
+
+    const activeDrivers = await db
+      .select({ externalId: drivers.externalId })
+      .from(drivers)
+      .where(
+        and(
+          eq(drivers.seasonId, session.seasonId),
+          eq(drivers.isActive, true),
+        ),
+      );
+    const known = new Set(activeDrivers.map((driver) => driver.externalId));
+
+    const deduped = new Map<
+      string,
+      { driverExternalId: string; label: string }
+    >();
+    for (const penalty of parsed.data.penalties) {
+      if (!known.has(penalty.driverExternalId)) {
+        return {
+          ok: false,
+          error: "INVALID_INPUT",
+          message: `Pilote inconnu : ${penalty.driverExternalId}.`,
+        };
+      }
+      deduped.set(penalty.driverExternalId, penalty);
+    }
+    const penalties = [...deduped.values()];
+    const now = new Date();
+
+    await db
+      .insert(circuitInsights)
+      .values({
+        circuitKey: grandPrix.circuitExternalId,
+        knownGridPenaltiesJson: penalties,
+        updatedAtUtc: now,
+      })
+      .onConflictDoUpdate({
+        target: circuitInsights.circuitKey,
+        set: {
+          knownGridPenaltiesJson: penalties,
+          updatedAtUtc: now,
+        },
+      });
+
+    revalidateAll();
+    return {
+      ok: true,
+      message: `${penalties.length} pénalité(s) enregistrée(s).`,
+    };
+  } catch (error) {
+    return failure(error);
+  }
+}
+
+/** Manual refresh of the selected circuit (winners + Safety-Car rate). */
+export async function refreshCircuitInsightsAction(
+  sessionId: string,
+): Promise<AdminActionResult> {
+  if (!(await authorized())) {
+    return { ok: false, error: "UNAUTHORIZED" };
+  }
+  if (!sessionIdSchema.safeParse(sessionId).success) {
+    return { ok: false, error: "INVALID_INPUT" };
+  }
+
+  try {
+    const session = await loadSession(sessionId);
+    if (!session) return { ok: false, error: "SESSION_NOT_FOUND" };
+
+    const db = getDb();
+    const [grandPrix] = await db
+      .select({ circuitExternalId: grandsPrix.circuitExternalId })
+      .from(grandsPrix)
+      .where(eq(grandsPrix.id, session.grandPrixId))
+      .limit(1);
+    if (!grandPrix?.circuitExternalId) {
+      return {
+        ok: false,
+        error: "INVALID_INPUT",
+        message: "Ce Grand Prix n'a pas d'identifiant de circuit.",
+      };
+    }
+
+    const result = await refreshCircuitInsights(grandPrix.circuitExternalId);
+    revalidateAll();
+
+    if (result.error) {
+      return {
+        ok: false,
+        error: "INTERNAL",
+        message: `Insights indisponibles : ${result.error}`,
+      };
+    }
+
+    return {
+      ok: true,
+      message: `Insights rafraîchis : ${result.winners} vainqueur(s), ${result.safetyCarEditions} édition(s) avec OpenF1.`,
+    };
+  } catch (error) {
+    return failure(error);
+  }
+}
+
 export async function forceRecalcAction(
   sessionId: string,
 ): Promise<AdminActionResult> {
@@ -728,6 +1041,25 @@ export async function setFinalAction(
     if (!done) return { ok: false, error: "SESSION_NOT_FOUND" };
     revalidateAll();
     return { ok: true, message: "Séance passée en FINAL." };
+  } catch (error) {
+    return failure(error);
+  }
+}
+
+/**
+ * Repairs driver identifiers (notably `verstappen` → `max_verstappen`),
+ * re-imports every stored result of the season and recalculates the scores.
+ * This is the retroactive fix for an already imported race such as R23.
+ */
+export async function resyncDriversAndResultsAction(): Promise<AdminActionResult> {
+  if (!(await authorized())) {
+    return { ok: false, error: "UNAUTHORIZED" };
+  }
+
+  try {
+    const result = await resyncDriversAndResults();
+    revalidateAll();
+    return { ok: true, message: formatResyncMessage(result) };
   } catch (error) {
     return failure(error);
   }

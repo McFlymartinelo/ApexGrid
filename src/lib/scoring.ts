@@ -1,13 +1,22 @@
 import type { OfficialSessionResult } from "./classification";
 import {
+  PADDOCK_CONSTANTS,
   SESSION_BETS,
   SCORING_CONSTANTS,
   SCORING_PERCENTAGES,
   STREAK_PERCENTAGES,
   type BetKey,
+  type PaddockBetKey,
+  type PaddockDnfBucket,
   type SessionType,
 } from "./domain";
 import { parseOddToCents } from "./odds";
+import {
+  paddockRarityBonus,
+  type PaddockDnfBucketResolution,
+  type PaddockDuelResolution,
+  type PaddockSafetyCarResolution,
+} from "./paddock";
 import { streakMultiplierPct } from "./streak";
 
 /* -------------------------------------------------------------------------- */
@@ -18,6 +27,14 @@ export type PredictionPicks = {
   p1: string | null;
   p2: string | null;
   p3: string | null;
+  /** Top 10 extension; optional for backward compatibility (V1 rows). */
+  p4?: string | null;
+  p5?: string | null;
+  p6?: string | null;
+  p7?: string | null;
+  p8?: string | null;
+  p9?: string | null;
+  p10?: string | null;
   pole: string | null;
   fastest_lap: string | null;
   dnf: string | null;
@@ -34,15 +51,18 @@ export type DriverOdds = {
 export type ScoreOutcome =
   | "EXACT_POSITION"
   | "OTHER_PODIUM_POSITION"
+  | "TOP10_CONSOLATION"
+  | "OTHER_TOP10_POSITION"
   | "WIN"
   | "MISS"
   | "LOSS"
+  | "VOID"
   | "NOT_PREDICTED"
   | "PENDING_RESULT"
   | "MISSING_ODDS";
 
 export type ScoreBreakdownLine = {
-  bet: BetKey;
+  bet: BetKey | PaddockBetKey;
   driverExternalId: string | null;
   /** Original DB string, kept for display and audit. */
   odd: string | null;
@@ -55,6 +75,10 @@ export type ScoreBreakdownLine = {
   shieldApplied?: boolean;
   /** V1.5 §3.3 — driver replaced by the late swap on this podium slot. */
   swappedFromDriverExternalId?: string | null;
+  /** V2 Lot A §2.3 — integer share (%) of the same answer among all players. */
+  sharePct?: number;
+  /** V2 Lot A §2.3 — rarity bonus applied to the Paddock base (0–10). */
+  rarityBonus?: number;
 };
 
 /** V1.5 §1.2 — jokers affecting the pure scoring chain. */
@@ -80,6 +104,30 @@ export type ScoringOptions = {
      */
     streakBefore?: number;
     lateSwap?: LateSwapApplied;
+  };
+};
+
+/** V2 Lot A — answers stored in `paddock_picks` (all optional). */
+export type PaddockScoringPicks = {
+  duelDriverExternalId: string | null;
+  safetyCarDeployed: boolean | null;
+  dnfBucket: PaddockDnfBucket | null;
+};
+
+/** V2 Lot A §2.3 — Paddock lines appended to the regular scoring chain. */
+export type PaddockScoringInput = {
+  picks: PaddockScoringPicks;
+  duel: PaddockDuelResolution;
+  safetyCar: PaddockSafetyCarResolution;
+  dnfBucket: PaddockDnfBucketResolution;
+  /**
+   * Global share (integer 0–100) of the answer given by this player, per
+   * question. Required only for questions the player answered.
+   */
+  sharesPct: {
+    duel: number | null;
+    safetyCar: number | null;
+    dnfBucket: number | null;
   };
 };
 
@@ -131,6 +179,8 @@ export type ScorePredictionInput = {
   picks: PredictionPicks;
   odds: readonly DriverOdds[];
   result: OfficialSessionResult;
+  /** V2 Lot A — optional so V1/V1.5 callers stay unchanged. */
+  paddock?: PaddockScoringInput;
 };
 
 /* -------------------------------------------------------------------------- */
@@ -166,15 +216,27 @@ export function computePoints(
 }
 
 const PODIUM_BASE = SCORING_CONSTANTS.BASE_PODIUM_POINTS;
+const TOP10_BASE = SCORING_CONSTANTS.BASE_TOP10_POINTS;
 const POLE_BASE = SCORING_CONSTANTS.BASE_POLE_POINTS;
 const FASTEST_LAP_BASE = SCORING_CONSTANTS.BASE_FASTEST_LAP_POINTS;
 const DNF_BASE = SCORING_CONSTANTS.BASE_DNF_POINTS;
 
-const PODIUM_SLOTS = [
-  { bet: "p1", index: 0 },
-  { bet: "p2", index: 1 },
-  { bet: "p3", index: 2 },
-] as const satisfies readonly { bet: BetKey; index: 0 | 1 | 2 }[];
+const POSITION_SLOTS = [
+  { bet: "p1", position: 1, basePoints: PODIUM_BASE },
+  { bet: "p2", position: 2, basePoints: PODIUM_BASE },
+  { bet: "p3", position: 3, basePoints: PODIUM_BASE },
+  { bet: "p4", position: 4, basePoints: TOP10_BASE },
+  { bet: "p5", position: 5, basePoints: TOP10_BASE },
+  { bet: "p6", position: 6, basePoints: TOP10_BASE },
+  { bet: "p7", position: 7, basePoints: TOP10_BASE },
+  { bet: "p8", position: 8, basePoints: TOP10_BASE },
+  { bet: "p9", position: 9, basePoints: TOP10_BASE },
+  { bet: "p10", position: 10, basePoints: TOP10_BASE },
+] as const satisfies readonly {
+  bet: BetKey;
+  position: number;
+  basePoints: number;
+}[];
 
 /* -------------------------------------------------------------------------- */
 /* Engine                                                                     */
@@ -187,6 +249,10 @@ export function scorePrediction(
   const { sessionType, picks, result } = input;
   const v15 = options.v15;
   const jokers = v15?.jokers ?? {};
+
+  if (input.paddock && sessionType !== "RACE") {
+    throw new Error("Paddock scoring is only available for RACE.");
+  }
 
   if (result.sessionType !== sessionType) {
     throw new Error(
@@ -223,88 +289,125 @@ export function scorePrediction(
     result.podium[1] !== null &&
     result.podium[2] !== null;
 
-  // --- Podium: exact position (125%) or other podium spot (60%) -----------
-  for (const { bet, index } of PODIUM_SLOTS) {
-    const driverId = picks[bet];
+  // --- P1–P10: podium (base 25) and points zone (base 15) -----------------
+  for (const { bet, position, basePoints } of POSITION_SLOTS) {
+    if (!SESSION_BETS[sessionType].includes(bet)) continue;
+
+    const driverId = picks[bet] ?? null;
 
     if (!driverId) {
-      pushLine({
-        bet,
-        driverExternalId: null,
-        odd: null,
-        basePoints: PODIUM_BASE,
-        percentage: null,
-        points: 0,
-        outcome: "NOT_PREDICTED",
-      });
+      pushLine(emptyLine(bet, basePoints));
       continue;
     }
 
     const odd = oddsByDriver.get(driverId)?.podiumOdd ?? null;
     if (!odd) {
-      pushLine({
-        bet,
-        driverExternalId: driverId,
-        odd: null,
-        basePoints: PODIUM_BASE,
-        percentage: null,
-        points: 0,
-        outcome: "MISSING_ODDS",
-      });
+      pushLine(missingOddsLine(bet, driverId, basePoints));
       continue;
     }
 
-    if (!podiumAvailable) {
-      pushLine({
-        bet,
-        driverExternalId: driverId,
-        odd,
-        basePoints: PODIUM_BASE,
-        percentage: null,
-        points: 0,
-        outcome: "PENDING_RESULT",
-      });
-      continue;
-    }
+    const actualPosition = result.positionsByDriver[driverId] ?? null;
 
-    if (result.podium[index] === driverId) {
-      pushLine({
-        bet,
-        driverExternalId: driverId,
-        odd,
-        basePoints: PODIUM_BASE,
-        percentage: SCORING_PERCENTAGES.PODIUM_EXACT,
-        points: computePoints(
-          PODIUM_BASE,
+    if (position <= 3) {
+      if (!podiumAvailable) {
+        pushLine(pendingLine(bet, driverId, odd, basePoints));
+        continue;
+      }
+
+      if (actualPosition === position) {
+        pushLine({
+          bet,
+          driverExternalId: driverId,
           odd,
-          SCORING_PERCENTAGES.PODIUM_EXACT,
+          basePoints,
+          percentage: SCORING_PERCENTAGES.PODIUM_EXACT,
+          points: computePoints(
+            basePoints,
+            odd,
+            SCORING_PERCENTAGES.PODIUM_EXACT,
+          ),
+          outcome: "EXACT_POSITION",
+        });
+      } else if (result.podium.includes(driverId)) {
+        pushLine({
+          bet,
+          driverExternalId: driverId,
+          odd,
+          basePoints,
+          percentage: SCORING_PERCENTAGES.PODIUM_OTHER_POSITION,
+          points: computePoints(
+            basePoints,
+            odd,
+            SCORING_PERCENTAGES.PODIUM_OTHER_POSITION,
+          ),
+          outcome: "OTHER_PODIUM_POSITION",
+        });
+      } else if (
+        actualPosition !== null &&
+        actualPosition >= 4 &&
+        actualPosition <= 10
+      ) {
+        // Podium pick that finishes in the points: small consolation.
+        pushLine({
+          bet,
+          driverExternalId: driverId,
+          odd,
+          basePoints,
+          percentage: SCORING_PERCENTAGES.PODIUM_TOP10_CONSOLATION,
+          points: computePoints(
+            basePoints,
+            odd,
+            SCORING_PERCENTAGES.PODIUM_TOP10_CONSOLATION,
+          ),
+          outcome: "TOP10_CONSOLATION",
+        });
+      } else {
+        pushLine(missLine(bet, driverId, odd, basePoints));
+      }
+      continue;
+    }
+
+    // P4–P10: exact position, or another top-10 spot within ±6 ranks.
+    if (!result.classificationAvailable) {
+      pushLine(pendingLine(bet, driverId, odd, basePoints));
+      continue;
+    }
+
+    if (actualPosition === position) {
+      pushLine({
+        bet,
+        driverExternalId: driverId,
+        odd,
+        basePoints,
+        percentage: SCORING_PERCENTAGES.TOP10_EXACT,
+        points: computePoints(
+          basePoints,
+          odd,
+          SCORING_PERCENTAGES.TOP10_EXACT,
         ),
         outcome: "EXACT_POSITION",
       });
-    } else if (result.podium.includes(driverId)) {
+    } else if (
+      actualPosition !== null &&
+      actualPosition >= 1 &&
+      actualPosition <= 10 &&
+      Math.abs(actualPosition - position) <= 6
+    ) {
       pushLine({
         bet,
         driverExternalId: driverId,
         odd,
-        basePoints: PODIUM_BASE,
-        percentage: SCORING_PERCENTAGES.PODIUM_OTHER_POSITION,
+        basePoints,
+        percentage: SCORING_PERCENTAGES.TOP10_OTHER_POSITION,
         points: computePoints(
-          PODIUM_BASE,
+          basePoints,
           odd,
-          SCORING_PERCENTAGES.PODIUM_OTHER_POSITION,
+          SCORING_PERCENTAGES.TOP10_OTHER_POSITION,
         ),
-        outcome: "OTHER_PODIUM_POSITION",
+        outcome: "OTHER_TOP10_POSITION",
       });
     } else {
-      pushLine({
-        bet,
-        driverExternalId: driverId,
-        odd,
-        basePoints: PODIUM_BASE,
-        percentage: null,
-        points: 0,
-        outcome: "MISS",
-      });
+      pushLine(missLine(bet, driverId, odd, basePoints));
     }
   }
 
@@ -393,11 +496,25 @@ export function scorePrediction(
     }
   }
 
+  // --- V2 Lot A §2.3: Paddock lines (subtotal, then DRS / streak) ---------
+  if (input.paddock) {
+    for (const line of buildPaddockLines(input.paddock)) {
+      pushLine(line);
+    }
+  }
+
   // --- V1.5 §1.1 step 3: DNF shield on podium lines ----------------------
   if (jokers.dnfShield) {
     for (const line of lines) {
       if (!isPodiumBet(line.bet)) continue;
-      if (line.outcome !== "MISS") continue;
+      // The shield replaces a miss, including the small 25 % top-10
+      // consolation, with 50 % of the podium base.
+      if (
+        line.outcome !== "MISS" &&
+        line.outcome !== "TOP10_CONSOLATION"
+      ) {
+        continue;
+      }
       if (!line.driverExternalId || !line.odd) continue;
       if (!result.nonFinishers.includes(line.driverExternalId)) continue;
 
@@ -407,6 +524,7 @@ export function scorePrediction(
         SCORING_PERCENTAGES.DNF_SHIELD,
       );
       line.percentage = SCORING_PERCENTAGES.DNF_SHIELD;
+      line.outcome = "MISS";
       line.shieldApplied = true;
     }
   }
@@ -485,8 +603,141 @@ export function applyScoreMultipliers(
   return Math.round((subtotal * drsFactor * streakPercentage) / 100);
 }
 
-function isPodiumBet(bet: BetKey): bet is "p1" | "p2" | "p3" {
+function isPodiumBet(bet: BetKey | PaddockBetKey): bet is "p1" | "p2" | "p3" {
   return bet === "p1" || bet === "p2" || bet === "p3";
+}
+
+/* -------------------------------------------------------------------------- */
+/* V2 Lot A — Paddock lines (§2.3)                                            */
+/* -------------------------------------------------------------------------- */
+
+/** Adds the three Paddock lines; they join the subtotal like any other bet. */
+function buildPaddockLines(input: PaddockScoringInput): ScoreBreakdownLine[] {
+  const lines: ScoreBreakdownLine[] = [];
+  const { picks, sharesPct } = input;
+
+  // --- Teammate duel -----------------------------------------------------
+  if (picks.duelDriverExternalId === null) {
+    lines.push(emptyLine("PADDOCK_DUEL", PADDOCK_CONSTANTS.BASE_POINTS));
+  } else if (input.duel.status === "PENDING") {
+    lines.push(
+      paddockPendingLine("PADDOCK_DUEL", picks.duelDriverExternalId),
+    );
+  } else if (input.duel.status === "VOID") {
+    lines.push(
+      paddockVoidLine(
+        "PADDOCK_DUEL",
+        picks.duelDriverExternalId,
+        sharesPct.duel,
+      ),
+    );
+  } else {
+    lines.push(
+      paddockResolvedLine(
+        "PADDOCK_DUEL",
+        picks.duelDriverExternalId,
+        input.duel.winnerDriverExternalId === picks.duelDriverExternalId,
+        requirePaddockShare(sharesPct.duel, "PADDOCK_DUEL"),
+      ),
+    );
+  }
+
+  // --- Safety Car --------------------------------------------------------
+  if (picks.safetyCarDeployed === null) {
+    lines.push(emptyLine("PADDOCK_SAFETY_CAR", PADDOCK_CONSTANTS.BASE_POINTS));
+  } else if (input.safetyCar.status === "PENDING") {
+    lines.push(paddockPendingLine("PADDOCK_SAFETY_CAR", null));
+  } else {
+    lines.push(
+      paddockResolvedLine(
+        "PADDOCK_SAFETY_CAR",
+        null,
+        picks.safetyCarDeployed === input.safetyCar.deployed,
+        requirePaddockShare(sharesPct.safetyCar, "PADDOCK_SAFETY_CAR"),
+      ),
+    );
+  }
+
+  // --- DNF bucket --------------------------------------------------------
+  if (picks.dnfBucket === null) {
+    lines.push(emptyLine("PADDOCK_DNF_BUCKET", PADDOCK_CONSTANTS.BASE_POINTS));
+  } else if (input.dnfBucket.status === "PENDING") {
+    lines.push(paddockPendingLine("PADDOCK_DNF_BUCKET", null));
+  } else {
+    lines.push(
+      paddockResolvedLine(
+        "PADDOCK_DNF_BUCKET",
+        null,
+        picks.dnfBucket === input.dnfBucket.bucket,
+        requirePaddockShare(sharesPct.dnfBucket, "PADDOCK_DNF_BUCKET"),
+      ),
+    );
+  }
+
+  return lines;
+}
+
+function requirePaddockShare(
+  sharePct: number | null,
+  bet: PaddockBetKey,
+): number {
+  if (sharePct === null) {
+    throw new Error(`Missing rarity share for ${bet}.`);
+  }
+  return sharePct;
+}
+
+function paddockResolvedLine(
+  bet: PaddockBetKey,
+  driverExternalId: string | null,
+  won: boolean,
+  sharePct: number,
+): ScoreBreakdownLine {
+  const rarityBonus = paddockRarityBonus(sharePct);
+
+  return {
+    bet,
+    driverExternalId,
+    odd: null,
+    basePoints: PADDOCK_CONSTANTS.BASE_POINTS,
+    percentage: null,
+    points: won ? PADDOCK_CONSTANTS.BASE_POINTS + rarityBonus : 0,
+    outcome: won ? "WIN" : "LOSS",
+    sharePct,
+    rarityBonus,
+  };
+}
+
+function paddockPendingLine(
+  bet: PaddockBetKey,
+  driverExternalId: string | null,
+): ScoreBreakdownLine {
+  return {
+    bet,
+    driverExternalId,
+    odd: null,
+    basePoints: PADDOCK_CONSTANTS.BASE_POINTS,
+    percentage: null,
+    points: 0,
+    outcome: "PENDING_RESULT",
+  };
+}
+
+function paddockVoidLine(
+  bet: PaddockBetKey,
+  driverExternalId: string | null,
+  sharePct: number | null,
+): ScoreBreakdownLine {
+  return {
+    bet,
+    driverExternalId,
+    odd: null,
+    basePoints: PADDOCK_CONSTANTS.BASE_POINTS,
+    percentage: null,
+    points: 0,
+    outcome: "VOID",
+    ...(sharePct !== null ? { sharePct } : {}),
+  };
 }
 
 /* -------------------------------------------------------------------------- */
@@ -502,24 +753,15 @@ const POTENTIAL_BETS: readonly {
     "podiumOdd" | "poleOdd" | "fastestLapOdd" | "dnfOdd"
   >;
 }[] = [
-  {
-    bet: "p1",
-    basePoints: PODIUM_BASE,
-    percentage: SCORING_PERCENTAGES.PODIUM_EXACT,
-    oddField: "podiumOdd",
-  },
-  {
-    bet: "p2",
-    basePoints: PODIUM_BASE,
-    percentage: SCORING_PERCENTAGES.PODIUM_EXACT,
-    oddField: "podiumOdd",
-  },
-  {
-    bet: "p3",
-    basePoints: PODIUM_BASE,
-    percentage: SCORING_PERCENTAGES.PODIUM_EXACT,
-    oddField: "podiumOdd",
-  },
+  ...POSITION_SLOTS.map((slot) => ({
+    bet: slot.bet,
+    basePoints: slot.basePoints,
+    percentage:
+      slot.position <= 3
+        ? SCORING_PERCENTAGES.PODIUM_EXACT
+        : SCORING_PERCENTAGES.TOP10_EXACT,
+    oddField: "podiumOdd" as const,
+  })),
   {
     bet: "pole",
     basePoints: POLE_BASE,
@@ -588,7 +830,10 @@ export function computePotentialScore(input: {
 /* Line helpers                                                               */
 /* -------------------------------------------------------------------------- */
 
-function emptyLine(bet: BetKey, basePoints: number): ScoreBreakdownLine {
+function emptyLine(
+  bet: BetKey | PaddockBetKey,
+  basePoints: number,
+): ScoreBreakdownLine {
   return {
     bet,
     driverExternalId: null,
@@ -630,6 +875,23 @@ function pendingLine(
     percentage: null,
     points: 0,
     outcome: "PENDING_RESULT",
+  };
+}
+
+function missLine(
+  bet: BetKey,
+  driverExternalId: string,
+  odd: string,
+  basePoints: number,
+): ScoreBreakdownLine {
+  return {
+    bet,
+    driverExternalId,
+    odd,
+    basePoints,
+    percentage: null,
+    points: 0,
+    outcome: "MISS",
   };
 }
 

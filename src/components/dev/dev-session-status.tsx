@@ -9,6 +9,7 @@ import type { SessionStatus } from "@/lib/domain";
 const STATUSES: readonly SessionStatus[] = [
   "OPEN",
   "LOCKED",
+  "LIVE",
   "PROVISIONAL",
   "FINAL",
 ];

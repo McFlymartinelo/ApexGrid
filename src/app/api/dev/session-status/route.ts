@@ -12,7 +12,7 @@ import { computeRevealAtUtc } from "@/lib/session-status";
 
 const bodySchema = z.object({
   sessionId: z.string().uuid(),
-  status: z.enum(["OPEN", "LOCKED", "PROVISIONAL", "FINAL"]),
+  status: z.enum(["OPEN", "LOCKED", "LIVE", "PROVISIONAL", "FINAL"]),
 });
 
 /**

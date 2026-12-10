@@ -109,6 +109,8 @@ export type OfficialSessionResult = {
   fastestLapWinnerDriverId: string | null;
   /** Drivers classified DNF, DNS or DSQ. */
   nonFinishers: readonly string[];
+  /** Official position (1-based) per driver; null when unclassified. */
+  positionsByDriver: Readonly<Record<string, number | null>>;
   /** V1.5 §3.4 — normalised category per driver. */
   categoriesByDriver: Readonly<Record<string, ClassificationCategory>>;
   /** V1.5 §3.4 — laps completed per driver (null when unknown). */
@@ -167,8 +169,16 @@ export function buildOfficialSessionResult(
   const unknownStatuses = new Set<string>();
   const categoriesByDriver: Record<string, ClassificationCategory> = {};
   const lapsCompletedByDriver: Record<string, number | null> = {};
+  const positionsByDriver: Record<string, number | null> = {};
 
   for (const row of rows) {
+    positionsByDriver[row.driverExternalId] =
+      row.position !== null &&
+      Number.isInteger(row.position) &&
+      row.position >= 1
+        ? row.position
+        : null;
+
     const category = classifyStatus(row.status);
     categoriesByDriver[row.driverExternalId] = category;
     lapsCompletedByDriver[row.driverExternalId] =
@@ -213,6 +223,7 @@ export function buildOfficialSessionResult(
     fastestLapAvailable,
     fastestLapWinnerDriverId: fastestLapWinner,
     nonFinishers,
+    positionsByDriver,
     categoriesByDriver,
     lapsCompletedByDriver,
     classificationAvailable: rows.length > 0,

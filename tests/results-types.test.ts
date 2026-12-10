@@ -62,6 +62,40 @@ describe("hashResultPayload", () => {
     expect(parseStoredResultPayload({ rows: "nope" })).toBeNull();
     expect(parseStoredResultPayload(null)).toBeNull();
   });
+
+  it("keeps legacy hashes stable and changes once events resolve", () => {
+    const legacy = payload([row("LEC", 1), row("VER", 2)]);
+
+    expect(hashResultPayload({ ...legacy, events: null })).toBe(
+      hashResultPayload(legacy),
+    );
+
+    const resolved: StoredResultPayload = {
+      ...legacy,
+      events: { safetyCarDeployed: true, source: "OPENF1" },
+    };
+    expect(hashResultPayload(resolved)).not.toBe(hashResultPayload(legacy));
+    expect(
+      hashResultPayload({
+        ...resolved,
+        events: { safetyCarDeployed: false, source: "MANUAL" },
+      }),
+    ).not.toBe(hashResultPayload(resolved));
+  });
+
+  it("parses the V2 events block and defaults it to null", () => {
+    const valid = payload([row("LEC", 1)]);
+    expect(parseStoredResultPayload(valid)?.events).toBeNull();
+
+    const resolved = {
+      ...valid,
+      events: { safetyCarDeployed: false, source: "MANUAL" },
+    };
+    expect(parseStoredResultPayload(resolved)?.events).toEqual({
+      safetyCarDeployed: false,
+      source: "MANUAL",
+    });
+  });
 });
 
 describe("buildManualResultPayload", () => {

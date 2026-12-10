@@ -1,8 +1,10 @@
-import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, max } from "drizzle-orm";
 
 import { buildOfficialSessionResult } from "./classification";
 import { getDb } from "./db";
 import {
+  constructorStandings,
+  driverStandings,
   drivers,
   grandsPrix,
   seasons,
@@ -18,6 +20,7 @@ import type {
   CalendarPodiumEntry,
   CalendarSessionView,
   CalendarView,
+  StandingsView,
 } from "./calendar-types";
 
 export type CalendarSection = "PAST" | "CURRENT" | "UPCOMING";
@@ -34,14 +37,16 @@ export function calendarSection(
 }
 
 /**
- * Badge of a weekend: FINAL only when every session is final, PROVISIONAL as
- * soon as one session is provisional, OPEN while a session can still be played.
+ * Badge of a weekend: FINAL only when every session is final, LIVE as soon as
+ * one session is live, PROVISIONAL as soon as one session is provisional, OPEN
+ * while a session can still be played.
  */
 export function aggregateSessionStatus(
   statuses: readonly SessionStatus[],
 ): SessionStatus {
   if (statuses.length === 0) return "LOCKED";
   if (statuses.every((status) => status === "FINAL")) return "FINAL";
+  if (statuses.some((status) => status === "LIVE")) return "LIVE";
   if (statuses.some((status) => status === "PROVISIONAL")) {
     return "PROVISIONAL";
   }
@@ -173,7 +178,13 @@ export async function getCalendarView(
     const sessionViews: CalendarSessionView[] = weekendSessions.map(
       (session) => {
         const status = getEffectiveStatus(
-          { status: session.status, lockAtUtc: session.lockAtUtc },
+          {
+            status: session.status,
+            lockAtUtc: session.lockAtUtc,
+            startsAtUtc: session.startsAtUtc,
+            endsAtUtc: session.endsAtUtc,
+            liveEnabled: session.openf1SessionKey !== null,
+          },
           now,
         );
         return {
@@ -278,5 +289,75 @@ export async function getCalendarView(
     past,
     current,
     upcoming,
+    standings: await loadStandings(season.id),
+  };
+}
+
+async function loadStandings(seasonId: string): Promise<StandingsView> {
+  const db = getDb();
+
+  const [[latestDriver], [latestConstructor]] = await Promise.all([
+    db
+      .select({ round: max(driverStandings.round) })
+      .from(driverStandings)
+      .where(eq(driverStandings.seasonId, seasonId)),
+    db
+      .select({ round: max(constructorStandings.round) })
+      .from(constructorStandings)
+      .where(eq(constructorStandings.seasonId, seasonId)),
+  ]);
+
+  const rounds = [latestDriver?.round, latestConstructor?.round].filter(
+    (value): value is number => typeof value === "number" && value > 0,
+  );
+  const round = rounds.length > 0 ? Math.max(...rounds) : null;
+
+  if (round === null) {
+    return { round: null, drivers: [], constructors: [] };
+  }
+
+  const [driverRows, constructorRows] = await Promise.all([
+    db
+      .select({
+        position: driverStandings.position,
+        points: driverStandings.points,
+        wins: driverStandings.wins,
+        driverExternalId: drivers.externalId,
+        code: drivers.code,
+        fullName: drivers.fullName,
+        teamName: drivers.teamName,
+        teamColorHex: drivers.teamColorHex,
+      })
+      .from(driverStandings)
+      .innerJoin(drivers, eq(driverStandings.driverId, drivers.id))
+      .where(
+        and(
+          eq(driverStandings.seasonId, seasonId),
+          eq(driverStandings.round, round),
+        ),
+      )
+      .orderBy(asc(driverStandings.position)),
+    db
+      .select({
+        position: constructorStandings.position,
+        points: constructorStandings.points,
+        wins: constructorStandings.wins,
+        teamName: constructorStandings.teamName,
+        teamColorHex: constructorStandings.teamColorHex,
+      })
+      .from(constructorStandings)
+      .where(
+        and(
+          eq(constructorStandings.seasonId, seasonId),
+          eq(constructorStandings.round, round),
+        ),
+      )
+      .orderBy(asc(constructorStandings.position)),
+  ]);
+
+  return {
+    round,
+    drivers: driverRows,
+    constructors: constructorRows,
   };
 }

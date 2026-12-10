@@ -1,6 +1,8 @@
 import type { BadgeType } from "./badges";
 import type { DraftPicks } from "./grid-picks";
 import type { JokerType } from "./jokers";
+import type { LiveLeaderboardSnapshot } from "./live/view";
+import type { TeamDraftReason, TeamStanding } from "./teams";
 import type { WeekendSessionView, WeekendView } from "./weekend-types";
 
 export type LeagueSummary = {
@@ -46,6 +48,50 @@ export type LeagueAwardView = {
   status: "PROVISIONAL" | "FINAL";
 };
 
+export type LeagueMemberView = {
+  userId: string;
+  displayName: string;
+  avatarSeed: string;
+  isMe: boolean;
+};
+
+export type LeagueTeamView = {
+  id: string;
+  name: string;
+  memberUserIds: string[];
+  members: LeagueMemberView[];
+};
+
+export type LeagueTeamMemberStandingView = TeamStanding["members"][number] & {
+  displayName: string;
+  avatarSeed: string;
+  isMe: boolean;
+};
+
+export type LeagueTeamStandingView = Omit<TeamStanding, "members"> & {
+  members: LeagueTeamMemberStandingView[];
+};
+
+export type LeagueTeamsView = {
+  standings: LeagueTeamStandingView[];
+  teams: LeagueTeamView[];
+  unassignedMembers: LeagueMemberView[];
+  canManage: boolean;
+  manageBlockedReason: "NOT_OWNER" | "SESSION_IN_PROGRESS" | null;
+};
+
+export type LeagueLiveView = {
+  sessionId: string;
+  sessionLabel: string;
+  snapshot: LiveLeaderboardSnapshot | null;
+  waitingReason:
+    | "NO_LIVE_STATE"
+    | "NOT_REVEALED"
+    | "NOT_MEMBER"
+    | "NOT_LIVE_SESSION"
+    | null;
+};
+
 export type LeaguesView = {
   seasonYear: number;
   leagues: LeagueSummary[];
@@ -56,6 +102,10 @@ export type LeaguesView = {
   memberGrids: MemberGrid[];
   weekendAwards: LeagueAwardView[];
   hasProvisionalScores: boolean;
+  /** V2 Lot B — team standings and management state. */
+  teams: LeagueTeamsView | null;
+  /** V2 Lot C — live leaderboard of the weekend, if a session is LIVE. */
+  live: LeagueLiveView | null;
 };
 
 export type LeagueActionError =
@@ -69,3 +119,43 @@ export type LeagueActionError =
 export type LeagueActionResult =
   | { ok: true; leagueId: string; inviteCode?: string }
   | { ok: false; error: LeagueActionError; retryAfterSeconds?: number };
+
+export type LeagueTeamsActionError =
+  | "UNAUTHENTICATED"
+  | "INVALID_INPUT"
+  | "LEAGUE_NOT_FOUND"
+  | "NOT_OWNER"
+  | "SESSION_IN_PROGRESS"
+  | "UNKNOWN_TEAM"
+  | "RATE_LIMITED"
+  | "INTERNAL"
+  | TeamDraftReason;
+
+export type LeagueTeamsActionResult =
+  | { ok: true; message: string }
+  | {
+      ok: false;
+      error: LeagueTeamsActionError;
+      message?: string;
+      retryAfterSeconds?: number;
+    };
+
+export type TeamsBalanceProposal = {
+  name: string;
+  memberUserIds: string[];
+  members: {
+    userId: string;
+    displayName: string;
+    avatarSeed: string;
+    points: number;
+  }[];
+};
+
+export type TeamsBalanceResult =
+  | { ok: true; proposals: TeamsBalanceProposal[] }
+  | {
+      ok: false;
+      error: LeagueTeamsActionError;
+      message?: string;
+      retryAfterSeconds?: number;
+    };

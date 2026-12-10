@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
-import { CalendarTimeline } from "@/components/calendar/calendar-timeline";
+import { SeasonView } from "@/components/calendar/season-view";
 import { PageHeader } from "@/components/ui/page-header";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { getCalendarView } from "@/lib/calendar";
 
-export const metadata: Metadata = { title: "Calendrier" };
+export const metadata: Metadata = { title: "Saison" };
 export const dynamic = "force-dynamic";
 
 export default async function CalendarPage() {
@@ -20,8 +20,8 @@ export default async function CalendarPage() {
       <>
         <PageHeader
           eyebrow="Vue 04 · Saison"
-          title="Calendrier"
-          description="Manches passées, en cours et à venir, dans le fuseau de ton navigateur."
+          title="Saison"
+          description="Calendrier, classement pilotes et constructeurs officiels."
         />
         <section className="rounded-2xl border border-borderSubtle bg-surface p-5">
           <h2 className="text-sm font-extrabold text-textMain">
@@ -40,15 +40,15 @@ export default async function CalendarPage() {
     <>
       <PageHeader
         eyebrow={`Vue 04 · Saison ${view.seasonYear}`}
-        title="Calendrier"
-        description="Manches passées, en cours et à venir, dans le fuseau de ton navigateur."
+        title="Saison"
+        description="Calendrier, classement pilotes et constructeurs officiels."
         right={
           <span className="rounded-full border border-borderSubtle bg-surface px-2.5 py-1 font-mono text-[11px] font-bold text-textMuted">
             {view.totalRounds} manches
           </span>
         }
       />
-      <CalendarTimeline view={view} />
+      <SeasonView view={view} />
     </>
   );
 }

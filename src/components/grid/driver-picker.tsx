@@ -1,10 +1,14 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Search, X } from "lucide-react";
+import { ListOrdered, Search, X } from "lucide-react";
 
 import type { BetKey, SessionType } from "@/lib/domain";
-import { findPodiumSlot, isPodiumSlot, type DraftPicks } from "@/lib/grid-picks";
+import {
+  findPositionSlot,
+  isPositionSlot,
+  type DraftPicks,
+} from "@/lib/grid-picks";
 import { parseOddToCents } from "@/lib/odds";
 import type { WeekendDriver, WeekendOdds } from "@/lib/weekend-types";
 
@@ -26,6 +30,8 @@ export function DriverPicker({
   odds,
   picks,
   onSelect,
+  onPrefill,
+  prefilledSlots,
   onClose,
 }: {
   open: boolean;
@@ -35,6 +41,10 @@ export function DriverPicker({
   odds: WeekendOdds[];
   picks: DraftPicks;
   onSelect: (driverExternalId: string) => void;
+  /** Fill the whole grid from the odds order (favourite first). */
+  onPrefill: () => void;
+  /** Number of ordered slots the prefill will fill (10 or 3). */
+  prefilledSlots: number;
   onClose: () => void;
 }) {
   const [query, setQuery] = useState("");
@@ -131,7 +141,15 @@ export function DriverPicker({
           </button>
         </div>
 
-        <div className="border-b border-borderSubtle bg-bgMain/80 p-3">
+        <div className="space-y-2 border-b border-borderSubtle bg-bgMain/80 p-3">
+          <button
+            type="button"
+            onClick={onPrefill}
+            className="flex min-h-touch w-full items-center justify-center gap-2 rounded-xl border border-telemetry/40 bg-telemetry/10 text-[11px] font-extrabold text-telemetry transition hover:bg-telemetry/15"
+          >
+            <ListOrdered className="h-4 w-4" aria-hidden="true" />
+            Pré-remplir P1 → P{prefilledSlots} selon l&apos;ordre des cotes
+          </button>
           <div className="relative">
             <Search
               className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-textMuted"
@@ -163,8 +181,8 @@ export function DriverPicker({
                   bet,
                 );
                 const otherSlot =
-                  isPodiumSlot(bet) && !selected
-                    ? findPodiumSlot(picks, driver.externalId)
+                  isPositionSlot(bet) && !selected
+                    ? findPositionSlot(picks, driver.externalId)
                     : null;
 
                 return (

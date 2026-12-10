@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import {
   boolean,
   check,
+  foreignKey,
   index,
   integer,
   jsonb,
@@ -14,6 +15,8 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+
+import { PADDOCK_DNF_BUCKETS } from "../domain";
 
 /* -------------------------------------------------------------------------- */
 /* Enums                                                                       */
@@ -28,6 +31,7 @@ export const sessionTypeEnum = pgEnum("session_type", [
 export const sessionStatusEnum = pgEnum("session_status", [
   "OPEN",
   "LOCKED",
+  "LIVE",
   "PROVISIONAL",
   "FINAL",
 ]);
@@ -64,6 +68,15 @@ export const badgeTypeEnum = pgEnum("badge_type", [
 ]);
 
 export const awardStatusEnum = pgEnum("award_status", ["PROVISIONAL", "FINAL"]);
+
+/* -------------------------------------------------------------------------- */
+/* V2 Lot A enums — Paris Paddock                                             */
+/* -------------------------------------------------------------------------- */
+
+export const paddockDnfBucketEnum = pgEnum(
+  "paddock_dnf_bucket",
+  PADDOCK_DNF_BUCKETS,
+);
 
 /* -------------------------------------------------------------------------- */
 /* Identity                                                                    */
@@ -158,6 +171,11 @@ export const grandsPrix = pgTable(
     round: integer("round").notNull(),
     name: text("name").notNull(),
     circuitName: text("circuit_name").notNull(),
+    /**
+     * Jolpica `circuitId` (e.g. `monza`). V2 Lot A joins it with
+     * `circuit_insights.circuit_key`; nullable for calendars synced before V2.
+     */
+    circuitExternalId: text("circuit_external_id"),
     country: text("country").notNull(),
     /** IANA identifier, e.g. "Europe/Rome". Jolpica does not provide it. */
     timezone: text("timezone").notNull(),
@@ -171,6 +189,7 @@ export const grandsPrix = pgTable(
     ),
     uniqueIndex("grands_prix_season_round_unique").on(t.seasonId, t.round),
     index("grands_prix_season_idx").on(t.seasonId),
+    index("grands_prix_circuit_idx").on(t.circuitExternalId),
     check("grands_prix_round_positive", sql`${t.round} > 0`),
     check("grands_prix_time_order", sql`${t.endsAtUtc} > ${t.startsAtUtc}`),
   ],
@@ -197,9 +216,12 @@ export const sessions = pgTable(
     status: sessionStatusEnum("status").notNull(),
     oddsPublishedAt: timestamp("odds_published_at", { withTimezone: true }),
     resultsFetchedAt: timestamp("results_fetched_at", { withTimezone: true }),
+    /** V2 Lot C — OpenF1 `session_key`, resolved once and cached. */
+    openf1SessionKey: integer("openf1_session_key"),
   },
   (t) => [
     uniqueIndex("sessions_gp_type_unique").on(t.grandPrixId, t.type),
+    uniqueIndex("sessions_openf1_session_key_unique").on(t.openf1SessionKey),
     index("sessions_status_idx").on(t.status),
     index("sessions_lock_at_idx").on(t.lockAtUtc),
     index("sessions_gp_idx").on(t.grandPrixId),
@@ -242,6 +264,84 @@ export const drivers = pgTable(
     ),
     check(
       "drivers_team_color_hex",
+      sql`${t.teamColorHex} ~ '^#[0-9A-Fa-f]{6}$'`,
+    ),
+  ],
+);
+
+/**
+ * Official Drivers' Championship snapshot (Jolpica `/driverStandings.json`).
+ * One row per driver and per round; the UI reads the latest round.
+ */
+export const driverStandings = pgTable(
+  "driver_standings",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    seasonId: uuid("season_id")
+      .notNull()
+      .references(() => seasons.id, { onDelete: "cascade" }),
+    round: integer("round").notNull(),
+    driverId: uuid("driver_id")
+      .notNull()
+      .references(() => drivers.id, { onDelete: "cascade" }),
+    position: integer("position").notNull(),
+    points: numeric("points", { precision: 7, scale: 2 }).notNull(),
+    wins: integer("wins").notNull().default(0),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("driver_standings_season_round_driver_unique").on(
+      t.seasonId,
+      t.round,
+      t.driverId,
+    ),
+    index("driver_standings_season_round_idx").on(
+      t.seasonId,
+      t.round.desc(),
+    ),
+    check("driver_standings_round_positive", sql`${t.round} > 0`),
+    check("driver_standings_position_positive", sql`${t.position} > 0`),
+    check("driver_standings_points_positive", sql`${t.points} >= 0`),
+    check("driver_standings_wins_positive", sql`${t.wins} >= 0`),
+  ],
+);
+
+/** Official Constructors' Championship snapshot. */
+export const constructorStandings = pgTable(
+  "constructor_standings",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    seasonId: uuid("season_id")
+      .notNull()
+      .references(() => seasons.id, { onDelete: "cascade" }),
+    round: integer("round").notNull(),
+    teamName: text("team_name").notNull(),
+    teamColorHex: text("team_color_hex").notNull(),
+    position: integer("position").notNull(),
+    points: numeric("points", { precision: 7, scale: 2 }).notNull(),
+    wins: integer("wins").notNull().default(0),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("constructor_standings_season_round_team_unique").on(
+      t.seasonId,
+      t.round,
+      t.teamName,
+    ),
+    index("constructor_standings_season_round_idx").on(
+      t.seasonId,
+      t.round.desc(),
+    ),
+    check("constructor_standings_round_positive", sql`${t.round} > 0`),
+    check("constructor_standings_position_positive", sql`${t.position} > 0`),
+    check("constructor_standings_points_positive", sql`${t.points} >= 0`),
+    check("constructor_standings_wins_positive", sql`${t.wins} >= 0`),
+    check(
+      "constructor_standings_team_color_hex",
       sql`${t.teamColorHex} ~ '^#[0-9A-Fa-f]{6}$'`,
     ),
   ],
@@ -326,6 +426,28 @@ export const predictions = pgTable(
     p3DriverId: uuid("p3_driver_id")
       .notNull()
       .references(() => drivers.id, { onDelete: "restrict" }),
+    /** Top 10 extension: P4–P10 are optional (QUALIFYING keeps the top 3). */
+    p4DriverId: uuid("p4_driver_id").references(() => drivers.id, {
+      onDelete: "restrict",
+    }),
+    p5DriverId: uuid("p5_driver_id").references(() => drivers.id, {
+      onDelete: "restrict",
+    }),
+    p6DriverId: uuid("p6_driver_id").references(() => drivers.id, {
+      onDelete: "restrict",
+    }),
+    p7DriverId: uuid("p7_driver_id").references(() => drivers.id, {
+      onDelete: "restrict",
+    }),
+    p8DriverId: uuid("p8_driver_id").references(() => drivers.id, {
+      onDelete: "restrict",
+    }),
+    p9DriverId: uuid("p9_driver_id").references(() => drivers.id, {
+      onDelete: "restrict",
+    }),
+    p10DriverId: uuid("p10_driver_id").references(() => drivers.id, {
+      onDelete: "restrict",
+    }),
     poleDriverId: uuid("pole_driver_id").references(() => drivers.id, {
       onDelete: "restrict",
     }),
@@ -348,8 +470,66 @@ export const predictions = pgTable(
     index("predictions_session_idx").on(t.sessionId),
     index("predictions_user_idx").on(t.userId),
     check(
-      "predictions_podium_distinct",
-      sql`${t.p1DriverId} <> ${t.p2DriverId} and ${t.p2DriverId} <> ${t.p3DriverId} and ${t.p1DriverId} <> ${t.p3DriverId}`,
+      "predictions_positions_distinct",
+      sql`${t.p1DriverId} <> ${t.p2DriverId}
+        and ${t.p1DriverId} <> ${t.p3DriverId}
+        and ${t.p2DriverId} <> ${t.p3DriverId}
+        and (${t.p4DriverId} is null or (
+          ${t.p4DriverId} <> ${t.p1DriverId}
+          and ${t.p4DriverId} <> ${t.p2DriverId}
+          and ${t.p4DriverId} <> ${t.p3DriverId}
+        ))
+        and (${t.p5DriverId} is null or (
+          ${t.p5DriverId} <> ${t.p1DriverId}
+          and ${t.p5DriverId} <> ${t.p2DriverId}
+          and ${t.p5DriverId} <> ${t.p3DriverId}
+          and ${t.p5DriverId} <> ${t.p4DriverId}
+        ))
+        and (${t.p6DriverId} is null or (
+          ${t.p6DriverId} <> ${t.p1DriverId}
+          and ${t.p6DriverId} <> ${t.p2DriverId}
+          and ${t.p6DriverId} <> ${t.p3DriverId}
+          and ${t.p6DriverId} <> ${t.p4DriverId}
+          and ${t.p6DriverId} <> ${t.p5DriverId}
+        ))
+        and (${t.p7DriverId} is null or (
+          ${t.p7DriverId} <> ${t.p1DriverId}
+          and ${t.p7DriverId} <> ${t.p2DriverId}
+          and ${t.p7DriverId} <> ${t.p3DriverId}
+          and ${t.p7DriverId} <> ${t.p4DriverId}
+          and ${t.p7DriverId} <> ${t.p5DriverId}
+          and ${t.p7DriverId} <> ${t.p6DriverId}
+        ))
+        and (${t.p8DriverId} is null or (
+          ${t.p8DriverId} <> ${t.p1DriverId}
+          and ${t.p8DriverId} <> ${t.p2DriverId}
+          and ${t.p8DriverId} <> ${t.p3DriverId}
+          and ${t.p8DriverId} <> ${t.p4DriverId}
+          and ${t.p8DriverId} <> ${t.p5DriverId}
+          and ${t.p8DriverId} <> ${t.p6DriverId}
+          and ${t.p8DriverId} <> ${t.p7DriverId}
+        ))
+        and (${t.p9DriverId} is null or (
+          ${t.p9DriverId} <> ${t.p1DriverId}
+          and ${t.p9DriverId} <> ${t.p2DriverId}
+          and ${t.p9DriverId} <> ${t.p3DriverId}
+          and ${t.p9DriverId} <> ${t.p4DriverId}
+          and ${t.p9DriverId} <> ${t.p5DriverId}
+          and ${t.p9DriverId} <> ${t.p6DriverId}
+          and ${t.p9DriverId} <> ${t.p7DriverId}
+          and ${t.p9DriverId} <> ${t.p8DriverId}
+        ))
+        and (${t.p10DriverId} is null or (
+          ${t.p10DriverId} <> ${t.p1DriverId}
+          and ${t.p10DriverId} <> ${t.p2DriverId}
+          and ${t.p10DriverId} <> ${t.p3DriverId}
+          and ${t.p10DriverId} <> ${t.p4DriverId}
+          and ${t.p10DriverId} <> ${t.p5DriverId}
+          and ${t.p10DriverId} <> ${t.p6DriverId}
+          and ${t.p10DriverId} <> ${t.p7DriverId}
+          and ${t.p10DriverId} <> ${t.p8DriverId}
+          and ${t.p10DriverId} <> ${t.p9DriverId}
+        ))`,
     ),
   ],
 );
@@ -428,6 +608,127 @@ export const predictionChanges = pgTable(
 );
 
 /* -------------------------------------------------------------------------- */
+/* V2 Lot A — Paris Paddock & circuit context                                  */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * V2 §2.1 — one teammate duel per RACE session. Generated when the odds are
+ * created (closest pair in the drivers' standings), overridable by the admin
+ * before publication, then frozen as soon as the session is OPEN.
+ */
+export const paddockDuels = pgTable(
+  "paddock_duels",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    sessionId: uuid("session_id")
+      .notNull()
+      .references(() => sessions.id, { onDelete: "cascade" }),
+    driverAId: uuid("driver_a_id")
+      .notNull()
+      .references(() => drivers.id, { onDelete: "restrict" }),
+    driverBId: uuid("driver_b_id")
+      .notNull()
+      .references(() => drivers.id, { onDelete: "restrict" }),
+    /** Snapshot of `drivers.team_name` at duel creation (no hard-coded team). */
+    teamName: text("team_name").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("paddock_duels_session_unique").on(t.sessionId),
+    check(
+      "paddock_duels_distinct_drivers",
+      sql`${t.driverAId} <> ${t.driverBId}`,
+    ),
+    check(
+      "paddock_duels_team_name_length",
+      sql`char_length(${t.teamName}) between 1 and 80`,
+    ),
+  ],
+);
+
+/**
+ * V2 §2.1 — a player's three Paddock answers for the RACE. Deliberately
+ * separate from `predictions`: every answer is optional, and the row can be
+ * written until the usual lock, then masked until `reveal_at_utc`.
+ */
+export const paddockPicks = pgTable(
+  "paddock_picks",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    sessionId: uuid("session_id")
+      .notNull()
+      .references(() => sessions.id, { onDelete: "cascade" }),
+    /** Must be one of `paddock_duels.driver_a_id` / `driver_b_id` (code-level). */
+    duelDriverId: uuid("duel_driver_id").references(() => drivers.id, {
+      onDelete: "restrict",
+    }),
+    safetyCarDeployed: boolean("safety_car_deployed"),
+    dnfBucket: paddockDnfBucketEnum("dnf_bucket"),
+    submittedAtUtc: timestamp("submitted_at_utc", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAtUtc: timestamp("updated_at_utc", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("paddock_picks_user_session_unique").on(t.userId, t.sessionId),
+    index("paddock_picks_session_idx").on(t.sessionId),
+    index("paddock_picks_user_idx").on(t.userId),
+  ],
+);
+
+/** V2 §2.1 — last-3 winners, historical Safety-Car rate and known penalties. */
+export const circuitInsights = pgTable(
+  "circuit_insights",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /** Jolpica `circuitId`, e.g. `spa`, `monza`. */
+    circuitKey: text("circuit_key").notNull(),
+    /** `CircuitInsightWinner[]`; null when no reliable history is available. */
+    last3WinnersJson: jsonb("last_3_winners_json"),
+    /** 0–100, null when it cannot be computed (displayed as « n/d »). */
+    safetyCarRatePct: integer("safety_car_rate_pct"),
+    /** `CircuitGridPenalty[]`, entered by the admin. */
+    knownGridPenaltiesJson: jsonb("known_grid_penalties_json"),
+    updatedAtUtc: timestamp("updated_at_utc", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("circuit_insights_circuit_key_unique").on(t.circuitKey),
+    check(
+      "circuit_insights_circuit_key_length",
+      sql`char_length(${t.circuitKey}) between 1 and 80`,
+    ),
+    check(
+      "circuit_insights_safety_car_rate_range",
+      sql`${t.safetyCarRatePct} is null or (${t.safetyCarRatePct} between 0 and 100)`,
+    ),
+  ],
+);
+
+/** One entry of `circuit_insights.last_3_winners_json`. */
+export type CircuitInsightWinner = {
+  year: number;
+  round: number | null;
+  raceName: string;
+  driverName: string;
+  teamName: string | null;
+};
+
+/** One entry of `circuit_insights.known_grid_penalties_json`. */
+export type CircuitGridPenalty = {
+  driverExternalId: string;
+  label: string;
+};
+
+/* -------------------------------------------------------------------------- */
 /* Leagues                                                                     */
 /* -------------------------------------------------------------------------- */
 
@@ -478,6 +779,69 @@ export const leagueMembers = pgTable(
   ],
 );
 
+/* -------------------------------------------------------------------------- */
+/* V2 Lot B — League teams                                                    */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * V2 §3.1 — a team of 1 to 3 league members. The duo is the norm; a third
+ * member absorbs an odd number of players.
+ */
+export const leagueTeams = pgTable(
+  "league_teams",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    leagueId: uuid("league_id")
+      .notNull()
+      .references(() => leagues.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("league_teams_league_name_unique").on(t.leagueId, t.name),
+    // Required by the composite FK of `league_team_members`.
+    uniqueIndex("league_teams_id_league_unique").on(t.id, t.leagueId),
+    index("league_teams_league_idx").on(t.leagueId),
+    check("league_teams_name_length", sql`char_length(${t.name}) between 1 and 48`),
+  ],
+);
+
+/**
+ * V2 §3.1 — one row per team member. The composite foreign keys enforce two
+ * invariants even if a service forgets them:
+ * - the team belongs to the same league as the membership row;
+ * - the user is actually a member of that league (and leaves with them).
+ */
+export const leagueTeamMembers = pgTable(
+  "league_team_members",
+  {
+    teamId: uuid("team_id").notNull(),
+    leagueId: uuid("league_id").notNull(),
+    userId: uuid("user_id").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.teamId, t.userId] }),
+    uniqueIndex("league_team_members_league_user_unique").on(
+      t.leagueId,
+      t.userId,
+    ),
+    index("league_team_members_team_idx").on(t.teamId),
+    index("league_team_members_user_idx").on(t.userId),
+    foreignKey({
+      columns: [t.teamId, t.leagueId],
+      foreignColumns: [leagueTeams.id, leagueTeams.leagueId],
+      name: "league_team_members_team_fk",
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [t.leagueId, t.userId],
+      foreignColumns: [leagueMembers.leagueId, leagueMembers.userId],
+      name: "league_team_members_member_fk",
+    }).onDelete("cascade"),
+  ],
+);
+
 /** V1.5 §3.4 — weekend badges, PROVISIONAL then frozen at FINAL. */
 export const leagueAwards = pgTable(
   "league_awards",
@@ -508,6 +872,89 @@ export const leagueAwards = pgTable(
     ),
     index("league_awards_session_idx").on(t.sessionId),
     index("league_awards_user_idx").on(t.userId),
+  ],
+);
+
+/* -------------------------------------------------------------------------- */
+/* V2 Lot C — Live estimation                                                  */
+/* -------------------------------------------------------------------------- */
+
+export const liveHealthEnum = pgEnum("live_health", [
+  "OK",
+  "DEGRADED",
+  "BLOCKED",
+]);
+
+/**
+ * Last valid live snapshot per session. The live service writes it, the app
+ * reads it; `session_scores` is never touched by the live pipeline.
+ */
+export const liveState = pgTable(
+  "live_state",
+  {
+    sessionId: uuid("session_id")
+      .primaryKey()
+      .references(() => sessions.id, { onDelete: "cascade" }),
+    payloadJson: jsonb("payload_json").notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    health: liveHealthEnum("health").notNull().default("OK"),
+  },
+  (t) => [index("live_state_updated_idx").on(t.updatedAt)],
+);
+
+/** Live estimate points, deliberately separate from `session_scores`. */
+export const liveSessionScores = pgTable(
+  "live_session_scores",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    sessionId: uuid("session_id")
+      .notNull()
+      .references(() => sessions.id, { onDelete: "cascade" }),
+    livePoints: integer("live_points").notNull(),
+    updatedAtUtc: timestamp("updated_at_utc", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.sessionId] }),
+    index("live_session_scores_session_idx").on(t.sessionId),
+    index("live_session_scores_user_idx").on(t.userId),
+    check("live_session_scores_points_positive", sql`${t.livePoints} >= 0`),
+  ],
+);
+
+/** Live league ranking with the previous rank for the arrow deltas. */
+export const liveLeagueRanks = pgTable(
+  "live_league_ranks",
+  {
+    leagueId: uuid("league_id")
+      .notNull()
+      .references(() => leagues.id, { onDelete: "cascade" }),
+    sessionId: uuid("session_id")
+      .notNull()
+      .references(() => sessions.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    rank: integer("rank").notNull(),
+    prevRank: integer("prev_rank"),
+    updatedAtUtc: timestamp("updated_at_utc", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.leagueId, t.sessionId, t.userId] }),
+    index("live_league_ranks_league_session_idx").on(t.leagueId, t.sessionId),
+    index("live_league_ranks_user_idx").on(t.userId),
+    check("live_league_ranks_rank_positive", sql`${t.rank} > 0`),
+    check(
+      "live_league_ranks_prev_rank_positive",
+      sql`${t.prevRank} is null or ${t.prevRank} > 0`,
+    ),
   ],
 );
 
@@ -637,6 +1084,8 @@ export type Season = typeof seasons.$inferSelect;
 export type GrandPrix = typeof grandsPrix.$inferSelect;
 export type Session = typeof sessions.$inferSelect;
 export type Driver = typeof drivers.$inferSelect;
+export type DriverStanding = typeof driverStandings.$inferSelect;
+export type ConstructorStanding = typeof constructorStandings.$inferSelect;
 export type DriverOdd = typeof driverOdds.$inferSelect;
 export type Prediction = typeof predictions.$inferSelect;
 export type League = typeof leagues.$inferSelect;
@@ -645,4 +1094,12 @@ export type SeasonJoker = typeof seasonJokers.$inferSelect;
 export type PredictionChange = typeof predictionChanges.$inferSelect;
 export type ScoreAdjustment = typeof scoreAdjustments.$inferSelect;
 export type LeagueAward = typeof leagueAwards.$inferSelect;
+export type LeagueTeam = typeof leagueTeams.$inferSelect;
+export type LeagueTeamMember = typeof leagueTeamMembers.$inferSelect;
+export type LiveState = typeof liveState.$inferSelect;
+export type LiveSessionScore = typeof liveSessionScores.$inferSelect;
+export type LiveLeagueRank = typeof liveLeagueRanks.$inferSelect;
 export type NotificationLogEntry = typeof notificationLog.$inferSelect;
+export type PaddockDuel = typeof paddockDuels.$inferSelect;
+export type PaddockPick = typeof paddockPicks.$inferSelect;
+export type CircuitInsight = typeof circuitInsights.$inferSelect;

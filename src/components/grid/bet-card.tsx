@@ -7,9 +7,12 @@ import type { BetMeta } from "./bet-meta";
 const OUTCOME_LABELS: Record<ScoreOutcome, string> = {
   EXACT_POSITION: "exact",
   OTHER_PODIUM_POSITION: "podium",
+  TOP10_CONSOLATION: "top 10",
+  OTHER_TOP10_POSITION: "top 10",
   WIN: "validé",
   MISS: "manqué",
   LOSS: "manqué",
+  VOID: "annulé",
   NOT_PREDICTED: "non saisi",
   PENDING_RESULT: "en attente",
   MISSING_ODDS: "cote manquante",

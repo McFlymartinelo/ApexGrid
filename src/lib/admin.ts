@@ -3,17 +3,24 @@ import { and, asc, eq, sql } from "drizzle-orm";
 import { classifyStatus } from "./classification";
 import { getDb } from "./db";
 import {
+  circuitInsights,
   driverOdds,
   drivers,
   grandsPrix,
+  paddockDuels,
   seasons,
   sessionScores,
   sessions,
 } from "./db/schema";
+import {
+  parseGridPenalties,
+  parseLast3Winners,
+} from "./paddock-view";
 import { getEffectiveStatus } from "./session-status";
 import { getLatestStoredResult } from "./results/service";
 import type {
   AdminOddsRow,
+  AdminPaddockView,
   AdminResultView,
   AdminSessionOption,
   AdminView,
@@ -40,8 +47,10 @@ export async function getAdminView(
       type: sessions.type,
       status: sessions.status,
       startsAtUtc: sessions.startsAtUtc,
+      endsAtUtc: sessions.endsAtUtc,
       lockAtUtc: sessions.lockAtUtc,
       oddsPublishedAt: sessions.oddsPublishedAt,
+      openf1SessionKey: sessions.openf1SessionKey,
       round: grandsPrix.round,
       grandPrixName: grandsPrix.name,
     })
@@ -60,7 +69,13 @@ export async function getAdminView(
     type: row.type,
     status: row.status,
     effectiveStatus: getEffectiveStatus(
-      { status: row.status, lockAtUtc: row.lockAtUtc },
+      {
+        status: row.status,
+        lockAtUtc: row.lockAtUtc,
+        startsAtUtc: row.startsAtUtc,
+        endsAtUtc: row.endsAtUtc,
+        liveEnabled: row.openf1SessionKey !== null,
+      },
       now,
     ),
     oddsPublished: row.oddsPublishedAt !== null,
@@ -148,8 +163,59 @@ export async function getAdminView(
       pole: latest.payload.poleDriverExternalId,
       fastestLap,
       dnf,
+      events: latest.payload.events ?? null,
     };
   }
+
+  const [grandPrix] = await db
+    .select({ circuitExternalId: grandsPrix.circuitExternalId })
+    .from(grandsPrix)
+    .where(eq(grandsPrix.id, selected.grandPrixId))
+    .limit(1);
+  const circuitKey = grandPrix?.circuitExternalId ?? null;
+
+  let duel: AdminPaddockView["duel"] = null;
+  if (selected.type === "RACE") {
+    const [duelRow] = await db
+      .select()
+      .from(paddockDuels)
+      .where(eq(paddockDuels.sessionId, selected.id))
+      .limit(1);
+    if (duelRow) {
+      const driverA = driverRows.find((row) => row.id === duelRow.driverAId);
+      const driverB = driverRows.find((row) => row.id === duelRow.driverBId);
+      if (driverA && driverB) {
+        duel = {
+          driverAExternalId: driverA.externalId,
+          driverBExternalId: driverB.externalId,
+          teamName: duelRow.teamName,
+        };
+      }
+    }
+  }
+
+  const [insightRow] = circuitKey
+    ? await db
+        .select()
+        .from(circuitInsights)
+        .where(eq(circuitInsights.circuitKey, circuitKey))
+        .limit(1)
+    : [];
+
+  const paddockInsights = {
+    lastWinners: parseLast3Winners(insightRow?.last3WinnersJson ?? null),
+    safetyCarRatePct: insightRow?.safetyCarRatePct ?? null,
+    gridPenalties: parseGridPenalties(
+      insightRow?.knownGridPenaltiesJson ?? null,
+    ),
+  };
+
+  const paddock: AdminPaddockView = {
+    duel,
+    editable: selected.status === "LOCKED" && !selected.oddsPublished,
+    circuitKey,
+    insights: circuitKey ? paddockInsights : null,
+  };
 
   const [scoreCountRow] = await db
     .select({ count: sql<number>`count(*)::int` })
@@ -164,5 +230,6 @@ export async function getAdminView(
     oddsRows: adminOdds,
     result,
     scoreCount: scoreCountRow?.count ?? 0,
+    paddock,
   };
 }

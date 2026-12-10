@@ -1,13 +1,18 @@
 import { and, asc, desc, eq, gt, inArray } from "drizzle-orm";
 
 import { recalculateLeagueAwards } from "../badges-service";
-import { buildOfficialSessionResult } from "../classification";
+import {
+  buildOfficialSessionResult,
+  type OfficialSessionResult,
+} from "../classification";
 import { getDb } from "../db";
 import {
   driverOdds,
   drivers,
   grandsPrix,
   notificationLog,
+  paddockDuels,
+  paddockPicks,
   predictions,
   scoreAdjustments,
   seasonJokers,
@@ -16,6 +21,11 @@ import {
   sessions,
 } from "../db/schema";
 import type { SessionType } from "../domain";
+import {
+  buildPaddockSessionContext,
+  paddockScoringInputForUser,
+  type PaddockSessionContext,
+} from "../paddock-context";
 import {
   sendScoreChangeNotifications,
   type ScoreChangeNotification,
@@ -134,7 +144,7 @@ export async function storeSessionResult(input: {
 /* V1.5 helpers                                                               */
 /* -------------------------------------------------------------------------- */
 
-type UserJokerContext = {
+export type UserJokerContext = {
   jokers: ScoringJokers;
   lateSwap: LateSwapApplied | null;
 };
@@ -160,7 +170,7 @@ function breakdownLines(value: unknown): ScoreBreakdownLine[] {
   return Array.isArray(lines) ? (lines as ScoreBreakdownLine[]) : [];
 }
 
-async function loadJokersForSession(
+export async function loadJokersForSession(
   executor: Db,
   session: { id: string; type: SessionType },
   seasonId: string,
@@ -200,7 +210,7 @@ async function loadJokersForSession(
   return byUser;
 }
 
-function toOdds(
+export function toOdds(
   oddsRows: readonly (typeof driverOdds.$inferSelect)[],
   externalById: Map<string, string>,
 ): DriverOdds[] {
@@ -219,7 +229,7 @@ function toOdds(
   return odds;
 }
 
-function toPicks(
+export function toPicks(
   prediction: PredictionRow,
   external: (driverId: string | null) => string | null,
 ) {
@@ -227,10 +237,81 @@ function toPicks(
     p1: external(prediction.p1DriverId),
     p2: external(prediction.p2DriverId),
     p3: external(prediction.p3DriverId),
+    p4: external(prediction.p4DriverId),
+    p5: external(prediction.p5DriverId),
+    p6: external(prediction.p6DriverId),
+    p7: external(prediction.p7DriverId),
+    p8: external(prediction.p8DriverId),
+    p9: external(prediction.p9DriverId),
+    p10: external(prediction.p10DriverId),
     pole: external(prediction.poleDriverId),
     fastest_lap: external(prediction.fastestLapDriverId),
     dnf: external(prediction.dnfDriverId),
   };
+}
+
+/** Used for players who filled the Paddock without a grid. */
+export const EMPTY_PREDICTION_PICKS = {
+  p1: null,
+  p2: null,
+  p3: null,
+  pole: null,
+  fastest_lap: null,
+  dnf: null,
+} as const;
+
+/**
+ * V2 Lot A — loads the duel, every Paddock answer of the session and the
+ * resolved Safety Car, then assembles the pure scoring context.
+ */
+export async function loadPaddockContext(
+  executor: Db,
+  session: { id: string; type: SessionType },
+  official: OfficialSessionResult,
+  events: { safetyCarDeployed: boolean | null } | null,
+  externalById: Map<string, string>,
+): Promise<PaddockSessionContext | null> {
+  if (session.type !== "RACE") return null;
+
+  const external = (driverId: string | null): string | null =>
+    driverId ? (externalById.get(driverId) ?? null) : null;
+
+  const [duel] = await executor
+    .select({
+      driverAId: paddockDuels.driverAId,
+      driverBId: paddockDuels.driverBId,
+    })
+    .from(paddockDuels)
+    .where(eq(paddockDuels.sessionId, session.id))
+    .limit(1);
+
+  const picks = await executor
+    .select({
+      userId: paddockPicks.userId,
+      duelDriverId: paddockPicks.duelDriverId,
+      safetyCarDeployed: paddockPicks.safetyCarDeployed,
+      dnfBucket: paddockPicks.dnfBucket,
+    })
+    .from(paddockPicks)
+    .where(eq(paddockPicks.sessionId, session.id));
+
+  const driverA = duel ? external(duel.driverAId) : null;
+  const driverB = duel ? external(duel.driverBId) : null;
+
+  return buildPaddockSessionContext({
+    duel:
+      driverA && driverB
+        ? { driverAExternalId: driverA, driverBExternalId: driverB }
+        : null,
+    picks: picks.map((pick) => ({
+      userId: pick.userId,
+      duelDriverExternalId: external(pick.duelDriverId),
+      safetyCarDeployed: pick.safetyCarDeployed,
+      dnfBucket: pick.dnfBucket,
+    })),
+    official,
+    events,
+  });
 }
 
 /* -------------------------------------------------------------------------- */
@@ -337,10 +418,29 @@ export async function recalculateSessionScores(
         fastestLapDataAvailable: payload.fastestLapDataAvailable,
       });
 
+      const paddockContext = await loadPaddockContext(
+        executor,
+        session,
+        official,
+        payload.events ?? null,
+        externalById,
+      );
+
       const predictionRows = await executor
         .select()
         .from(predictions)
         .where(eq(predictions.sessionId, sessionId));
+      const predictionsByUser = new Map(
+        predictionRows.map((row) => [row.userId, row]),
+      );
+
+      // V2 Lot A — a player may answer the Paddock without a grid.
+      const userIds = new Set<string>(predictionRows.map((row) => row.userId));
+      if (paddockContext) {
+        for (const userId of paddockContext.picksByUser.keys()) {
+          userIds.add(userId);
+        }
+      }
 
       const jokersByUser = await loadJokersForSession(
         executor,
@@ -352,13 +452,14 @@ export async function recalculateSessionScores(
       const scored: { userId: string; breakdown: ReturnType<typeof scorePrediction> }[] =
         [];
 
-      for (const prediction of predictionRows) {
-        const userJokers = jokersByUser.get(prediction.userId);
+      for (const userId of userIds) {
+        const prediction = predictionsByUser.get(userId) ?? null;
+        const userJokers = jokersByUser.get(userId);
         const streakBefore =
           session.type === "RACE"
             ? await computeStreakBefore(
                 executor,
-                prediction.userId,
+                userId,
                 grandPrix.seasonId,
                 grandPrix.round,
               )
@@ -367,9 +468,14 @@ export async function recalculateSessionScores(
         const breakdown = scorePrediction(
           {
             sessionType: session.type,
-            picks: toPicks(prediction, external),
+            picks: prediction
+              ? toPicks(prediction, external)
+              : EMPTY_PREDICTION_PICKS,
             odds,
             result: official,
+            ...(paddockContext
+              ? { paddock: paddockScoringInputForUser(paddockContext, userId) }
+              : {}),
           },
           {
             v15: {
@@ -379,7 +485,7 @@ export async function recalculateSessionScores(
             },
           },
         );
-        scored.push({ userId: prediction.userId, breakdown });
+        scored.push({ userId, breakdown });
       }
 
       const complete = scored.every((entry) => entry.breakdown.complete);
@@ -593,6 +699,14 @@ async function cascadeStreak(input: {
       fastestLapDataAvailable: payload.fastestLapDataAvailable,
     });
 
+    const paddockContext = await loadPaddockContext(
+      input.executor,
+      { id: race.id, type: "RACE" },
+      official,
+      payload.events ?? null,
+      input.externalById,
+    );
+
     const odds = toOdds(
       await input.executor
         .select()
@@ -625,9 +739,10 @@ async function cascadeStreak(input: {
     );
 
     for (const userId of input.userIds) {
-      const prediction = predictionsByUser.get(userId);
+      const prediction = predictionsByUser.get(userId) ?? null;
+      const paddockPick = paddockContext?.picksByUser.get(userId);
       const existing = existingByUser.get(userId);
-      if (!prediction || !existing) continue;
+      if ((!prediction && !paddockPick) || !existing) continue;
 
       const userJokers = jokersByUser.get(userId);
       const streakBefore = await computeStreakBefore(
@@ -640,11 +755,16 @@ async function cascadeStreak(input: {
       const breakdown = scorePrediction(
         {
           sessionType: "RACE",
-          picks: toPicks(prediction, (driverId) =>
-            driverId ? (input.externalById.get(driverId) ?? null) : null,
-          ),
+          picks: prediction
+            ? toPicks(prediction, (driverId) =>
+                driverId ? (input.externalById.get(driverId) ?? null) : null,
+              )
+            : EMPTY_PREDICTION_PICKS,
           odds,
           result: official,
+          ...(paddockContext
+            ? { paddock: paddockScoringInputForUser(paddockContext, userId) }
+            : {}),
         },
         {
           v15: {

@@ -2,6 +2,7 @@ import {
   invalidBetsForSession,
   missingRequiredBets,
   BET_KEYS,
+  POSITION_BETS,
   type BetKey,
   type SessionStatus,
   type SessionType,
@@ -74,7 +75,7 @@ export function validatePredictionWrite(input: {
     };
   }
 
-  const missingBets = missingRequiredBets(input.picks);
+  const missingBets = missingRequiredBets(input.sessionType, input.picks);
   if (missingBets.length > 0) {
     return {
       ok: false,
@@ -84,9 +85,12 @@ export function validatePredictionWrite(input: {
     };
   }
 
-  // Missing bets are excluded above, so the three values are strings here.
-  const podium = [input.picks.p1, input.picks.p2, input.picks.p3];
-  if (new Set(podium).size !== 3) {
+  // A driver may only appear once in the ordered Top 10. Missing bets are
+  // excluded above, so the required values are strings here.
+  const positions = POSITION_BETS.map((bet) => input.picks[bet]).filter(
+    (driverId): driverId is string => Boolean(driverId),
+  );
+  if (new Set(positions).size !== positions.length) {
     return {
       ok: false,
       reason: "DUPLICATE_PODIUM",

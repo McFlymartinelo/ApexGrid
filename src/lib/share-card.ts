@@ -13,12 +13,7 @@ import {
   sessions,
   users,
 } from "./db/schema";
-import {
-  BET_KEYS,
-  SESSION_BETS,
-  SESSION_LABELS,
-  type BetKey,
-} from "./domain";
+import { SESSION_BETS, SESSION_LABELS, type BetKey } from "./domain";
 import { JOKER_LABELS, type JokerType } from "./jokers";
 import type { ScoreBreakdownLine } from "./scoring";
 
@@ -69,10 +64,27 @@ const SHORT_LABELS: Record<BetKey, string> = {
   p1: "P1",
   p2: "P2",
   p3: "P3",
+  p4: "P4",
+  p5: "P5",
+  p6: "P6",
+  p7: "P7",
+  p8: "P8",
+  p9: "P9",
+  p10: "P10",
   pole: "POLE",
   fastest_lap: "MT",
   dnf: "DNF",
 };
+
+/** The share card keeps the podium + fact bets, not the whole top 10. */
+const SHARE_CARD_BETS: readonly BetKey[] = [
+  "p1",
+  "p2",
+  "p3",
+  "pole",
+  "fastest_lap",
+  "dnf",
+];
 
 function oddForBet(
   odds: {
@@ -223,7 +235,7 @@ export async function getShareCardData(input: {
   }
 
   const picks: ShareCardPick[] = [];
-  for (const bet of BET_KEYS) {
+  for (const bet of SHARE_CARD_BETS) {
     if (!SESSION_BETS[row.sessionType].includes(bet)) continue;
 
     const driverId = pickForBet(prediction, bet);
@@ -278,6 +290,20 @@ function pickForBet(
       return prediction.p2DriverId;
     case "p3":
       return prediction.p3DriverId;
+    case "p4":
+      return prediction.p4DriverId;
+    case "p5":
+      return prediction.p5DriverId;
+    case "p6":
+      return prediction.p6DriverId;
+    case "p7":
+      return prediction.p7DriverId;
+    case "p8":
+      return prediction.p8DriverId;
+    case "p9":
+      return prediction.p9DriverId;
+    case "p10":
+      return prediction.p10DriverId;
     case "pole":
       return prediction.poleDriverId;
     case "fastest_lap":

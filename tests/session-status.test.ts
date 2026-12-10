@@ -147,9 +147,85 @@ describe("isStatusAtLeast", () => {
   it("orders the lifecycle", () => {
     expect(isStatusAtLeast("OPEN", "OPEN")).toBe(true);
     expect(isStatusAtLeast("LOCKED", "OPEN")).toBe(true);
-    expect(isStatusAtLeast("PROVISIONAL", "LOCKED")).toBe(true);
+    expect(isStatusAtLeast("LIVE", "LOCKED")).toBe(true);
+    expect(isStatusAtLeast("PROVISIONAL", "LIVE")).toBe(true);
     expect(isStatusAtLeast("FINAL", "PROVISIONAL")).toBe(true);
-    expect(isStatusAtLeast("LOCKED", "PROVISIONAL")).toBe(false);
+    expect(isStatusAtLeast("LOCKED", "LIVE")).toBe(false);
+    expect(isStatusAtLeast("LIVE", "PROVISIONAL")).toBe(false);
     expect(isStatusAtLeast("OPEN", "FINAL")).toBe(false);
+  });
+});
+
+describe("LIVE derivation (V2 Lot C)", () => {
+  const start = new Date("2026-09-06T13:00:00.000Z");
+  const end = new Date("2026-09-06T15:00:00.000Z");
+
+  function liveTiming(
+    status: SessionTiming["status"],
+    liveEnabled = true,
+  ): SessionTiming {
+    return {
+      status,
+      lockAtUtc: LOCK,
+      startsAtUtc: start,
+      endsAtUtc: end,
+      liveEnabled,
+    };
+  }
+
+  it("derives LIVE inside [start, end + margin] when enabled", () => {
+    expect(getEffectiveStatus(liveTiming("LOCKED"), start)).toBe("LIVE");
+    expect(
+      getEffectiveStatus(
+        liveTiming("LOCKED"),
+        new Date(end.getTime() + 10 * 60_000),
+      ),
+    ).toBe("LIVE");
+  });
+
+  it("does not derive LIVE before the start or after the margin", () => {
+    expect(
+      getEffectiveStatus(
+        liveTiming("LOCKED"),
+        new Date(start.getTime() - 1),
+      ),
+    ).toBe("LOCKED");
+    expect(
+      getEffectiveStatus(
+        liveTiming("LOCKED"),
+        new Date(end.getTime() + 11 * 60_000),
+      ),
+    ).toBe("LOCKED");
+  });
+
+  it("stays PROVISIONAL/FINAL regardless of the live window", () => {
+    expect(getEffectiveStatus(liveTiming("PROVISIONAL"), start)).toBe(
+      "PROVISIONAL",
+    );
+    expect(getEffectiveStatus(liveTiming("FINAL"), start)).toBe("FINAL");
+  });
+
+  it("does not claim a live feed when the feature is disabled", () => {
+    expect(
+      getEffectiveStatus(liveTiming("LOCKED", false), start),
+    ).toBe("LOCKED");
+  });
+
+  it("falls back to PROVISIONAL for a stale stored LIVE", () => {
+    expect(getEffectiveStatus(session("LIVE"), BEFORE)).toBe("PROVISIONAL");
+    expect(
+      getEffectiveStatus(
+        liveTiming("LIVE"),
+        new Date(end.getTime() + 11 * 60_000),
+      ),
+    ).toBe("PROVISIONAL");
+  });
+
+  it("refuses writes during a live session", () => {
+    expect(checkPredictionWrite(liveTiming("LOCKED"), start)).toMatchObject({
+      writable: false,
+      reason: "STATUS_NOT_OPEN",
+      effectiveStatus: "LIVE",
+    });
   });
 });

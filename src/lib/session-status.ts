@@ -3,16 +3,25 @@ import type { SessionStatus, SessionType } from "./domain";
 /** V1.5 §1.2 — the late-swap window closes this many minutes before the race. */
 export const SWAP_CLOSE_BEFORE_START_MIN = 5;
 
+/** V2 Lot C — keep the live status a little after the scheduled end. */
+export const LIVE_END_MARGIN_MIN = 10;
+
 export type SessionTiming = {
   status: SessionStatus;
   lockAtUtc: Date;
+  /** Required to derive LIVE; optional so existing callers keep working. */
+  startsAtUtc?: Date;
+  endsAtUtc?: Date;
+  /** True when the live feature is enabled and the session is mapped. */
+  liveEnabled?: boolean;
 };
 
 const STATUS_ORDER: Record<SessionStatus, number> = {
   OPEN: 0,
   LOCKED: 1,
-  PROVISIONAL: 2,
-  FINAL: 3,
+  LIVE: 2,
+  PROVISIONAL: 3,
+  FINAL: 4,
 };
 
 function timestamp(value: Date, label: string): number {
@@ -36,6 +45,28 @@ export function getEffectiveStatus(
 ): SessionStatus {
   const lockAt = timestamp(session.lockAtUtc, "lock_at_utc");
   const current = timestamp(now, "now");
+
+  // Official states are terminal for the clock-based derivation.
+  if (session.status === "PROVISIONAL" || session.status === "FINAL") {
+    return session.status;
+  }
+
+  if (session.liveEnabled && session.startsAtUtc && session.endsAtUtc) {
+    const startsAt = timestamp(session.startsAtUtc, "starts_at_utc");
+    const endsAt =
+      timestamp(session.endsAtUtc, "ends_at_utc") +
+      LIVE_END_MARGIN_MIN * 60_000;
+
+    if (current >= startsAt && current <= endsAt) {
+      return "LIVE";
+    }
+  }
+
+  // A stored LIVE outside the window means the worker has not caught up yet:
+  // never keep claiming a live feed that is gone.
+  if (session.status === "LIVE") {
+    return "PROVISIONAL";
+  }
 
   if (session.status === "OPEN" && current >= lockAt) {
     return "LOCKED";

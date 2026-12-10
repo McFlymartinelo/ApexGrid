@@ -25,6 +25,13 @@ export function getDb() {
   return database;
 }
 
+/** Raw postgres.js client, used for LISTEN/NOTIFY in Lot C. */
+export function getDbClient() {
+  getDb();
+  if (!client) throw new Error("Database client is not initialized.");
+  return client;
+}
+
 export async function closeDb() {
   await client?.end({ timeout: 5 });
   client = undefined;

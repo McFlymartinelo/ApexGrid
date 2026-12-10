@@ -117,6 +117,37 @@ const resultRaceJsonSchema = baseRaceJsonSchema
   })
   .passthrough();
 
+const circuitWinnerRaceJsonSchema = baseRaceJsonSchema
+  .extend({
+    Results: z
+      .array(
+        z
+          .object({
+            position: z.string().optional(),
+            Driver: driverJsonSchema,
+            Constructor: constructorJsonSchema,
+          })
+          .passthrough(),
+      )
+      .min(1),
+  })
+  .passthrough();
+
+export const circuitWinnersResponseSchema = z
+  .object({
+    MRData: z
+      .object({
+        RaceTable: z
+          .object({
+            circuitId: z.string().optional(),
+            Races: z.array(circuitWinnerRaceJsonSchema),
+          })
+          .passthrough(),
+      })
+      .passthrough(),
+  })
+  .passthrough();
+
 export const racesResponseSchema = z
   .object({
     MRData: z
@@ -147,6 +178,7 @@ const driverStandingJsonSchema = z
   .object({
     position: z.string(),
     points: z.string().optional(),
+    wins: z.string().optional(),
     Driver: driverJsonSchema,
     Constructors: z
       .array(
@@ -165,9 +197,47 @@ export const driverStandingsResponseSchema = z
       .object({
         StandingsTable: z.object({
           StandingsLists: z.array(
-            z.object({
-              DriverStandings: z.array(driverStandingJsonSchema),
-            }),
+            z
+              .object({
+                season: z.string().optional(),
+                round: z.string().optional(),
+                DriverStandings: z.array(driverStandingJsonSchema),
+              })
+              .passthrough(),
+          ),
+        }),
+      })
+      .passthrough(),
+  })
+  .passthrough();
+
+const constructorStandingJsonSchema = z
+  .object({
+    position: z.string(),
+    points: z.string().optional(),
+    wins: z.string().optional(),
+    Constructor: z
+      .object({
+        constructorId: z.string(),
+        name: z.string(),
+      })
+      .passthrough(),
+  })
+  .passthrough();
+
+export const constructorStandingsResponseSchema = z
+  .object({
+    MRData: z
+      .object({
+        StandingsTable: z.object({
+          StandingsLists: z.array(
+            z
+              .object({
+                season: z.string().optional(),
+                round: z.string().optional(),
+                ConstructorStandings: z.array(constructorStandingJsonSchema),
+              })
+              .passthrough(),
           ),
         }),
       })
@@ -215,5 +285,11 @@ export type CalendarRaceJson = z.infer<typeof calendarRaceJsonSchema>;
 export type QualifyingRaceJson = z.infer<typeof qualifyingRaceJsonSchema>;
 export type SprintRaceJson = z.infer<typeof sprintRaceJsonSchema>;
 export type RaceResultJson = z.infer<typeof resultRaceJsonSchema>;
+export type CircuitWinnerRaceJson = z.infer<
+  typeof circuitWinnerRaceJsonSchema
+>;
 export type DriverJson = z.infer<typeof driverJsonSchema>;
 export type DriverStandingJson = z.infer<typeof driverStandingJsonSchema>;
+export type ConstructorStandingJson = z.infer<
+  typeof constructorStandingJsonSchema
+>;

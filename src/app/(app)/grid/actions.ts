@@ -1,6 +1,6 @@
 "use server";
 
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
@@ -11,9 +11,17 @@ import {
   driverOdds,
   drivers,
   grandsPrix,
+  paddockDuels,
+  paddockPicks,
   predictions,
   sessions,
 } from "@/lib/db/schema";
+import { PADDOCK_DNF_BUCKETS } from "@/lib/domain";
+import {
+  hasAnyPaddockPick,
+  validatePaddockWrite,
+  type SavePaddockResult,
+} from "@/lib/paddock-write";
 import { JOKER_TYPES, type JokerActionResult, type JokerType } from "@/lib/jokers";
 import {
   activateJoker,
@@ -36,6 +44,13 @@ const picksSchema = z.object({
   p1: z.string().min(1).max(64).nullable(),
   p2: z.string().min(1).max(64).nullable(),
   p3: z.string().min(1).max(64).nullable(),
+  p4: z.string().min(1).max(64).nullable(),
+  p5: z.string().min(1).max(64).nullable(),
+  p6: z.string().min(1).max(64).nullable(),
+  p7: z.string().min(1).max(64).nullable(),
+  p8: z.string().min(1).max(64).nullable(),
+  p9: z.string().min(1).max(64).nullable(),
+  p10: z.string().min(1).max(64).nullable(),
   pole: z.string().min(1).max(64).nullable(),
   fastest_lap: z.string().min(1).max(64).nullable(),
   dnf: z.string().min(1).max(64).nullable(),
@@ -115,7 +130,13 @@ export async function savePrediction(
         const now = new Date();
         const validation = validatePredictionWrite({
           sessionType: session.type,
-          timing: { status: session.status, lockAtUtc: session.lockAtUtc },
+          timing: {
+            status: session.status,
+            lockAtUtc: session.lockAtUtc,
+            startsAtUtc: session.startsAtUtc,
+            endsAtUtc: session.endsAtUtc,
+            liveEnabled: session.openf1SessionKey !== null,
+          },
           picks: parsed.data.picks,
           oddsPublished: session.oddsPublishedAt !== null,
           allowedDriverIds: new Set(
@@ -134,7 +155,13 @@ export async function savePrediction(
         // The clock may have crossed lock_at_utc while loading the grid.
         const finalNow = new Date();
         const finalCheck = checkPredictionWrite(
-          { status: session.status, lockAtUtc: session.lockAtUtc },
+          {
+            status: session.status,
+            lockAtUtc: session.lockAtUtc,
+            startsAtUtc: session.startsAtUtc,
+            endsAtUtc: session.endsAtUtc,
+            liveEnabled: session.openf1SessionKey !== null,
+          },
           finalNow,
         );
         if (!finalCheck.writable) {
@@ -159,12 +186,29 @@ export async function savePrediction(
           externalId ? (driverIdByExternal.get(externalId) ?? null) : null;
 
         const picks = validation.picks;
+        // RACE/SPRINT require P1–P10; QUALIFYING only P1–P3.
+        const top10Required = session.type !== "QUALIFYING";
+        const positionDriverId = (
+          externalId: string | null,
+          required: boolean,
+        ): string | null =>
+          required
+            ? requiredDriverId(externalId)
+            : optionalDriverId(externalId);
+
         const values = {
           userId: user.id,
           sessionId: session.id,
           p1DriverId: requiredDriverId(picks.p1),
           p2DriverId: requiredDriverId(picks.p2),
           p3DriverId: requiredDriverId(picks.p3),
+          p4DriverId: positionDriverId(picks.p4, top10Required),
+          p5DriverId: positionDriverId(picks.p5, top10Required),
+          p6DriverId: positionDriverId(picks.p6, top10Required),
+          p7DriverId: positionDriverId(picks.p7, top10Required),
+          p8DriverId: positionDriverId(picks.p8, top10Required),
+          p9DriverId: positionDriverId(picks.p9, top10Required),
+          p10DriverId: positionDriverId(picks.p10, top10Required),
           poleDriverId: optionalDriverId(picks.pole),
           fastestLapDriverId: optionalDriverId(picks.fastest_lap),
           dnfDriverId: optionalDriverId(picks.dnf),
@@ -183,6 +227,13 @@ export async function savePrediction(
               p1DriverId: values.p1DriverId,
               p2DriverId: values.p2DriverId,
               p3DriverId: values.p3DriverId,
+              p4DriverId: values.p4DriverId,
+              p5DriverId: values.p5DriverId,
+              p6DriverId: values.p6DriverId,
+              p7DriverId: values.p7DriverId,
+              p8DriverId: values.p8DriverId,
+              p9DriverId: values.p9DriverId,
+              p10DriverId: values.p10DriverId,
               poleDriverId: values.poleDriverId,
               fastestLapDriverId: values.fastestLapDriverId,
               dnfDriverId: values.dnfDriverId,
@@ -203,6 +254,195 @@ export async function savePrediction(
   } catch (error) {
     console.error(
       "[grid] savePrediction failed:",
+      error instanceof Error ? error.message : "unknown error",
+    );
+    return { ok: false, error: "INTERNAL" };
+  }
+}
+
+const paddockInputSchema = z.object({
+  sessionId: z.string().uuid(),
+  duelDriverExternalId: z.string().min(1).max(64).nullable(),
+  safetyCarDeployed: z.boolean().nullable(),
+  dnfBucket: z.enum(PADDOCK_DNF_BUCKETS).nullable(),
+});
+
+const PADDOCK_RATE_LIMIT = {
+  limit: 30,
+  windowSeconds: 60,
+} as const;
+
+/**
+ * V2 Lot A §2.1 — saves the three Paddock answers. Same lock rules as the
+ * grid; every value is optional and can be cleared by clicking it again.
+ */
+export async function savePaddockPicksAction(input: {
+  sessionId: string;
+  duelDriverExternalId: string | null;
+  safetyCarDeployed: boolean | null;
+  dnfBucket: "0_1" | "2_3" | "4_PLUS" | null;
+}): Promise<SavePaddockResult> {
+  const user = await getCurrentUser();
+  if (!user) return { ok: false, error: "UNAUTHENTICATED" };
+
+  const parsed = paddockInputSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "INVALID_INPUT" };
+
+  try {
+    const db = getDb();
+    const rate = await createDrizzleRateLimiter(db).consume({
+      key: `paddock-picks:${user.id}`,
+      ...PADDOCK_RATE_LIMIT,
+      now: new Date(),
+    });
+    if (!rate.allowed) {
+      return {
+        ok: false,
+        error: "RATE_LIMITED",
+        retryAfterSeconds: rate.retryAfterSeconds,
+      };
+    }
+
+    const outcome = await db.transaction(
+      async (tx): Promise<SavePaddockResult> => {
+        const [session] = await tx
+          .select()
+          .from(sessions)
+          .where(eq(sessions.id, parsed.data.sessionId))
+          .for("update");
+        if (!session) return { ok: false, error: "SESSION_NOT_FOUND" };
+
+        const [grandPrix] = await tx
+          .select({ seasonId: grandsPrix.seasonId })
+          .from(grandsPrix)
+          .where(eq(grandsPrix.id, session.grandPrixId))
+          .limit(1);
+        if (!grandPrix) return { ok: false, error: "SESSION_NOT_FOUND" };
+
+        const [duel] =
+          session.type === "RACE"
+            ? await tx
+                .select({
+                  driverAId: paddockDuels.driverAId,
+                  driverBId: paddockDuels.driverBId,
+                })
+                .from(paddockDuels)
+                .where(eq(paddockDuels.sessionId, session.id))
+                .limit(1)
+            : [];
+
+        let duelExternalIds: string[] | null = null;
+        const duelDriverIdByExternal = new Map<string, string>();
+
+        if (duel) {
+          const duelDrivers = await tx
+            .select({ id: drivers.id, externalId: drivers.externalId })
+            .from(drivers)
+            .where(
+              and(
+                eq(drivers.seasonId, grandPrix.seasonId),
+                inArray(drivers.id, [duel.driverAId, duel.driverBId]),
+              ),
+            );
+          duelExternalIds = duelDrivers.map((driver) => driver.externalId);
+          for (const driver of duelDrivers) {
+            duelDriverIdByExternal.set(driver.externalId, driver.id);
+          }
+        }
+
+        const now = new Date();
+        const validation = validatePaddockWrite({
+          sessionType: session.type,
+          timing: {
+            status: session.status,
+            lockAtUtc: session.lockAtUtc,
+            startsAtUtc: session.startsAtUtc,
+            endsAtUtc: session.endsAtUtc,
+            liveEnabled: session.openf1SessionKey !== null,
+          },
+          oddsPublished: session.oddsPublishedAt !== null,
+          duelDriverExternalIds: duelExternalIds,
+          picks: {
+            duelDriverExternalId: parsed.data.duelDriverExternalId,
+            safetyCarDeployed: parsed.data.safetyCarDeployed,
+            dnfBucket: parsed.data.dnfBucket,
+          },
+          now,
+        });
+        if (!validation.ok) {
+          return { ok: false, error: validation.reason };
+        }
+
+        const finalNow = new Date();
+        const finalCheck = checkPredictionWrite(
+          {
+            status: session.status,
+            lockAtUtc: session.lockAtUtc,
+            startsAtUtc: session.startsAtUtc,
+            endsAtUtc: session.endsAtUtc,
+            liveEnabled: session.openf1SessionKey !== null,
+          },
+          finalNow,
+        );
+        if (!finalCheck.writable) {
+          return { ok: false, error: finalCheck.reason };
+        }
+
+        if (!hasAnyPaddockPick(validation.picks)) {
+          await tx
+            .delete(paddockPicks)
+            .where(
+              and(
+                eq(paddockPicks.userId, user.id),
+                eq(paddockPicks.sessionId, session.id),
+              ),
+            );
+          return { ok: true, savedAtUtc: finalNow.toISOString() };
+        }
+
+        const duelDriverId = validation.picks.duelDriverExternalId
+          ? (duelDriverIdByExternal.get(
+              validation.picks.duelDriverExternalId,
+            ) ?? null)
+          : null;
+        if (validation.picks.duelDriverExternalId && !duelDriverId) {
+          return { ok: false, error: "INVALID_DUEL_DRIVER" };
+        }
+
+        await tx
+          .insert(paddockPicks)
+          .values({
+            userId: user.id,
+            sessionId: session.id,
+            duelDriverId,
+            safetyCarDeployed: validation.picks.safetyCarDeployed,
+            dnfBucket: validation.picks.dnfBucket,
+            submittedAtUtc: finalNow,
+            updatedAtUtc: finalNow,
+          })
+          .onConflictDoUpdate({
+            target: [paddockPicks.userId, paddockPicks.sessionId],
+            set: {
+              duelDriverId,
+              safetyCarDeployed: validation.picks.safetyCarDeployed,
+              dnfBucket: validation.picks.dnfBucket,
+              updatedAtUtc: finalNow,
+            },
+          });
+
+        return { ok: true, savedAtUtc: finalNow.toISOString() };
+      },
+    );
+
+    if (outcome.ok) {
+      revalidatePath("/grid");
+      revalidatePath("/gp");
+    }
+
+    return outcome;
+  } catch (error) {
+    console.error(
+      "[grid] savePaddockPicksAction failed:",
       error instanceof Error ? error.message : "unknown error",
     );
     return { ok: false, error: "INTERNAL" };

@@ -9,15 +9,41 @@ export type SessionType = (typeof SESSION_TYPES)[number];
 export const SESSION_STATUSES = [
   "OPEN",
   "LOCKED",
+  "LIVE",
   "PROVISIONAL",
   "FINAL",
 ] as const;
 export type SessionStatus = (typeof SESSION_STATUSES)[number];
 
+/** Ordered race positions: P1–P10. */
+export const POSITION_BETS = [
+  "p1",
+  "p2",
+  "p3",
+  "p4",
+  "p5",
+  "p6",
+  "p7",
+  "p8",
+  "p9",
+  "p10",
+] as const;
+export type PositionBet = (typeof POSITION_BETS)[number];
+
+export const PODIUM_BETS = ["p1", "p2", "p3"] as const;
+export type PodiumBet = (typeof PODIUM_BETS)[number];
+
 export const BET_KEYS = [
   "p1",
   "p2",
   "p3",
+  "p4",
+  "p5",
+  "p6",
+  "p7",
+  "p8",
+  "p9",
+  "p10",
   "pole",
   "fastest_lap",
   "dnf",
@@ -25,16 +51,82 @@ export const BET_KEYS = [
 export type BetKey = (typeof BET_KEYS)[number];
 
 /**
+ * V2 Lot A — Paddock questions. They live in `paddock_picks`, not in
+ * `predictions`, so they are intentionally excluded from `BET_KEYS`.
+ */
+export const PADDOCK_BET_KEYS = [
+  "PADDOCK_DUEL",
+  "PADDOCK_SAFETY_CAR",
+  "PADDOCK_DNF_BUCKET",
+] as const;
+export type PaddockBetKey = (typeof PADDOCK_BET_KEYS)[number];
+
+export function isPaddockBetKey(value: string): value is PaddockBetKey {
+  return (PADDOCK_BET_KEYS as readonly string[]).includes(value);
+}
+
+/** V2 Lot A §2.2 — DNF buckets. */
+export const PADDOCK_DNF_BUCKETS = ["0_1", "2_3", "4_PLUS"] as const;
+export type PaddockDnfBucket = (typeof PADDOCK_DNF_BUCKETS)[number];
+
+/**
+ * V2 Lot A §2.3 — a correct Paddock choice is worth `10 + rarity bonus`
+ * (bonus 0–10), i.e. 10 to 20 points.
+ */
+export const PADDOCK_CONSTANTS = {
+  BASE_POINTS: 10,
+  MAX_RARITY_BONUS: 10,
+} as const;
+
+/**
  * §2.2 — Available bets per session type.
  * QUALIFYING: top 3 only.
- * SPRINT: top 3 + pole (shootout P1) + DNF, never fastest lap.
- * RACE: every bet.
+ * SPRINT: top 10 + pole (shootout P1) + DNF, never fastest lap.
+ * RACE: top 10 + every fact bet.
  */
 export const SESSION_BETS: Record<SessionType, readonly BetKey[]> = {
   QUALIFYING: ["p1", "p2", "p3"],
-  SPRINT: ["p1", "p2", "p3", "pole", "dnf"],
-  RACE: ["p1", "p2", "p3", "pole", "fastest_lap", "dnf"],
+  SPRINT: [
+    "p1",
+    "p2",
+    "p3",
+    "p4",
+    "p5",
+    "p6",
+    "p7",
+    "p8",
+    "p9",
+    "p10",
+    "pole",
+    "dnf",
+  ],
+  RACE: [
+    "p1",
+    "p2",
+    "p3",
+    "p4",
+    "p5",
+    "p6",
+    "p7",
+    "p8",
+    "p9",
+    "p10",
+    "pole",
+    "fastest_lap",
+    "dnf",
+  ],
 };
+
+/** Number of ordered positions expected for each session type. */
+export function requiredPositionCount(sessionType: SessionType): number {
+  return sessionType === "QUALIFYING" ? 3 : 10;
+}
+
+export function requiredPositionBets(
+  sessionType: SessionType,
+): readonly BetKey[] {
+  return POSITION_BETS.slice(0, requiredPositionCount(sessionType));
+}
 
 export const SESSION_LABELS: Record<SessionType, string> = {
   QUALIFYING: "Qualifications",
@@ -68,6 +160,13 @@ export const BET_LABELS: Record<BetKey, string> = {
   p1: "Position P1",
   p2: "Position P2",
   p3: "Position P3",
+  p4: "Position P4",
+  p5: "Position P5",
+  p6: "Position P6",
+  p7: "Position P7",
+  p8: "Position P8",
+  p9: "Position P9",
+  p10: "Position P10",
   pole: "Pole",
   fastest_lap: "Meilleur tour",
   dnf: "Abandon (DNF)",
@@ -77,7 +176,7 @@ export function isBetAvailable(sessionType: SessionType, bet: BetKey) {
   return SESSION_BETS[sessionType].includes(bet);
 }
 
-/** Bets that must always be filled for a valid prediction (top 3). */
+/** Bets that must always be filled for a valid prediction (podium). */
 export const REQUIRED_BETS: readonly BetKey[] = ["p1", "p2", "p3"];
 
 export type PartialPicks = Partial<
@@ -97,13 +196,21 @@ export function invalidBetsForSession(
   );
 }
 
-export function missingRequiredBets(picks: PartialPicks): BetKey[] {
-  return REQUIRED_BETS.filter((bet) => !picks[bet]);
+/**
+ * RACE/SPRINT require the full Top 10; QUALIFYING only the podium.
+ */
+export function missingRequiredBets(
+  sessionType: SessionType,
+  picks: PartialPicks,
+): BetKey[] {
+  return requiredPositionBets(sessionType).filter((bet) => !picks[bet]);
 }
 
 /** §4 — Scoring constants (integer arithmetic only). */
 export const SCORING_CONSTANTS = {
   BASE_PODIUM_POINTS: 25,
+  /** P4–P10 (points zone) base. */
+  BASE_TOP10_POINTS: 15,
   BASE_POLE_POINTS: 15,
   BASE_FASTEST_LAP_POINTS: 15,
   BASE_DNF_POINTS: 20,
@@ -112,6 +219,12 @@ export const SCORING_CONSTANTS = {
 export const SCORING_PERCENTAGES = {
   PODIUM_EXACT: 125,
   PODIUM_OTHER_POSITION: 60,
+  /** Podium pick whose driver finished P4–P10. */
+  PODIUM_TOP10_CONSOLATION: 25,
+  /** P4–P10 exact position. */
+  TOP10_EXACT: 125,
+  /** P4–P10 driver in the top 10 at another position (±1…±6). */
+  TOP10_OTHER_POSITION: 50,
   POLE: 100,
   FASTEST_LAP: 100,
   DNF: 100,

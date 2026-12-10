@@ -53,9 +53,9 @@ export default function manifest(): MetadataRoute.Manifest {
         icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }],
       },
       {
-        name: "Calendrier",
-        short_name: "Calendrier",
-        description: "Toutes les manches de la saison.",
+        name: "Saison",
+        short_name: "Saison",
+        description: "Calendrier, classements pilotes et constructeurs.",
         url: "/calendar",
         icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }],
       },

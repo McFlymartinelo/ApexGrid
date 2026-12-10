@@ -22,6 +22,34 @@
       "when": 1796858561951,
       "tag": "0002_oval_corsair",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796894738119,
+      "tag": "0003_wet_black_bolt",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796897012208,
+      "tag": "0004_v2_lot_a_paddock",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796901457164,
+      "tag": "0005_v2_lot_b_teams",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796902640853,
+      "tag": "0006_v2_lot_c_live_schema",
+      "breakpoints": true
     }
   ]
 }

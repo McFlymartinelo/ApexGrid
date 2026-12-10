@@ -6,7 +6,9 @@ import { Crown, Users } from "lucide-react";
 import { AwardPanel } from "@/components/leagues/award-panel";
 import { CopyInviteCode } from "@/components/leagues/copy-invite-code";
 import { LeagueActions } from "@/components/leagues/league-actions";
+import { LiveLeaderboard } from "@/components/leagues/live-leaderboard";
 import { MemberGridCard } from "@/components/leagues/member-grid-card";
+import { TeamsPanel } from "@/components/leagues/teams-panel";
 import { SessionPills } from "@/components/grid/session-pills";
 import { StatusBadge } from "@/components/grid/status-badge";
 import { PageHeader } from "@/components/ui/page-header";
@@ -16,10 +18,19 @@ import { getLeaguesView } from "@/lib/leagues";
 export const metadata: Metadata = { title: "Ligues" };
 export const dynamic = "force-dynamic";
 
+const SEGMENTS = [
+  { key: "ranking", label: "Classement" },
+  { key: "teams", label: "Équipes" },
+  { key: "live", label: "Direct" },
+  { key: "badges", label: "Badges" },
+] as const;
+type Segment = (typeof SEGMENTS)[number]["key"];
+
 type PageProps = {
   searchParams: Promise<{
     league?: string | string[];
     session?: string | string[];
+    segment?: string | string[];
   }>;
 };
 
@@ -27,11 +38,18 @@ function first(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value;
 }
 
+function parseSegment(value: string | undefined): Segment {
+  return SEGMENTS.some((segment) => segment.key === value)
+    ? (value as Segment)
+    : "ranking";
+}
+
 export default async function LeaguesPage({ searchParams }: PageProps) {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
 
   const params = await searchParams;
+  const segment = parseSegment(first(params.segment));
   const view = await getLeaguesView(user.id, {
     leagueId: first(params.league),
     sessionType: first(params.session),
@@ -43,7 +61,7 @@ export default async function LeaguesPage({ searchParams }: PageProps) {
         <PageHeader
           eyebrow="Vue 03 · Entre amis"
           title="Ligues"
-          description="Classement de la saison et grilles des membres."
+          description="Classement, équipes, direct et badges de la saison."
         />
         <section className="rounded-2xl border border-borderSubtle bg-surface p-5">
           <h2 className="text-sm font-extrabold text-textMain">
@@ -64,7 +82,7 @@ export default async function LeaguesPage({ searchParams }: PageProps) {
         <PageHeader
           eyebrow="Vue 03 · Entre amis"
           title="Ligues"
-          description="Classement de la saison et grilles des membres."
+          description="Classement, équipes, direct et badges de la saison."
           right={
             <span className="rounded-full border border-borderSubtle bg-surface px-2.5 py-1 font-mono text-[11px] font-bold text-textMuted">
               Saison {view.seasonYear}
@@ -100,7 +118,7 @@ export default async function LeaguesPage({ searchParams }: PageProps) {
       <PageHeader
         eyebrow="Vue 03 · Entre amis"
         title="Ligues"
-        description="Classement de la saison et grilles des membres."
+        description="Classement, équipes, direct et badges de la saison."
         right={
           <span className="rounded-full border border-borderSubtle bg-surface px-2.5 py-1 font-mono text-[11px] font-bold text-textMuted">
             Saison {view.seasonYear}
@@ -114,6 +132,7 @@ export default async function LeaguesPage({ searchParams }: PageProps) {
             const active = league.id === selectedLeague.id;
             const query = new URLSearchParams({ league: league.id });
             if (selectedType) query.set("session", selectedType);
+            if (segment !== "ranking") query.set("segment", segment);
             return (
               <Link
                 key={league.id}
@@ -140,6 +159,54 @@ export default async function LeaguesPage({ searchParams }: PageProps) {
         </span>
       </div>
 
+      <nav
+        aria-label="Sections de la ligue"
+        className="grid grid-cols-4 gap-1 rounded-2xl border border-borderSubtle bg-surface p-1"
+      >
+        {SEGMENTS.map((item) => {
+          const query = new URLSearchParams({ league: selectedLeague.id });
+          if (selectedType) query.set("session", selectedType);
+          query.set("segment", item.key);
+          const active = segment === item.key;
+          return (
+            <Link
+              key={item.key}
+              href={`/leagues?${query.toString()}`}
+              aria-current={active ? "page" : undefined}
+              className={`flex min-h-touch items-center justify-center rounded-xl text-xs font-extrabold transition ${
+                active
+                  ? "bg-racingRed text-white"
+                  : "text-textMuted hover:bg-bgMain hover:text-textMain"
+              }`}
+            >
+              {item.label}
+            </Link>
+          );
+        })}
+      </nav>
+
+      {view.live?.snapshot && segment !== "live" && (
+        <Link
+          href={(() => {
+            const query = new URLSearchParams({
+              league: selectedLeague.id,
+              segment: "live",
+            });
+            if (selectedType) query.set("session", selectedType);
+            return `/leagues?${query.toString()}`;
+          })()}
+          className="flex min-h-touch items-center gap-2 rounded-2xl border border-rose-500/30 bg-rose-500/5 px-4 py-2.5 text-[11px] text-rose-100 transition hover:bg-rose-500/10"
+        >
+          <span className="h-2 w-2 animate-pulse rounded-full bg-rose-400" />
+          <span className="font-extrabold">En direct</span>
+          <span className="text-rose-200/80">
+            · {view.live.sessionLabel} — voir le classement estimé
+          </span>
+        </Link>
+      )}
+
+      {segment === "ranking" && (
+        <>
       <section className="overflow-hidden rounded-2xl border border-borderSubtle bg-surface">
         <div className="flex items-center justify-between gap-2 border-b border-borderSubtle bg-bgMain/80 px-4 py-2.5 font-mono text-[11px] uppercase text-textMuted">
           <span>Classement · dernier FINAL, puis A→Z</span>
@@ -207,17 +274,13 @@ export default async function LeaguesPage({ searchParams }: PageProps) {
         )}
       </section>
 
-      {selectedSession?.type === "RACE" && (
-        <AwardPanel awards={view.weekendAwards} />
-      )}
-
       {selectedSession && view.weekend ? (
         <>
           <SessionPills
             sessions={view.weekend.sessions}
             selectedType={selectedSession.type}
             basePath="/leagues"
-            extraParams={{ league: selectedLeague.id }}
+            extraParams={{ league: selectedLeague.id, segment }}
           />
 
           <section className="space-y-3 rounded-2xl border border-borderSubtle bg-surface p-4">
@@ -260,6 +323,66 @@ export default async function LeaguesPage({ searchParams }: PageProps) {
           </p>
         </section>
       )}
+        </>
+      )}
+
+      {segment === "teams" &&
+        (view.teams ? (
+          <TeamsPanel leagueId={selectedLeague.id} teams={view.teams} />
+        ) : (
+          <section className="rounded-2xl border border-borderSubtle bg-surface p-4">
+            <h2 className="text-sm font-extrabold text-textMain">
+              Équipes indisponibles
+            </h2>
+            <p className="mt-1 text-[11px] text-textMuted">
+              Recharge la page pour recalculer le classement par équipes.
+            </p>
+          </section>
+        ))}
+
+      {segment === "live" &&
+        (view.live?.snapshot ? (
+          <LiveLeaderboard
+            key={view.live.sessionId}
+            sessionId={view.live.sessionId}
+            leagueId={selectedLeague.id}
+            sessionLabel={view.live.sessionLabel}
+            initialSnapshot={view.live.snapshot}
+          />
+        ) : (
+          <section className="rounded-2xl border border-borderSubtle bg-surface p-4">
+            <h2 className="flex items-center gap-2 text-sm font-extrabold text-textMain">
+              <span className="h-2 w-2 rounded-full bg-textMuted" />
+              Direct
+            </h2>
+            <p className="mt-1 text-[11px] leading-relaxed text-textMuted">
+              {view.live?.waitingReason === "NO_LIVE_STATE"
+                ? "En attente du premier snapshot live."
+                : view.live?.waitingReason === "NOT_REVEALED"
+                  ? "Le direct sera visible après reveal_at_utc."
+                  : view.live?.waitingReason === "NOT_MEMBER"
+                    ? "Accès réservé aux membres de la ligue."
+                    : view.live?.waitingReason === "NOT_LIVE_SESSION"
+                      ? "Cette séance ne supporte pas le direct."
+                      : "Aucune séance en direct pour le moment."}
+            </p>
+          </section>
+        ))}
+
+      {segment === "badges" &&
+        (selectedSession?.type === "RACE" ? (
+          <AwardPanel awards={view.weekendAwards} />
+        ) : (
+          <section className="rounded-2xl border border-borderSubtle bg-surface p-4">
+            <h2 className="text-sm font-extrabold text-textMain">
+              Badges du week-end
+            </h2>
+            <p className="mt-1 text-[11px] text-textMuted">
+              Les badges apparaissent après la course, une fois les scores
+              calculés.
+            </p>
+          </section>
+        ))}
     </>
   );
 }

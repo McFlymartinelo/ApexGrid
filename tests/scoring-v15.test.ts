@@ -171,9 +171,12 @@ describe("scorePrediction V1.5 — chaîne §1.1", () => {
       }),
       { v15: { jokers: { drsDouble: true }, streakBefore: 3 } },
     );
-    expect(line(scored, "p2")).toMatchObject({ points: 0, outcome: "MISS" });
-    expect(scored.subtotal).toBe(194);
-    expect(scored.total).toBe(427); // 194 × 2 × 1,10 = 426,8 → 427
+    expect(line(scored, "p2")).toMatchObject({
+      points: 78,
+      outcome: "TOP10_CONSOLATION",
+    });
+    expect(scored.subtotal).toBe(272);
+    expect(scored.total).toBe(598); // 272 × 2 × 1,10 = 598,4 → 598
   });
 
   it("ignores the streak outside the race", () => {
@@ -296,9 +299,21 @@ describe("bouclier DNF (§1.1 step 3)", () => {
   );
 
   it("leaves a non-DNF miss at zero", () => {
-    const scored = score(picks({ p1: "BOR" }), {
-      v15: { jokers: { dnfShield: true } },
+    const result = buildOfficialSessionResult({
+      sessionType: "RACE",
+      rows: [
+        row("LEC", 1),
+        row("VER", 2),
+        row("NOR", 3),
+        row("BOR", 11),
+      ],
+      poleDriverExternalId: "LEC",
     });
+    const scored = score(
+      picks({ p1: "BOR" }),
+      { v15: { jokers: { dnfShield: true } } },
+      result,
+    );
     expect(line(scored, "p1")).toMatchObject({ outcome: "MISS", points: 0 });
     expect(line(scored, "p1").shieldApplied).toBeUndefined();
   });

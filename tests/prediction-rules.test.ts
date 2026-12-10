@@ -61,13 +61,38 @@ describe("invalidBetsForSession (§2.2)", () => {
 });
 
 describe("missingRequiredBets", () => {
-  it("requires a full top 3", () => {
-    expect(missingRequiredBets({})).toEqual(["p1", "p2", "p3"]);
-    expect(missingRequiredBets({ p1: "a", p3: "c" })).toEqual(["p2"]);
-    expect(missingRequiredBets({ p1: "a", p2: "b", p3: "c" })).toEqual([]);
+  it("requires a full top 3 in qualifying", () => {
+    expect(missingRequiredBets("QUALIFYING", {})).toEqual(["p1", "p2", "p3"]);
+    expect(missingRequiredBets("QUALIFYING", { p1: "a", p3: "c" })).toEqual([
+      "p2",
+    ]);
+    expect(
+      missingRequiredBets("QUALIFYING", { p1: "a", p2: "b", p3: "c" }),
+    ).toEqual([]);
   });
 
-  it("never requires the optional bets", () => {
-    expect(missingRequiredBets({ p1: "a", p2: "b", p3: "c" })).toEqual([]);
+  it("requires the whole top 10 in a race or a sprint", () => {
+    expect(missingRequiredBets("RACE", {})).toEqual([
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5",
+      "p6",
+      "p7",
+      "p8",
+      "p9",
+      "p10",
+    ]);
+    expect(missingRequiredBets("SPRINT", { p1: "a", p2: "b", p3: "c" })).toEqual(
+      ["p4", "p5", "p6", "p7", "p8", "p9", "p10"],
+    );
+  });
+
+  it("never requires the optional fact bets", () => {
+    const top10 = Object.fromEntries(
+      Array.from({ length: 10 }, (_, index) => [`p${index + 1}`, `d${index}`]),
+    );
+    expect(missingRequiredBets("RACE", top10)).toEqual([]);
   });
 });

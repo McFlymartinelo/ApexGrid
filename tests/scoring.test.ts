@@ -116,19 +116,53 @@ describe("scorePrediction — podium (§4)", () => {
     expect(result.total).toBe(89);
   });
 
-  it("awards nothing for a driver outside the podium", () => {
+  it("pays a 25% consolation when a podium pick finishes in the points", () => {
     const result = score(picks({ p1: "BOR", p2: "STR", p3: "GAS" }));
 
+    expect(line(result, "p1")).toMatchObject({
+      outcome: "TOP10_CONSOLATION",
+      points: 94, // 25 × 15.00 × 25 %
+      percentage: 25,
+    });
+    expect(line(result, "p2")).toMatchObject({
+      outcome: "TOP10_CONSOLATION",
+      points: 78, // 25 × 12.50 × 25 %
+      percentage: 25,
+    });
+    expect(line(result, "p3")).toMatchObject({
+      outcome: "TOP10_CONSOLATION",
+      points: 41, // 25 × 6.50 × 25 %
+      percentage: 25,
+    });
+    expect(result.total).toBe(213);
+    expect(result.complete).toBe(true);
+  });
+
+  it("awards nothing when a podium pick finishes outside the top 10", () => {
+    const result = buildOfficialSessionResult({
+      sessionType: "RACE",
+      rows: [
+        row("LEC", 1),
+        row("VER", 2),
+        row("NOR", 3),
+        row("BOR", 11),
+        row("STR", 12),
+        row("GAS", 13),
+      ],
+      poleDriverExternalId: "LEC",
+    });
+    const scored = score(picks({ p1: "BOR", p2: "STR", p3: "GAS" }), result);
+
     for (const bet of ["p1", "p2", "p3"] as const) {
-      expect(line(result, bet)).toMatchObject({
+      expect(line(scored, bet)).toMatchObject({
         outcome: "MISS",
         points: 0,
         percentage: null,
       });
-      expect(line(result, bet).odd).not.toBeNull();
+      expect(line(scored, bet).odd).not.toBeNull();
     }
-    expect(result.total).toBe(0);
-    expect(result.complete).toBe(true);
+    expect(scored.total).toBe(0);
+    expect(scored.complete).toBe(true);
   });
 
   it("scores the rounding case 25 × 1.30 × 60% = 19.5 → 20", () => {
@@ -220,7 +254,7 @@ describe("scorePrediction — pole, fastest lap, DNF (§2.4, §4)", () => {
 describe("scorePrediction — missing picks, extremes, completeness", () => {
   it("scores an entirely empty prediction as zero, without pending", () => {
     const result = score(EMPTY_PICKS);
-    expect(result.lines).toHaveLength(6);
+    expect(result.lines).toHaveLength(13);
     expect(result.lines.every((entry) => entry.outcome === "NOT_PREDICTED")).toBe(true);
     expect(result.total).toBe(0);
     expect(result.complete).toBe(true);
@@ -348,6 +382,13 @@ describe("scorePrediction — session matrix (§2.2)", () => {
       "p1",
       "p2",
       "p3",
+      "p4",
+      "p5",
+      "p6",
+      "p7",
+      "p8",
+      "p9",
+      "p10",
       "pole",
       "dnf",
     ]);
@@ -365,6 +406,123 @@ describe("scorePrediction — session matrix (§2.2)", () => {
 
     expect(line(scored, "pole")).toMatchObject({ outcome: "PENDING_RESULT" });
     expect(scored.complete).toBe(false);
+  });
+});
+
+describe("scorePrediction — Top 10 extension (§4)", () => {
+  function top10Result() {
+    return buildOfficialSessionResult({
+      sessionType: "RACE",
+      rows: [
+        row("LEC", 1, "Finished", 3),
+        row("VER", 2, "Finished", 2),
+        row("NOR", 3, "Finished", 1),
+        row("RUS", 4),
+        row("HAM", 5),
+        row("GAS", 6),
+        row("STR", 7),
+        row("BOR", 8),
+        row("MIN", 9),
+        row("HAL", 10),
+      ],
+      poleDriverExternalId: "LEC",
+    });
+  }
+
+  it("scores an exact P4–P10 with the 15-point base and 125 %", () => {
+    const scored = score(
+      picks({
+        p4: "RUS",
+        p5: "HAM",
+        p6: "GAS",
+        p10: "HAL",
+      }),
+      top10Result(),
+    );
+
+    expect(line(scored, "p4")).toMatchObject({
+      outcome: "EXACT_POSITION",
+      basePoints: 15,
+      percentage: 125,
+      points: 45, // 15 × 2.40 × 125 %
+    });
+    expect(line(scored, "p5")).toMatchObject({
+      outcome: "EXACT_POSITION",
+      points: 37, // 15 × 1.95 × 125 % = 36,5625 → 37
+    });
+    expect(line(scored, "p6")).toMatchObject({
+      outcome: "EXACT_POSITION",
+      points: 122, // 15 × 6.50 × 125 % = 121,875 → 122
+    });
+    expect(line(scored, "p10")).toMatchObject({
+      outcome: "EXACT_POSITION",
+      points: 24, // 15 × 1.30 × 125 % = 24,375 → 24
+    });
+  });
+
+  it("pays 50 % when the driver is in the top 10 at another position (±6)", () => {
+    const scored = score(
+      picks({ p4: "BOR", p5: "RUS", p10: "RUS" }),
+      top10Result(),
+    );
+
+    // BOR finishes P8: |8-4| = 4 → 50 %.
+    expect(line(scored, "p4")).toMatchObject({
+      outcome: "OTHER_TOP10_POSITION",
+      percentage: 50,
+      points: 113, // 15 × 15.00 × 50 % = 112,5 → 113
+    });
+    // RUS finishes P4: |4-5| = 1 → 50 %.
+    expect(line(scored, "p5")).toMatchObject({
+      outcome: "OTHER_TOP10_POSITION",
+      points: 18, // 15 × 2.40 × 50 %
+    });
+  });
+
+  it("pays nothing outside the top 10 or beyond the ±6 window", () => {
+    const outside = buildOfficialSessionResult({
+      sessionType: "RACE",
+      rows: [
+        row("LEC", 1),
+        row("VER", 2),
+        row("NOR", 3),
+        row("RUS", 4),
+        row("HAM", 5),
+        row("GAS", 6),
+        row("STR", 11),
+      ],
+      poleDriverExternalId: "LEC",
+    });
+    const scored = score(picks({ p4: "STR" }), outside);
+    expect(line(scored, "p4")).toMatchObject({ outcome: "MISS", points: 0 });
+
+    // Predicted P10, actual P1: |1-10| = 9 → outside the ±6 window.
+    const far = score(picks({ p10: "LEC" }), top10Result());
+    expect(line(far, "p10")).toMatchObject({ outcome: "MISS", points: 0 });
+  });
+
+  it("includes P4–P10 in the live potential", () => {
+    const potential = computePotentialScore({
+      sessionType: "RACE",
+      picks: picks({
+        p1: "LEC",
+        p2: "VER",
+        p3: "NOR",
+        p4: "RUS",
+        p5: "HAM",
+      }),
+      odds: ODDS,
+    });
+    expect(potential.lines.map((entry) => entry.bet)).toEqual([
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5",
+    ]);
+    expect(potential.lines.find((entry) => entry.bet === "p4")?.basePoints).toBe(
+      15,
+    );
   });
 });
 

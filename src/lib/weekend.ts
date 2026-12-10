@@ -2,9 +2,12 @@ import { and, asc, desc, eq, inArray } from "drizzle-orm";
 
 import { getDb } from "./db";
 import {
+  circuitInsights,
   driverOdds,
   drivers,
   grandsPrix,
+  paddockDuels,
+  paddockPicks,
   predictions,
   scoreAdjustments,
   seasonJokers,
@@ -36,7 +39,14 @@ import {
 import { computeStreakBefore } from "./streak-service";
 import { streakMultiplierPct } from "./streak";
 import { lateSwapCloseAt } from "./late-swap";
+import {
+  buildPaddockDistribution,
+  canRevealPaddock,
+  parseGridPenalties,
+  parseLast3Winners,
+} from "./paddock-view";
 import type {
+  PaddockDistributionView,
   SessionScoreView,
   WeekendDriver,
   WeekendJokerView,
@@ -90,6 +100,13 @@ function picksFromRow(
     p1: external(row.p1DriverId),
     p2: external(row.p2DriverId),
     p3: external(row.p3DriverId),
+    p4: external(row.p4DriverId),
+    p5: external(row.p5DriverId),
+    p6: external(row.p6DriverId),
+    p7: external(row.p7DriverId),
+    p8: external(row.p8DriverId),
+    p9: external(row.p9DriverId),
+    p10: external(row.p10DriverId),
     pole: external(row.poleDriverId),
     fastest_lap: external(row.fastestLapDriverId),
     dnf: external(row.dnfDriverId),
@@ -155,6 +172,85 @@ export async function getWeekendView(
     .orderBy(asc(drivers.fullName));
 
   const driverByDbId = new Map(driverRows.map((driver) => [driver.id, driver]));
+  const externalByDbId = new Map(
+    driverRows.map((driver) => [driver.id, driver.externalId]),
+  );
+
+  // V2 Lot A — Paddock is attached to the weekend's RACE only.
+  const raceSessionRow =
+    sessionRows.find((row) => row.type === "RACE") ?? null;
+
+  const [paddockDuelRow] = raceSessionRow
+    ? await db
+        .select()
+        .from(paddockDuels)
+        .where(eq(paddockDuels.sessionId, raceSessionRow.id))
+        .limit(1)
+    : [];
+
+  const duelDriverA = paddockDuelRow
+    ? driverByDbId.get(paddockDuelRow.driverAId)
+    : undefined;
+  const duelDriverB = paddockDuelRow
+    ? driverByDbId.get(paddockDuelRow.driverBId)
+    : undefined;
+  const paddockDuel =
+    duelDriverA && duelDriverB
+      ? {
+          driverAExternalId: duelDriverA.externalId,
+          driverBExternalId: duelDriverB.externalId,
+          teamName: paddockDuelRow!.teamName,
+        }
+      : null;
+
+  const [viewerPaddockRow] = raceSessionRow
+    ? await db
+        .select()
+        .from(paddockPicks)
+        .where(
+          and(
+            eq(paddockPicks.userId, viewerId),
+            eq(paddockPicks.sessionId, raceSessionRow.id),
+          ),
+        )
+        .limit(1)
+    : [];
+
+  const paddockRevealed = raceSessionRow
+    ? canRevealPaddock(raceSessionRow, now)
+    : false;
+
+  let paddockDistribution: PaddockDistributionView | null = null;
+  if (raceSessionRow && paddockRevealed) {
+    const allPaddockRows = await db
+      .select({
+        duelDriverId: paddockPicks.duelDriverId,
+        safetyCarDeployed: paddockPicks.safetyCarDeployed,
+        dnfBucket: paddockPicks.dnfBucket,
+      })
+      .from(paddockPicks)
+      .where(eq(paddockPicks.sessionId, raceSessionRow.id));
+    paddockDistribution = buildPaddockDistribution(
+      allPaddockRows,
+      externalByDbId,
+    );
+  }
+
+  const [insightRow] = grandPrix.circuitExternalId
+    ? await db
+        .select()
+        .from(circuitInsights)
+        .where(eq(circuitInsights.circuitKey, grandPrix.circuitExternalId))
+        .limit(1)
+    : [];
+
+  const circuitInsightsView = {
+    lastWinners: parseLast3Winners(insightRow?.last3WinnersJson ?? null),
+    safetyCarRatePct: insightRow?.safetyCarRatePct ?? null,
+    gridPenalties: parseGridPenalties(
+      insightRow?.knownGridPenaltiesJson ?? null,
+    ),
+  };
 
   const weekendDrivers: WeekendDriver[] = driverRows.map((driver) => ({
     id: driver.id,
@@ -268,8 +364,15 @@ export async function getWeekendView(
     sortedSessions[0]!.type;
 
   const sessionViews: WeekendSessionView[] = sortedSessions.map((row) => {
+    const liveEnabled = row.openf1SessionKey !== null;
     const effectiveStatus = getEffectiveStatus(
-      { status: row.status, lockAtUtc: row.lockAtUtc },
+      {
+        status: row.status,
+        lockAtUtc: row.lockAtUtc,
+        startsAtUtc: row.startsAtUtc,
+        endsAtUtc: row.endsAtUtc,
+        liveEnabled,
+      },
       now,
     );
     const predictionRow = predictionBySession.get(row.id);
@@ -305,6 +408,18 @@ export async function getWeekendView(
       };
     }
 
+    const canEdit =
+      checkPredictionWrite(
+        {
+          status: row.status,
+          lockAtUtc: row.lockAtUtc,
+          startsAtUtc: row.startsAtUtc,
+          endsAtUtc: row.endsAtUtc,
+          liveEnabled,
+        },
+        now,
+      ).writable && row.oddsPublishedAt !== null;
+
     return {
       id: row.id,
       type: row.type,
@@ -322,11 +437,28 @@ export async function getWeekendView(
       potential,
       score,
       adjustment: adjustmentBySession.get(row.id) ?? null,
-      canEdit:
-        checkPredictionWrite(
-          { status: row.status, lockAtUtc: row.lockAtUtc },
-          now,
-        ).writable && row.oddsPublishedAt !== null,
+      canEdit,
+      paddock:
+        row.type === "RACE"
+          ? {
+              duel: paddockDuel,
+              pick: viewerPaddockRow
+                ? {
+                    duelDriverExternalId: viewerPaddockRow.duelDriverId
+                      ? (externalByDbId.get(viewerPaddockRow.duelDriverId) ??
+                        null)
+                      : null,
+                    safetyCarDeployed: viewerPaddockRow.safetyCarDeployed,
+                    dnfBucket: viewerPaddockRow.dnfBucket,
+                    updatedAtUtc: toIso(viewerPaddockRow.updatedAtUtc),
+                  }
+                : null,
+              canEdit,
+              revealed: paddockRevealed,
+              distribution: paddockDistribution,
+              insights: circuitInsightsView,
+            }
+          : null,
     };
   });
 

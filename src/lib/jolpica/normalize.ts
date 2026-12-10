@@ -1,8 +1,10 @@
 import type { NormalizedResultRow } from "../classification";
 import type { SessionType } from "../domain";
+import { canonicalDriverId } from "../driver-identity";
 import { constructorMeta, localizeCountry, localizeRaceName, timezoneForCircuit } from "../f1-metadata";
 import type {
   CalendarRaceJson,
+  ConstructorStandingJson,
   DriverJson,
   DriverStandingJson,
   QualifyingRaceJson,
@@ -22,6 +24,8 @@ export type CalendarGrandPrix = {
   round: number;
   name: string;
   circuitName: string;
+  /** V2 Lot A — Jolpica `circuitId`, key of `circuit_insights`. */
+  circuitExternalId: string;
   country: string;
   timezone: string;
   startsAtUtc: Date;
@@ -45,6 +49,27 @@ export type DriverStandingEntry = {
   position: number;
   constructorId?: string;
   constructorName?: string;
+};
+
+/** One row of the official Drivers' Championship table. */
+export type NormalizedDriverStanding = {
+  driverExternalId: string;
+  position: number;
+  /** Numeric value formatted with two decimals, ready for `numeric(7,2)`. */
+  points: string;
+  wins: number;
+  constructorId?: string;
+  constructorName?: string;
+};
+
+/** One row of the official Constructors' Championship table. */
+export type NormalizedConstructorStanding = {
+  constructorId: string;
+  teamName: string;
+  teamColorHex: string;
+  position: number;
+  points: string;
+  wins: number;
 };
 
 export type NormalizedDriver = {
@@ -150,6 +175,7 @@ export function normalizeCalendar(
       round,
       name: localizeRaceName(race.raceName),
       circuitName: circuit.circuitName,
+      circuitExternalId: circuit.circuitId,
       country: localizeCountry(circuit.Location?.country ?? "—"),
       timezone: timezoneForCircuit(
         circuit.circuitId,
@@ -167,6 +193,16 @@ export function normalizeCalendar(
   };
 }
 
+function parsePoints(value: string | undefined): string {
+  const points = Number.parseFloat(value ?? "0");
+  return Number.isFinite(points) && points >= 0 ? points.toFixed(2) : "0.00";
+}
+
+function parseWins(value: string | undefined): number {
+  const wins = Number.parseInt(value ?? "0", 10);
+  return Number.isInteger(wins) && wins >= 0 ? wins : 0;
+}
+
 export function normalizeDriverStandings(
   standings: readonly DriverStandingJson[],
 ): DriverStandingEntry[] {
@@ -174,10 +210,48 @@ export function normalizeDriverStandings(
     const position = Number.parseInt(entry.position, 10);
     const constructor = entry.Constructors?.[0];
     return {
-      driverExternalId: entry.Driver.driverId,
+      driverExternalId: canonicalDriverId(entry.Driver.driverId, entry.Driver),
       position: Number.isInteger(position) && position > 0 ? position : index + 1,
       constructorId: constructor?.constructorId,
       constructorName: constructor?.name,
+    };
+  });
+}
+
+/** Full Drivers' Championship row: rank, points and wins. */
+export function normalizeDriverStandingsRows(
+  standings: readonly DriverStandingJson[],
+): NormalizedDriverStanding[] {
+  return standings.map((entry, index) => {
+    const position = Number.parseInt(entry.position, 10);
+    const constructor = entry.Constructors?.[0];
+    return {
+      driverExternalId: canonicalDriverId(entry.Driver.driverId, entry.Driver),
+      position: Number.isInteger(position) && position > 0 ? position : index + 1,
+      points: parsePoints(entry.points),
+      wins: parseWins(entry.wins),
+      constructorId: constructor?.constructorId,
+      constructorName: constructor?.name,
+    };
+  });
+}
+
+export function normalizeConstructorStandings(
+  standings: readonly ConstructorStandingJson[],
+): NormalizedConstructorStanding[] {
+  return standings.map((entry, index) => {
+    const position = Number.parseInt(entry.position, 10);
+    const meta = constructorMeta(
+      entry.Constructor.constructorId,
+      entry.Constructor.name,
+    );
+    return {
+      constructorId: entry.Constructor.constructorId,
+      teamName: meta.name,
+      teamColorHex: meta.color,
+      position: Number.isInteger(position) && position > 0 ? position : index + 1,
+      points: parsePoints(entry.points),
+      wins: parseWins(entry.wins),
     };
   });
 }
@@ -205,7 +279,8 @@ export function normalizeDrivers(
   }
 
   return drivers.map((driver) => {
-    const standing = teamByDriver.get(driver.driverId);
+    const externalId = canonicalDriverId(driver.driverId, driver);
+    const standing = teamByDriver.get(externalId);
     const team = constructorMeta(
       standing?.constructorId,
       standing?.constructorName ?? "Indépendant",
@@ -215,7 +290,7 @@ export function normalizeDrivers(
       : null;
 
     return {
-      externalId: driver.driverId,
+      externalId,
       code:
         driver.code && /^[A-Z0-9]{3}$/i.test(driver.code)
           ? driver.code.toUpperCase()
@@ -256,7 +331,7 @@ export function normalizeQualifying(
 ): NormalizedFeedResult {
   const rows = sortRows(
     race.QualifyingResults.map((entry) => ({
-      driverExternalId: entry.Driver.driverId,
+      driverExternalId: canonicalDriverId(entry.Driver.driverId, entry.Driver),
       position: parsePosition(entry.position),
       status: "Finished",
       fastestLapRank: null,
@@ -275,7 +350,7 @@ export function normalizeSprint(race: SprintRaceJson): NormalizedFeedResult {
   return {
     rows: sortRows(
       race.SprintResults.map((entry) => ({
-        driverExternalId: entry.Driver.driverId,
+        driverExternalId: canonicalDriverId(entry.Driver.driverId, entry.Driver),
         position: parsePosition(entry.position),
         status: entry.status,
         fastestLapRank: null,
@@ -295,7 +370,7 @@ export function normalizeRace(race: RaceResultJson): NormalizedFeedResult {
         ? Number.parseInt(entry.FastestLap.rank, 10)
         : null;
       return {
-        driverExternalId: entry.Driver.driverId,
+        driverExternalId: canonicalDriverId(entry.Driver.driverId, entry.Driver),
         position: parsePosition(entry.position),
         status: entry.status,
         fastestLapRank: Number.isInteger(rank) ? rank : null,

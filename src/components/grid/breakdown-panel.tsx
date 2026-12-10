@@ -1,8 +1,8 @@
-import type { BetKey, SessionType } from "@/lib/domain";
+import { isPaddockBetKey, type SessionType } from "@/lib/domain";
 import type { ScoreOutcome, PotentialScore } from "@/lib/scoring";
 import type { SessionScoreView, WeekendDriver } from "@/lib/weekend-types";
 
-import { betMetaFor } from "./bet-meta";
+import { betMetaFor, paddockBetMetaFor } from "./bet-meta";
 
 function multiplierLabel(percentage: number): string {
   return `×${(percentage / 100).toFixed(2).replace(".", ",")}`;
@@ -11,9 +11,12 @@ function multiplierLabel(percentage: number): string {
 const OUTCOME_TITLES: Record<ScoreOutcome, string> = {
   EXACT_POSITION: "exact",
   OTHER_PODIUM_POSITION: "podium",
+  TOP10_CONSOLATION: "consolation top 10",
+  OTHER_TOP10_POSITION: "top 10",
   WIN: "validé",
   MISS: "manqué",
   LOSS: "manqué",
+  VOID: "annulé",
   NOT_PREDICTED: "non saisi",
   PENDING_RESULT: "en attente",
   MISSING_ODDS: "cote manquante",
@@ -62,7 +65,9 @@ export function BreakdownPanel({
       ) : (
         <ul className="space-y-1.5 pt-3">
           {lines.map((line) => {
-            const meta = betMetaFor(line.bet as BetKey, sessionType);
+            const meta = isPaddockBetKey(line.bet)
+              ? paddockBetMetaFor(line.bet)
+              : betMetaFor(line.bet, sessionType);
             const driver = line.driverExternalId
               ? driversByExternal.get(line.driverExternalId)
               : null;

@@ -1,0 +1,37 @@
+import { z } from "zod";
+
+import { SESSION_TYPES } from "../domain";
+
+/**
+ * V2 Lot C — normalised live snapshot. The ingestion service maps OpenF1
+ * `driver_number` values and stores this shape in `live_state.payload_json`;
+ * the pure estimator only consumes it.
+ */
+
+export const liveDriverStateSchema = z.object({
+  driverNumber: z.number().int().positive(),
+  position: z.number().int().positive().nullable(),
+  lapsCompleted: z.number().int().nonnegative().nullable(),
+  /** Best lap in seconds, null while no valid lap is known. */
+  bestLapSec: z.number().positive().nullable(),
+  retired: z.boolean(),
+});
+
+export const liveStatePayloadSchema = z.object({
+  capturedAtUtc: z.string(),
+  sessionType: z.enum(SESSION_TYPES),
+  /** OpenF1 session key, kept for audit/debug only. */
+  openf1SessionKey: z.number().int().nullable(),
+  drivers: z.array(liveDriverStateSchema),
+  safetyCarDeployed: z.boolean().nullable(),
+});
+
+export type LiveDriverState = z.infer<typeof liveDriverStateSchema>;
+export type LiveStatePayload = z.infer<typeof liveStatePayloadSchema>;
+
+export function parseLiveStatePayload(
+  value: unknown,
+): LiveStatePayload | null {
+  const parsed = liveStatePayloadSchema.safeParse(value);
+  return parsed.success ? parsed.data : null;
+}

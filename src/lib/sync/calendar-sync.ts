@@ -7,6 +7,7 @@ import {
   seasons,
   sessions,
 } from "../db/schema";
+import { canonicalDriverId } from "../driver-identity";
 import {
   fetchJolpica,
 } from "../jolpica/client";
@@ -88,6 +89,18 @@ export async function syncCalendar(
     fallbackStandings = await fetchStandings(seasonYear - 1).catch(() => []);
   }
 
+  // Make the id contract explicit: `drivers.external_id` must be the canonical
+  // Jolpica `driverId` (e.g. `max_verstappen`, never the ambiguous
+  // `verstappen` that Ergast reserves for Jos).
+  for (const driver of rawDrivers) {
+    const canonical = canonicalDriverId(driver.driverId, driver);
+    if (canonical !== driver.driverId) {
+      warnings.push(
+        `Canonicalized driver id "${driver.driverId}" → "${canonical}" for ${driver.givenName} ${driver.familyName}.`,
+      );
+    }
+  }
+
   const normalizedDrivers = normalizeDrivers(
     rawDrivers,
     standings,
@@ -164,6 +177,7 @@ export async function syncCalendar(
               externalId: grandPrix.externalId,
               name: grandPrix.name,
               circuitName: grandPrix.circuitName,
+              circuitExternalId: grandPrix.circuitExternalId,
               country: grandPrix.country,
               timezone: grandPrix.timezone,
               startsAtUtc: grandPrix.startsAtUtc,
@@ -180,6 +194,7 @@ export async function syncCalendar(
               round: grandPrix.round,
               name: grandPrix.name,
               circuitName: grandPrix.circuitName,
+              circuitExternalId: grandPrix.circuitExternalId,
               country: grandPrix.country,
               timezone: grandPrix.timezone,
               startsAtUtc: grandPrix.startsAtUtc,
@@ -195,6 +210,7 @@ export async function syncCalendar(
             round: grandPrix.round,
             name: grandPrix.name,
             circuitName: grandPrix.circuitName,
+            circuitExternalId: grandPrix.circuitExternalId,
             country: grandPrix.country,
             timezone: grandPrix.timezone,
             startsAtUtc: grandPrix.startsAtUtc,

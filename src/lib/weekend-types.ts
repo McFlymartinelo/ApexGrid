@@ -1,4 +1,9 @@
-import type { BetKey, SessionStatus, SessionType } from "./domain";
+import type {
+  BetKey,
+  PaddockDnfBucket,
+  SessionStatus,
+  SessionType,
+} from "./domain";
 import type { DraftPicks } from "./grid-picks";
 import type { JokerActionError, JokerType, JokerUiState } from "./jokers";
 import type { PredictionWriteReason } from "./prediction-write";
@@ -42,6 +47,50 @@ export type SessionAdjustmentView = {
   createdAtUtc: string;
 };
 
+export type PaddockDuelView = {
+  driverAExternalId: string;
+  driverBExternalId: string;
+  teamName: string;
+};
+
+export type PaddockPickView = {
+  duelDriverExternalId: string | null;
+  safetyCarDeployed: boolean | null;
+  dnfBucket: PaddockDnfBucket | null;
+  updatedAtUtc: string | null;
+};
+
+export type PaddockDistributionView = {
+  /** Number of players who answered at least one question. */
+  answered: number;
+  duel: { driverExternalId: string; count: number }[];
+  safetyCar: { deployed: boolean; count: number }[];
+  dnfBucket: { bucket: PaddockDnfBucket; count: number }[];
+};
+
+export type CircuitInsightsView = {
+  lastWinners: {
+    year: number;
+    round: number | null;
+    raceName: string;
+    driverName: string;
+    teamName: string | null;
+  }[];
+  safetyCarRatePct: number | null;
+  gridPenalties: { driverExternalId: string; label: string }[];
+};
+
+export type WeekendPaddockView = {
+  duel: PaddockDuelView | null;
+  pick: PaddockPickView | null;
+  /** Server-side lock state, identical to the grid. */
+  canEdit: boolean;
+  /** False until `reveal_at_utc`: other players' answers are not exposed. */
+  revealed: boolean;
+  distribution: PaddockDistributionView | null;
+  insights: CircuitInsightsView | null;
+};
+
 export type WeekendSessionView = {
   id: string;
   type: SessionType;
@@ -63,6 +112,8 @@ export type WeekendSessionView = {
   /** Last FIA/admin recalculation affecting this viewer and session. */
   adjustment: SessionAdjustmentView | null;
   canEdit: boolean;
+  /** V2 Lot A — Paddock questions, RACE only. */
+  paddock: WeekendPaddockView | null;
 };
 
 export type WeekendGrandPrix = {

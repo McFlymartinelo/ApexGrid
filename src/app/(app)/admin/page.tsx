@@ -2,8 +2,10 @@ import type { Metadata } from "next";
 import { LockKeyhole, Settings, ShieldCheck } from "lucide-react";
 
 import { AdminOddsPanel } from "@/components/admin/admin-odds-panel";
+import { AdminPaddockPanel } from "@/components/admin/admin-paddock-panel";
 import { AdminResultPanel } from "@/components/admin/admin-result-panel";
 import { AdminSessionSelect } from "@/components/admin/admin-session-select";
+import { AdminSyncPanel } from "@/components/admin/admin-sync-panel";
 import { LocalTime } from "@/components/grid/local-time";
 import { StatusBadge } from "@/components/grid/status-badge";
 import { PageHeader } from "@/components/ui/page-header";
@@ -128,6 +130,8 @@ export default async function AdminPage({ searchParams }: PageProps) {
         </div>
       </section>
 
+      <AdminSyncPanel />
+
       <AdminOddsPanel
         sessionId={selected.id}
         published={selected.oddsPublished}
@@ -141,6 +145,14 @@ export default async function AdminPage({ searchParams }: PageProps) {
         drivers={view.drivers}
         result={view.result}
         scoreCount={view.scoreCount}
+      />
+
+      <AdminPaddockPanel
+        sessionId={selected.id}
+        sessionType={selected.type}
+        drivers={view.drivers}
+        paddock={view.paddock}
+        events={view.result?.events ?? null}
       />
 
       <section className="flex items-start gap-2 rounded-2xl border border-borderSubtle bg-surface/60 px-4 py-3 text-[11px] leading-relaxed text-textMuted">

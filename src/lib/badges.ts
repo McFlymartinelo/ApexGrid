@@ -1,5 +1,5 @@
 import type { ClassificationCategory } from "./classification";
-import type { BetKey } from "./domain";
+import { isPaddockBetKey, type BetKey } from "./domain";
 import type { ScoreBreakdownLine } from "./scoring";
 import { parseOddToCents } from "./odds";
 
@@ -100,12 +100,21 @@ function oddCents(odd: string | null): number {
   }
 }
 
+/** The Nez Creux badge only looks at odds-based (grid) lines. */
+function isGridBet(bet: ScoreBreakdownLine["bet"]): bet is BetKey {
+  return !isPaddockBetKey(bet);
+}
+
 function bestWinningLine(
   lines: readonly ScoreBreakdownLine[],
-): { line: ScoreBreakdownLine; cents: number } | null {
-  let best: { line: ScoreBreakdownLine; cents: number } | null = null;
+): { line: ScoreBreakdownLine & { bet: BetKey }; cents: number } | null {
+  let best: {
+    line: ScoreBreakdownLine & { bet: BetKey };
+    cents: number;
+  } | null = null;
 
   for (const line of lines) {
+    if (!isGridBet(line.bet)) continue;
     if (line.points <= 0) continue;
     const cents = oddCents(line.odd);
     if (cents < 0) continue;
@@ -115,7 +124,7 @@ function bestWinningLine(
       cents > best.cents ||
       (cents === best.cents && line.points > best.line.points)
     ) {
-      best = { line, cents };
+      best = { line: { ...line, bet: line.bet }, cents };
     }
   }
 
@@ -128,7 +137,7 @@ function computeNezCreux(
   let winner:
     | {
         member: BadgeMemberInput;
-        line: ScoreBreakdownLine;
+        line: ScoreBreakdownLine & { bet: BetKey };
         cents: number;
       }
     | null = null;

@@ -22,6 +22,37 @@ export type AdminResultView = {
   pole: string | null;
   fastestLap: string | null;
   dnf: string[];
+  /** V2 Lot A — resolved Safety Car of the race, when known. */
+  events: {
+    safetyCarDeployed: boolean | null;
+    source: "OPENF1" | "MANUAL";
+  } | null;
+};
+
+export type AdminPaddockDuelView = {
+  driverAExternalId: string;
+  driverBExternalId: string;
+  teamName: string;
+};
+
+export type AdminCircuitInsightsView = {
+  lastWinners: {
+    year: number;
+    round: number | null;
+    raceName: string;
+    driverName: string;
+    teamName: string | null;
+  }[];
+  safetyCarRatePct: number | null;
+  gridPenalties: { driverExternalId: string; label: string }[];
+};
+
+export type AdminPaddockView = {
+  duel: AdminPaddockDuelView | null;
+  /** True while the session is LOCKED and the odds are not published. */
+  editable: boolean;
+  circuitKey: string | null;
+  insights: AdminCircuitInsightsView | null;
 };
 
 export type AdminOddsRow = {
@@ -37,6 +68,7 @@ export type AdminView = {
   oddsRows: AdminOddsRow[];
   result: AdminResultView | null;
   scoreCount: number;
+  paddock: AdminPaddockView;
 };
 
 export type AdminActionError =

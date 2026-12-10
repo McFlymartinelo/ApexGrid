@@ -1,8 +1,8 @@
 import {
-  CalendarDays,
   ClipboardList,
   Flag,
   Settings,
+  Trophy,
   Users,
   type LucideIcon,
 } from "lucide-react";
@@ -19,7 +19,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { href: "/gp", label: "Week-end GP", shortLabel: "Week-end", icon: Flag },
   { href: "/grid", label: "Ma Grille", shortLabel: "Grille", icon: ClipboardList },
   { href: "/leagues", label: "Ligues", icon: Users },
-  { href: "/calendar", label: "Calendrier", icon: CalendarDays },
+  { href: "/calendar", label: "Saison", shortLabel: "Saison", icon: Trophy },
 ];
 
 export const ADMIN_NAV_ITEM: NavItem = {

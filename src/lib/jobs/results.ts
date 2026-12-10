@@ -26,7 +26,9 @@ export async function runResultsJob(
     .from(sessions)
     .where(
       and(
-        inArray(sessions.status, ["LOCKED", "PROVISIONAL"]),
+        // A live session is taken over by Jolpica once its scheduled end has
+        // passed; the live worker never writes the official scores.
+        inArray(sessions.status, ["LOCKED", "LIVE", "PROVISIONAL"]),
         lte(sessions.endsAtUtc, now),
       ),
     )

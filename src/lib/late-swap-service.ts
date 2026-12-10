@@ -157,11 +157,19 @@ export async function applyLateSwap(input: {
         otherJokerOnSession: otherJoker !== undefined,
         oldDriverId,
         newDriverId: newDriver?.id ?? "",
+        // Uniqueness is enforced across the whole Top 10, not only the podium.
         podiumDriverIds: [
           prediction.p1DriverId,
           prediction.p2DriverId,
           prediction.p3DriverId,
-        ],
+          prediction.p4DriverId,
+          prediction.p5DriverId,
+          prediction.p6DriverId,
+          prediction.p7DriverId,
+          prediction.p8DriverId,
+          prediction.p9DriverId,
+          prediction.p10DriverId,
+        ].filter((driverId): driverId is string => driverId !== null),
         knownDriverIds: new Set(
           driverRows
             .filter((driver) => driver.isActive)
@@ -197,6 +205,13 @@ export async function applyLateSwap(input: {
         p1: prediction.p1DriverId,
         p2: prediction.p2DriverId,
         p3: prediction.p3DriverId,
+        p4: prediction.p4DriverId,
+        p5: prediction.p5DriverId,
+        p6: prediction.p6DriverId,
+        p7: prediction.p7DriverId,
+        p8: prediction.p8DriverId,
+        p9: prediction.p9DriverId,
+        p10: prediction.p10DriverId,
         pole: prediction.poleDriverId,
         fastest_lap: prediction.fastestLapDriverId,
         dnf: prediction.dnfDriverId,

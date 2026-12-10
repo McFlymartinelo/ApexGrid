@@ -5,6 +5,8 @@ import {
   grandsPrix,
   leagueAwards,
   leagueMembers,
+  leagueTeamMembers,
+  leagueTeams,
   leagues,
   predictions,
   seasonJokers,
@@ -17,10 +19,18 @@ import type { DraftPicks } from "./grid-picks";
 import { rankMembers } from "./league-ranking";
 import type {
   LeagueAwardView,
+  LeagueLiveView,
+  LeagueMemberView,
   LeaguesView,
+  LeagueTeamsView,
   MemberGrid,
   RankedLeagueMember,
 } from "./league-types";
+import { getLiveLeaderboardView } from "./live/view";
+import {
+  canEditLeagueTeams,
+  computeTeamStandings,
+} from "./teams";
 import {
   getPredictionVisibility,
   toVisibleJokers,
@@ -83,6 +93,8 @@ export async function getLeaguesView(
       memberGrids: [],
       weekendAwards: [],
       hasProvisionalScores: false,
+      teams: null,
+      live: null,
     };
   }
 
@@ -110,6 +122,7 @@ export async function getLeaguesView(
       : await db
           .select({
             userId: sessionScores.userId,
+            sessionId: sessionScores.sessionId,
             points: sessionScores.pointsAwarded,
             scoreStatus: sessionScores.status,
             sessionStatus: sessions.status,
@@ -160,6 +173,108 @@ export async function getLeaguesView(
       provisional: provisionalUsers.has(member.userId),
     })),
   );
+
+  const memberViews: LeagueMemberView[] = memberRows.map((member) => ({
+    userId: member.userId,
+    displayName: member.displayName,
+    avatarSeed: member.avatarSeed,
+    isMe: member.userId === viewerId,
+  }));
+  const memberViewByUser = new Map(
+    memberViews.map((member) => [member.userId, member]),
+  );
+
+  const [teamRows, teamMemberRows, seasonSessionRows] = await Promise.all([
+    db
+      .select({
+        id: leagueTeams.id,
+        name: leagueTeams.name,
+      })
+      .from(leagueTeams)
+      .where(eq(leagueTeams.leagueId, selectedRow.id))
+      .orderBy(asc(leagueTeams.name)),
+    db
+      .select({
+        teamId: leagueTeamMembers.teamId,
+        userId: leagueTeamMembers.userId,
+      })
+      .from(leagueTeamMembers)
+      .where(eq(leagueTeamMembers.leagueId, selectedRow.id)),
+    db
+      .select({
+        id: sessions.id,
+        status: sessions.status,
+        lockAtUtc: sessions.lockAtUtc,
+        endsAtUtc: sessions.endsAtUtc,
+      })
+      .from(sessions)
+      .innerJoin(grandsPrix, eq(sessions.grandPrixId, grandsPrix.id))
+      .where(eq(grandsPrix.seasonId, selectedRow.seasonId)),
+  ]);
+
+  const membersByTeam = new Map<string, string[]>();
+  for (const row of teamMemberRows) {
+    const list = membersByTeam.get(row.teamId) ?? [];
+    list.push(row.userId);
+    membersByTeam.set(row.teamId, list);
+  }
+
+  const teamDefinitions = teamRows.map((team) => ({
+    id: team.id,
+    name: team.name,
+    memberUserIds: membersByTeam.get(team.id) ?? [],
+  }));
+
+  const teamStandings = computeTeamStandings({
+    teams: teamDefinitions,
+    scores: scoreRows.map((row) => ({
+      userId: row.userId,
+      sessionId: row.sessionId,
+      points: row.points,
+      status: row.scoreStatus,
+    })),
+    sessions: seasonSessionRows.map((row) => ({
+      id: row.id,
+      order: row.endsAtUtc.getTime(),
+      status: row.status,
+    })),
+  });
+
+  const management = canEditLeagueTeams(seasonSessionRows, now);
+  const canManageTeams =
+    selectedRow.ownerId === viewerId && management.editable;
+  const assignedUserIds = new Set(teamMemberRows.map((row) => row.userId));
+
+  const teamsView: LeagueTeamsView = {
+    standings: teamStandings.map((standing) => ({
+      ...standing,
+      members: standing.members.map((member) => ({
+        ...member,
+        displayName:
+          memberViewByUser.get(member.userId)?.displayName ?? "Membre",
+        avatarSeed: memberViewByUser.get(member.userId)?.avatarSeed ?? "?",
+        isMe: member.userId === viewerId,
+      })),
+    })),
+    teams: teamDefinitions.map((team) => ({
+      id: team.id,
+      name: team.name,
+      memberUserIds: team.memberUserIds,
+      members: team.memberUserIds
+        .map((userId) => memberViewByUser.get(userId))
+        .filter((member): member is LeagueMemberView => Boolean(member)),
+    })),
+    unassignedMembers: memberViews.filter(
+      (member) => !assignedUserIds.has(member.userId),
+    ),
+    canManage: canManageTeams,
+    manageBlockedReason:
+      selectedRow.ownerId !== viewerId
+        ? "NOT_OWNER"
+        : management.editable
+          ? null
+          : "SESSION_IN_PROGRESS",
+  };
 
   const weekend = await getWeekendView(
     viewerId,
@@ -240,6 +355,13 @@ export async function getLeaguesView(
           p1: external(row.p1DriverId),
           p2: external(row.p2DriverId),
           p3: external(row.p3DriverId),
+          p4: external(row.p4DriverId),
+          p5: external(row.p5DriverId),
+          p6: external(row.p6DriverId),
+          p7: external(row.p7DriverId),
+          p8: external(row.p8DriverId),
+          p9: external(row.p9DriverId),
+          p10: external(row.p10DriverId),
           pole: external(row.poleDriverId),
           fastest_lap: external(row.fastestLapDriverId),
           dnf: external(row.dnfDriverId),
@@ -267,6 +389,31 @@ export async function getLeaguesView(
         (rankByUser.get(a.userId) ?? Number.MAX_SAFE_INTEGER) -
         (rankByUser.get(b.userId) ?? Number.MAX_SAFE_INTEGER),
     );
+  }
+
+  let live: LeagueLiveView | null = null;
+  const liveSession =
+    weekend?.sessions.find((session) => session.status === "LIVE") ?? null;
+  if (liveSession) {
+    const liveView = await getLiveLeaderboardView({
+      sessionId: liveSession.id,
+      leagueId: selectedRow.id,
+      viewerId,
+      now,
+    });
+    live = {
+      sessionId: liveSession.id,
+      sessionLabel: liveSession.label,
+      snapshot: liveView.ok ? liveView.snapshot : null,
+      waitingReason: liveView.ok
+        ? null
+        : liveView.reason === "SESSION_NOT_FOUND" ||
+            liveView.reason === "NO_LIVE_STATE"
+          ? "NO_LIVE_STATE"
+          : liveView.reason === "LEAGUE_NOT_MEMBER"
+            ? "NOT_MEMBER"
+            : liveView.reason,
+    };
   }
 
   let weekendAwards: LeagueAwardView[] = [];
@@ -315,5 +462,7 @@ export async function getLeaguesView(
     memberGrids,
     weekendAwards,
     hasProvisionalScores: provisionalUsers.size > 0,
+    teams: teamsView,
+    live,
   };
 }

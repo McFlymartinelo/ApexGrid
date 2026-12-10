@@ -3,10 +3,14 @@ import { describe, expect, it } from "vitest";
 import {
   EMPTY_PICKS,
   countPickedBets,
+  findPositionSlot,
   findPodiumSlot,
+  hasCompleteGrid,
   hasCompletePodium,
   selectDriverForBet,
+  selectDriverForBet as selectDriverForBetAlias,
   selectPodiumDriver,
+  selectPositionDriver,
   type DraftPicks,
 } from "@/lib/grid-picks";
 
@@ -78,6 +82,46 @@ describe("selectDriverForBet", () => {
     const next = selectDriverForBet(PICKS, "pole", "LEC");
     expect(next.pole).toBe("LEC");
     expect(next.p1).toBe("LEC");
+  });
+});
+
+describe("Top 10 extension", () => {
+  const TOP10: DraftPicks = {
+    ...EMPTY_PICKS,
+    p1: "LEC",
+    p2: "VER",
+    p3: "NOR",
+    p4: "HAM",
+    p5: "RUS",
+    p6: "ALO",
+    p7: "GAS",
+    p8: "OCO",
+    p9: "STR",
+    p10: "TSU",
+  };
+
+  it("swaps a driver across the whole Top 10", () => {
+    const next = selectPositionDriver(TOP10, "p10", "HAM");
+    expect(next.p10).toBe("HAM");
+    expect(next.p4).toBe("TSU");
+    expect(new Set([...Object.values(next).filter(Boolean)]).size).toBe(10);
+  });
+
+  it("finds any ordered slot, not just the podium", () => {
+    expect(findPositionSlot(TOP10, "HAM")).toBe("p4");
+    expect(findPositionSlot(TOP10, "TSU")).toBe("p10");
+    expect(findPositionSlot(TOP10, "GHOST")).toBeNull();
+  });
+
+  it("requires 10 unique slots for a race but only 3 in qualifying", () => {
+    expect(hasCompleteGrid("RACE", TOP10)).toBe(true);
+    expect(hasCompleteGrid("SPRINT", { ...TOP10, p10: null })).toBe(false);
+    expect(hasCompleteGrid("QUALIFYING", PICKS)).toBe(true);
+  });
+
+  it("keeps the generic selector working for P4–P10", () => {
+    expect(selectDriverForBetAlias(TOP10, "p6", "LEC").p6).toBe("LEC");
+    expect(selectDriverForBetAlias(TOP10, "p6", "LEC").p1).toBe("ALO");
   });
 });
 

@@ -55,6 +55,11 @@ describe("aggregateSessionStatus", () => {
     expect(aggregateSessionStatus(["FINAL", "LOCKED"])).toBe("LOCKED");
   });
 
+  it("promotes LIVE before PROVISIONAL", () => {
+    expect(aggregateSessionStatus(["FINAL", "LIVE"])).toBe("LIVE");
+    expect(aggregateSessionStatus(["LIVE", "PROVISIONAL"])).toBe("LIVE");
+  });
+
   it("promotes provisional as soon as one session is provisional", () => {
     expect(aggregateSessionStatus(["FINAL", "PROVISIONAL"])).toBe(
       "PROVISIONAL",
