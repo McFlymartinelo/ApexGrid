@@ -2,6 +2,8 @@ import type { BetKey } from "@/lib/domain";
 import type { ScoreOutcome } from "@/lib/scoring";
 import type { WeekendDriver } from "@/lib/weekend-types";
 
+import { DriverAvatar } from "@/components/ui/driver-avatar";
+
 import type { BetMeta } from "./bet-meta";
 
 const OUTCOME_LABELS: Record<ScoreOutcome, string> = {
@@ -69,10 +71,11 @@ export function BetCard({
           {meta.short}
         </span>
         {driver && (
-          <span
-            aria-hidden="true"
-            className="h-8 w-1.5 shrink-0 rounded-full"
-            style={{ backgroundColor: driver.teamColorHex }}
+          <DriverAvatar
+            code={driver.code}
+            headshotUrl={driver.headshotUrl}
+            teamColorHex={driver.teamColorHex}
+            size={30}
           />
         )}
         <span className="min-w-0">

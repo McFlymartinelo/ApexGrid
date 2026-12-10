@@ -21,7 +21,7 @@ syncCalendar(seasonYear)
       return;
     }
     console.log(
-      `[sync] season ${result.seasonYear}: ${result.grandsPrix} GP, ${result.sessions} new sessions, ${result.drivers} drivers.`,
+      `[sync] season ${result.seasonYear}: ${result.grandsPrix} GP, ${result.sessions} new sessions, ${result.drivers} drivers, ${result.headshots} headshots.`,
     );
     for (const warning of result.warnings) console.warn(`[sync] ${warning}`);
 

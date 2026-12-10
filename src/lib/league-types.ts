@@ -16,6 +16,8 @@ export type RankedLeagueMember = {
   userId: string;
   displayName: string;
   avatarSeed: string;
+  avatarColor?: string | null;
+  avatarVersion?: number | null;
   isMe: boolean;
   isOwner: boolean;
   totalPoints: number;
@@ -27,6 +29,8 @@ export type MemberGrid = {
   userId: string;
   displayName: string;
   avatarSeed: string;
+  avatarColor?: string | null;
+  avatarVersion?: number | null;
   isMe: boolean;
   isOwner: boolean;
   submitted: boolean;

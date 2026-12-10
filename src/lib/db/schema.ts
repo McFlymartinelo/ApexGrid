@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import {
   boolean,
   check,
+  customType,
   foreignKey,
   index,
   integer,
@@ -17,6 +18,12 @@ import {
 } from "drizzle-orm/pg-core";
 
 import { PADDOCK_DNF_BUCKETS } from "../domain";
+
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({
+  dataType() {
+    return "bytea";
+  },
+});
 
 /* -------------------------------------------------------------------------- */
 /* Enums                                                                       */
@@ -69,6 +76,11 @@ export const badgeTypeEnum = pgEnum("badge_type", [
 
 export const awardStatusEnum = pgEnum("award_status", ["PROVISIONAL", "FINAL"]);
 
+export const seasonPickKindEnum = pgEnum("season_pick_kind", [
+  "DRIVER_CHAMPION",
+  "CONSTRUCTOR_CHAMPION",
+]);
+
 /* -------------------------------------------------------------------------- */
 /* V2 Lot A enums — Paris Paddock                                             */
 /* -------------------------------------------------------------------------- */
@@ -89,6 +101,13 @@ export const users = pgTable(
     email: text("email").notNull(),
     displayName: text("display_name").notNull(),
     avatarSeed: text("avatar_seed").notNull(),
+    /** Key of an `AVATAR_COLORS` preset; null = default gradient. */
+    avatarColor: text("avatar_color"),
+    /** Set when a custom photo exists in `user_avatars` (cache-busting key). */
+    avatarUpdatedAt: timestamp("avatar_updated_at", { withTimezone: true }),
+    /** `drivers.external_id` / constructor name, shown on the profile. */
+    favoriteDriver: text("favorite_driver"),
+    favoriteTeam: text("favorite_team"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -98,6 +117,17 @@ export const users = pgTable(
     check("users_email_lowercase", sql`${t.email} = lower(${t.email})`),
   ],
 );
+
+/** Custom profile photo: a small client-resized JPEG, one row per user. */
+export const userAvatars = pgTable("user_avatars", {
+  userId: uuid("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  data: bytea("data").notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
 
 /**
  * One row per OTP request. `user_id` is null while the e-mail is unknown
@@ -252,6 +282,8 @@ export const drivers = pgTable(
     fullName: text("full_name").notNull(),
     teamName: text("team_name").notNull(),
     teamColorHex: text("team_color_hex").notNull(),
+    /** OpenF1/F1 media headshot; null when no official photo exists yet. */
+    headshotUrl: text("headshot_url"),
     isActive: boolean("is_active").notNull().default(true),
   },
   (t) => [
@@ -729,6 +761,67 @@ export type CircuitGridPenalty = {
 };
 
 /* -------------------------------------------------------------------------- */
+/* V2.2 — Jeux : défis entre membres                                           */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * One player-vs-player challenge on a RACE. The challenger picks a driver at
+ * creation; the opponent answers by picking another driver before the lock.
+ * The winner is derived from the official classification, never stored.
+ */
+export const gameChallenges = pgTable(
+  "game_challenges",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    sessionId: uuid("session_id")
+      .notNull()
+      .references(() => sessions.id, { onDelete: "cascade" }),
+    challengerId: uuid("challenger_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    opponentId: uuid("opponent_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    challengerDriverId: uuid("challenger_driver_id")
+      .notNull()
+      .references(() => drivers.id, { onDelete: "restrict" }),
+    /** Null until the opponent answers the challenge. */
+    opponentDriverId: uuid("opponent_driver_id").references(() => drivers.id, {
+      onDelete: "restrict",
+    }),
+    /** Optional short taunt shown to the opponent. */
+    message: text("message"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("game_challenges_session_pair_unique").on(
+      t.sessionId,
+      t.challengerId,
+      t.opponentId,
+    ),
+    index("game_challenges_challenger_idx").on(t.challengerId, t.sessionId),
+    index("game_challenges_opponent_idx").on(t.opponentId, t.sessionId),
+    check(
+      "game_challenges_distinct_players",
+      sql`${t.challengerId} <> ${t.opponentId}`,
+    ),
+    check(
+      "game_challenges_distinct_drivers",
+      sql`${t.opponentDriverId} is null or ${t.opponentDriverId} <> ${t.challengerDriverId}`,
+    ),
+    check(
+      "game_challenges_message_length",
+      sql`${t.message} is null or char_length(${t.message}) between 1 and 80`,
+    ),
+  ],
+);
+
+/* -------------------------------------------------------------------------- */
 /* Leagues                                                                     */
 /* -------------------------------------------------------------------------- */
 
@@ -776,6 +869,45 @@ export const leagueMembers = pgTable(
   (t) => [
     primaryKey({ columns: [t.leagueId, t.userId] }),
     index("league_members_user_idx").on(t.userId),
+  ],
+);
+
+/* -------------------------------------------------------------------------- */
+/* V2.1 — Season picks (champion pilote / écurie)                              */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * One row per player, season and kind. `choice` is a `drivers.external_id`
+ * (DRIVER_CHAMPION) or a constructor name (CONSTRUCTOR_CHAMPION). Points are
+ * derived from the final standings, never stored.
+ */
+export const seasonPicks = pgTable(
+  "season_picks",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    seasonId: uuid("season_id")
+      .notNull()
+      .references(() => seasons.id, { onDelete: "cascade" }),
+    kind: seasonPickKindEnum("kind").notNull(),
+    choice: text("choice").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("season_picks_user_season_kind_unique").on(
+      t.userId,
+      t.seasonId,
+      t.kind,
+    ),
+    index("season_picks_season_idx").on(t.seasonId),
+    check("season_picks_choice_length", sql`char_length(${t.choice}) between 1 and 64`),
   ],
 );
 
@@ -1100,6 +1232,8 @@ export type LiveState = typeof liveState.$inferSelect;
 export type LiveSessionScore = typeof liveSessionScores.$inferSelect;
 export type LiveLeagueRank = typeof liveLeagueRanks.$inferSelect;
 export type NotificationLogEntry = typeof notificationLog.$inferSelect;
+export type SeasonPick = typeof seasonPicks.$inferSelect;
+export type GameChallenge = typeof gameChallenges.$inferSelect;
 export type PaddockDuel = typeof paddockDuels.$inferSelect;
 export type PaddockPick = typeof paddockPicks.$inferSelect;
 export type CircuitInsight = typeof circuitInsights.$inferSelect;

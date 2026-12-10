@@ -79,7 +79,7 @@ export type NormalizedDriver = {
   fullName: string;
   teamName: string;
   teamColorHex: string;
-  isActive: true;
+  isActive: boolean;
 };
 
 const HOUR = 60 * 60 * 1000;
@@ -278,6 +278,16 @@ export function normalizeDrivers(
     teamByDriver.set(entry.driverExternalId, entry);
   }
 
+  // `drivers.json` lists every driver who took part in any session, including
+  // one-off FP1/test drivers. The championship standings only contain race
+  // entrants, so they are the reliable "active driver" filter. Before the
+  // first race (empty standings) we cannot tell them apart and keep everyone
+  // active, which preserves the pre-season behaviour.
+  const hasChampionshipEntries = standings.length > 0;
+  const championshipDriverIds = new Set(
+    standings.map((entry) => entry.driverExternalId),
+  );
+
   return drivers.map((driver) => {
     const externalId = canonicalDriverId(driver.driverId, driver);
     const standing = teamByDriver.get(externalId);
@@ -302,7 +312,7 @@ export function normalizeDrivers(
       fullName: `${driver.givenName} ${driver.familyName}`.trim(),
       teamName: team.name,
       teamColorHex: team.color,
-      isActive: true,
+      isActive: !hasChampionshipEntries || championshipDriverIds.has(externalId),
     };
   });
 }

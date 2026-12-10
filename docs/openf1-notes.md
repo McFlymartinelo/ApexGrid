@@ -68,6 +68,17 @@ des noms courts (`Spa-Francorchamps`) différents des `circuitId` Jolpica
 - `src/lib/openf1/history.ts` : cache mémoire des séances d'une année (30 min)
   pour ne payer qu'un `/sessions` par saison, puis un `/race_control` par
   course.
+- `src/lib/openf1/drivers.ts` : photos officielles (`headshot_url`) via la
+  **première et la dernière course** de la saison (deux `/drivers`), pour
+  couvrir les transferts en cours d'année. Best-effort : une panne OpenF1
+  n'empêche jamais la synchro Jolpica, et l'absence de photo ne remplace pas
+  une URL déjà stockée (`drivers.headshot_url`).
+- `src/lib/headshots.ts` : l'URL OpenF1 sert de repli. On privilégie le portrait
+  officiel F1 (`common/f1/{year}/{team}/{slug}/…front.webp`) recadré sur le
+  visage par Cloudinary (`c_thumb,w_200,h_200,g_face`). Les silhouettes
+  génériques (~700 octets) sont écartées au profit des initiales.
+- `src/lib/team-media.ts` : slugs d'écuries et logos constructeurs officiels
+  (`…logowhite.webp`) pour le classement constructeurs.
 - En cas d'échec, le pari reste **en attente** (`events = null`) et l'admin
   peut saisir la valeur (`source: "MANUAL"`). Le worker préserve cette valeur.
 - Une valeur déjà résolue (`OPENF1` ou `MANUAL`) n'est jamais re-fetchée.

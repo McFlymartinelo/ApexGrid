@@ -50,6 +50,34 @@
       "when": 1796902640853,
       "tag": "0006_v2_lot_c_live_schema",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796911111889,
+      "tag": "0007_left_black_crow",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796931156422,
+      "tag": "0008_shocking_zeigeist",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796932253644,
+      "tag": "0009_damp_rick_jones",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796944348367,
+      "tag": "0010_aromatic_hedge_knight",
+      "breakpoints": true
     }
   ]
 }

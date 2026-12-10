@@ -27,11 +27,14 @@ export function BreakdownPanel({
   potential,
   score,
   drivers,
+  embedded = false,
 }: {
   sessionType: SessionType;
   potential: PotentialScore;
   score: SessionScoreView | null;
   drivers: WeekendDriver[];
+  /** Render only the lines, without card chrome/header (for a <details>). */
+  embedded?: boolean;
 }) {
   const driversByExternal = new Map(
     drivers.map((driver) => [driver.externalId, driver]),
@@ -45,18 +48,26 @@ export function BreakdownPanel({
       (score.streak !== null && score.streak.percentage > 100));
 
   return (
-    <section className="rounded-2xl border border-borderSubtle bg-surface p-4">
-      <div className="flex items-center justify-between gap-2 border-b border-borderSubtle pb-2">
-        <h2 className="font-mono text-[11px] font-bold uppercase tracking-[0.12em] text-textMain">
-          {score
-            ? `Score calculé (${score.status})`
-            : "Simulateur de gain max (entiers)"}
-        </h2>
-        <span className="font-mono text-base font-black text-telemetry">
-          {total > 0 ? "+" : ""}
-          {total} pts
-        </span>
-      </div>
+    <section
+      className={
+        embedded
+          ? ""
+          : "rounded-2xl border border-borderSubtle bg-surface p-4"
+      }
+    >
+      {!embedded && (
+        <div className="flex items-center justify-between gap-2 border-b border-borderSubtle pb-2">
+          <h2 className="font-mono text-[11px] font-bold uppercase tracking-[0.12em] text-textMain">
+            {score
+              ? `Score calculé (${score.status})`
+              : "Simulateur de gain max (entiers)"}
+          </h2>
+          <span className="font-mono text-base font-black text-telemetry">
+            {total > 0 ? "+" : ""}
+            {total} pts
+          </span>
+        </div>
+      )}
 
       {lines.length === 0 ? (
         <p className="pt-3 text-[11px] text-textMuted">

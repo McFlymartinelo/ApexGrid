@@ -6,6 +6,7 @@ export type CalendarPodiumEntry = {
   fullName: string;
   teamName: string;
   teamColorHex: string;
+  headshotUrl: string | null;
   position: 1 | 2 | 3;
 };
 
@@ -23,6 +24,8 @@ export type CalendarGrandPrixView = {
   round: number;
   name: string;
   circuitName: string;
+  /** Jolpica circuitId, used to resolve the F1 track map/stats. */
+  circuitExternalId: string | null;
   country: string;
   timezone: string;
   raceStartsAtUtc: string;
@@ -42,6 +45,7 @@ export type DriverStandingView = {
   fullName: string;
   teamName: string;
   teamColorHex: string;
+  headshotUrl: string | null;
   points: string;
   wins: number;
 };

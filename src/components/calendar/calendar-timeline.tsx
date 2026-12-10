@@ -9,9 +9,28 @@ import {
   Trophy,
 } from "lucide-react";
 
+import { Countdown } from "@/components/grid/countdown";
 import { LocalTime } from "@/components/grid/local-time";
 import { STATUS_DOT_CLASSES, StatusBadge } from "@/components/grid/status-badge";
+import { DriverAvatar } from "@/components/ui/driver-avatar";
 import type { CalendarGrandPrixView, CalendarView } from "@/lib/calendar-types";
+import { circuitMediaFor } from "@/lib/circuit-media";
+import { countryFlag } from "@/lib/country-flags";
+
+import { CircuitMap } from "./circuit-map";
+
+function Stat({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-xl border border-borderSubtle bg-bgMain px-2.5 py-1.5">
+      <span className="block font-mono text-[9px] uppercase tracking-[0.1em] text-textMuted">
+        {label}
+      </span>
+      <span className="mt-0.5 block font-mono text-[11px] font-bold text-textMain">
+        {value}
+      </span>
+    </div>
+  );
+}
 
 function Podium({ grandPrix }: { grandPrix: CalendarGrandPrixView }) {
   if (grandPrix.podium.length === 0) return null;
@@ -26,22 +45,36 @@ function Podium({ grandPrix }: { grandPrix: CalendarGrandPrixView }) {
         <span
           key={entry.driverExternalId}
           title={`${entry.fullName} · ${entry.teamName}`}
-          className="flex items-center gap-1 rounded-lg border border-borderSubtle bg-bgMain px-1.5 py-0.5 font-mono text-[11px]"
+          className="flex items-center gap-1 rounded-full border border-borderSubtle bg-bgMain py-0.5 pl-0.5 pr-1.5"
         >
-          <span
-            aria-hidden="true"
-            className="h-3 w-0.5 rounded-full"
-            style={{ backgroundColor: entry.teamColorHex }}
+          <DriverAvatar
+            code={entry.code}
+            headshotUrl={entry.headshotUrl}
+            teamColorHex={entry.teamColorHex}
+            size={20}
           />
-          <span className="text-textMuted">P{entry.position}</span>
-          <strong className="text-textMain">{entry.code}</strong>
+          <span className="font-mono text-[10px] text-textMuted">
+            P{entry.position}
+          </span>
+          <strong className="font-mono text-[11px] text-textMain">
+            {entry.code}
+          </strong>
         </span>
       ))}
     </div>
   );
 }
 
-function GrandPrixCard({ grandPrix }: { grandPrix: CalendarGrandPrixView }) {
+function GrandPrixCard({
+  grandPrix,
+  seasonYear,
+  showCountdown,
+}: {
+  grandPrix: CalendarGrandPrixView;
+  seasonYear: number;
+  showCountdown: boolean;
+}) {
+  const media = circuitMediaFor(grandPrix.circuitExternalId);
   const pointsLabel =
     grandPrix.points === null
       ? null
@@ -50,47 +83,91 @@ function GrandPrixCard({ grandPrix }: { grandPrix: CalendarGrandPrixView }) {
         : `+${grandPrix.points} pts`;
 
   return (
-    <article className="space-y-3 rounded-2xl border border-borderSubtle bg-surface p-4">
-      <div className="flex items-start gap-2.5">
-        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-racingRed/30 bg-racingRed/10 font-mono text-[11px] font-black text-racingRedLight">
-          R{String(grandPrix.round).padStart(2, "0")}
-        </span>
-        <div className="min-w-0">
-          <h3 className="truncate text-[13px] font-extrabold text-textMain sm:text-sm">
+    <article className="overflow-hidden rounded-2xl border border-borderSubtle bg-surface">
+      {/* Circuit hero: official F1 track map blended over a dark gradient. */}
+      <div className="relative h-40 overflow-hidden border-b border-borderSubtle bg-[#070a0e] sm:h-44">
+        <CircuitMap
+          circuitId={grandPrix.circuitExternalId}
+          seasonYear={seasonYear}
+          className="p-2 opacity-90 sm:p-3"
+        />
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-surface via-surface/35 to-transparent" />
+
+        <div className="absolute inset-x-0 top-0 flex items-start justify-between gap-2 p-3">
+          <span className="rounded-lg border border-racingRed/30 bg-racingRed/15 px-2 py-1 font-mono text-[11px] font-black text-racingRedLight backdrop-blur-sm">
+            R{String(grandPrix.round).padStart(2, "0")}
+          </span>
+          <div className="flex flex-wrap items-center justify-end gap-1.5">
+            <StatusBadge status={grandPrix.status} />
+            {pointsLabel && (
+              <span className="flex items-center gap-1 rounded-full border border-telemetry/30 bg-telemetry/10 px-2 py-1 font-mono text-[11px] font-bold text-telemetry backdrop-blur-sm">
+                <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                {pointsLabel}
+                {grandPrix.provisional && (
+                  <span className="font-normal text-telemetry/80">
+                    provisoire
+                  </span>
+                )}
+              </span>
+            )}
+          </div>
+        </div>
+
+        <div className="absolute inset-x-0 bottom-0 p-3">
+          <p className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.12em] text-textMuted">
+            <span className="text-sm leading-none" aria-hidden="true">
+              {countryFlag(grandPrix.country)}
+            </span>
+            {grandPrix.country} · Manche {grandPrix.round}
+          </p>
+          <h3 className="mt-0.5 text-base font-extrabold text-white sm:text-lg">
             {grandPrix.name}
           </h3>
-          <p className="mt-0.5 flex items-start gap-1 text-[11px] leading-snug text-textMuted">
-            <MapPin className="mt-0.5 h-3 w-3 shrink-0" aria-hidden="true" />
-            <span className="min-w-0">
-              {grandPrix.circuitName} · {grandPrix.country}
-            </span>
+          <p className="mt-0.5 flex items-center gap-1 text-[11px] leading-snug text-textMuted">
+            <MapPin className="h-3 w-3 shrink-0" aria-hidden="true" />
+            <span className="min-w-0 truncate">{grandPrix.circuitName}</span>
           </p>
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-y border-borderSubtle py-2 text-[11px] text-textMuted">
+      {media && (
+        <div className="grid grid-cols-2 gap-2 border-b border-borderSubtle p-3 sm:grid-cols-4">
+          <Stat label="Longueur" value={`${media.lengthKm} km`} />
+          <Stat label="Tours" value={String(media.laps)} />
+          <Stat label="1er GP" value={String(media.firstGrandPrix)} />
+          <Stat label="Record du tour" value={media.fastestLap} />
+        </div>
+      )}
+
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-borderSubtle px-3 py-2 text-[11px] text-textMuted">
         <span className="flex items-center gap-1.5">
           <Clock3 className="h-3.5 w-3.5" aria-hidden="true" />
+          Course
           <LocalTime
             iso={grandPrix.raceStartsAtUtc}
             mode="datetime"
             className="font-mono text-textMain"
           />
         </span>
-        <StatusBadge status={grandPrix.status} />
-        {pointsLabel && (
-          <span className="flex items-center gap-1 rounded-lg border border-telemetry/30 bg-telemetry/10 px-2 py-0.5 font-mono font-bold text-telemetry">
-            <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-            {pointsLabel}
-            {grandPrix.provisional && (
-              <span className="font-normal text-telemetry/80">provisoire</span>
-            )}
+        <span
+          className="font-mono text-[10px] text-textMuted/80"
+          title={grandPrix.timezone}
+        >
+          heure locale
+        </span>
+        {showCountdown && (
+          <span className="ml-auto flex items-center gap-1.5 rounded-full border border-telemetry/30 bg-telemetry/10 px-2 py-0.5 font-mono text-[10px] text-telemetry">
+            Week-end dans
+            <Countdown
+              targetIso={grandPrix.firstSessionAtUtc}
+              className="font-bold text-textMain"
+            />
           </span>
         )}
       </div>
 
       <div
-        className="grid gap-2"
+        className="grid gap-2 p-3"
         style={{
           gridTemplateColumns: `repeat(${Math.max(grandPrix.sessions.length, 1)}, minmax(0, 1fr))`,
         }}
@@ -100,33 +177,38 @@ function GrandPrixCard({ grandPrix }: { grandPrix: CalendarGrandPrixView }) {
             key={session.id}
             href={`/grid?gp=${grandPrix.id}&session=${session.type}`}
             title={`${session.label} · ${session.status}`}
-            className={`min-h-touch rounded-xl border p-2 transition ${
+            className={`min-h-touch rounded-xl border p-2.5 transition ${
               session.canPredict
                 ? "border-telemetry/30 bg-telemetry/5 hover:border-telemetry/60"
                 : "border-borderSubtle bg-bgMain hover:border-gray-600"
             }`}
           >
             <span className="flex items-center justify-between gap-1">
-              <span className="font-mono text-[11px] font-bold text-textMuted">
+              <span className="truncate font-mono text-[9px] uppercase tracking-[0.08em] text-textMuted">
                 {session.type}
               </span>
               <span
                 aria-hidden="true"
-                className={`h-1.5 w-1.5 rounded-full ${STATUS_DOT_CLASSES[session.status]}`}
+                className={`h-1.5 w-1.5 shrink-0 rounded-full ${STATUS_DOT_CLASSES[session.status]}`}
               />
             </span>
-            <span className="mt-0.5 block truncate text-[11px] font-extrabold text-textMain">
+            <span className="mt-1 block truncate text-[11px] font-extrabold text-textMain">
               {session.label}
             </span>
             <LocalTime
               iso={session.startsAtUtc}
-              className="mt-0.5 block font-mono text-[11px] text-textMuted"
+              className="mt-1 block font-mono text-sm font-black text-textMain"
+            />
+            <LocalTime
+              iso={session.startsAtUtc}
+              mode="date"
+              className="mt-0.5 block font-mono text-[10px] text-textMuted"
             />
           </Link>
         ))}
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-borderSubtle px-3 py-2.5">
         <Podium grandPrix={grandPrix} />
         <Link
           href={`/gp?gp=${grandPrix.id}&session=RACE`}
@@ -146,12 +228,16 @@ function CalendarGroup({
   grandsPrix,
   empty,
   accent,
+  seasonYear,
+  showCountdown = false,
 }: {
   title: string;
   description: string;
   grandsPrix: CalendarGrandPrixView[];
   empty: string;
   accent: "muted" | "live";
+  seasonYear: number;
+  showCountdown?: boolean;
 }) {
   return (
     <section className="space-y-2.5">
@@ -161,7 +247,10 @@ function CalendarGroup({
             {accent === "live" ? (
               <span className="h-2 w-2 rounded-full bg-telemetry shadow-[0_0_10px_#00D2BE]" />
             ) : (
-              <CalendarDays className="h-4 w-4 text-textMuted" aria-hidden="true" />
+              <CalendarDays
+                className="h-4 w-4 text-textMuted"
+                aria-hidden="true"
+              />
             )}
             {title}
           </h2>
@@ -179,7 +268,12 @@ function CalendarGroup({
       ) : (
         <div className="space-y-2.5">
           {grandsPrix.map((grandPrix) => (
-            <GrandPrixCard key={grandPrix.id} grandPrix={grandPrix} />
+            <GrandPrixCard
+              key={grandPrix.id}
+              grandPrix={grandPrix}
+              seasonYear={seasonYear}
+              showCountdown={showCountdown}
+            />
           ))}
         </div>
       )}
@@ -225,6 +319,7 @@ export function CalendarTimeline({ view }: { view: CalendarView }) {
         grandsPrix={view.current}
         empty="Aucune manche en cours."
         accent="live"
+        seasonYear={view.seasonYear}
       />
 
       {view.upcoming.length > 0 && (
@@ -234,6 +329,8 @@ export function CalendarTimeline({ view }: { view: CalendarView }) {
           grandsPrix={view.upcoming}
           empty="Aucune manche à venir."
           accent="muted"
+          seasonYear={view.seasonYear}
+          showCountdown
         />
       )}
 
@@ -244,6 +341,7 @@ export function CalendarTimeline({ view }: { view: CalendarView }) {
           grandsPrix={view.past}
           empty="Aucune manche passée."
           accent="muted"
+          seasonYear={view.seasonYear}
         />
       )}
     </div>

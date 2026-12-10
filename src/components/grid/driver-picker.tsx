@@ -12,6 +12,8 @@ import {
 import { parseOddToCents } from "@/lib/odds";
 import type { WeekendDriver, WeekendOdds } from "@/lib/weekend-types";
 
+import { DriverAvatar } from "@/components/ui/driver-avatar";
+
 import { betMetaFor, oddForBet } from "./bet-meta";
 
 function normalize(value: string): string {
@@ -197,10 +199,11 @@ export function DriverPicker({
                       }`}
                     >
                       <span className="flex min-w-0 items-center gap-3">
-                        <span
-                          aria-hidden="true"
-                          className="h-7 w-1.5 shrink-0 rounded-full"
-                          style={{ backgroundColor: driver.teamColorHex }}
+                        <DriverAvatar
+                          code={driver.code}
+                          headshotUrl={driver.headshotUrl}
+                          teamColorHex={driver.teamColorHex}
+                          size={34}
                         />
                         <span className="min-w-0">
                           <span className="flex flex-wrap items-center gap-1.5">

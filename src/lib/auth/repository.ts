@@ -16,6 +16,8 @@ type UserRow = {
   email: string;
   displayName: string;
   avatarSeed: string;
+  avatarColor?: string | null;
+  avatarUpdatedAt?: Date | null;
 };
 
 function toAuthUser(row: UserRow): AuthUser {
@@ -24,6 +26,8 @@ function toAuthUser(row: UserRow): AuthUser {
     email: row.email,
     displayName: row.displayName,
     avatarSeed: row.avatarSeed,
+    avatarColor: row.avatarColor ?? null,
+    avatarVersion: row.avatarUpdatedAt?.getTime() ?? null,
   };
 }
 
@@ -32,6 +36,8 @@ const userColumns = {
   email: users.email,
   displayName: users.displayName,
   avatarSeed: users.avatarSeed,
+  avatarColor: users.avatarColor,
+  avatarUpdatedAt: users.avatarUpdatedAt,
 };
 
 function toChallenge(row: typeof authChallenges.$inferSelect): ChallengeRecord {

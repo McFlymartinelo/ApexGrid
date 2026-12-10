@@ -5,12 +5,17 @@ import { useRouter } from "next/navigation";
 
 function format(remainingMs: number): string {
   const totalSeconds = Math.floor(remainingMs / 1000);
-  const hours = String(Math.floor(totalSeconds / 3600)).padStart(2, "0");
+  const days = Math.floor(totalSeconds / 86400);
+  const hours = String(Math.floor((totalSeconds % 86400) / 3600)).padStart(
+    2,
+    "0",
+  );
   const minutes = String(Math.floor((totalSeconds % 3600) / 60)).padStart(
     2,
     "0",
   );
   const seconds = String(totalSeconds % 60).padStart(2, "0");
+  if (days > 0) return `${days}j ${hours}h`;
   return `${hours}h ${minutes}m ${seconds}s`;
 }
 

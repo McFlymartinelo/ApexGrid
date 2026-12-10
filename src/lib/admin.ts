@@ -1,5 +1,6 @@
 import { and, asc, eq, sql } from "drizzle-orm";
 
+import { buildAdminResultDrivers } from "./admin-drivers";
 import { classifyStatus } from "./classification";
 import { getDb } from "./db";
 import {
@@ -97,18 +98,18 @@ export async function getAdminView(
     .where(eq(drivers.seasonId, season.id))
     .orderBy(asc(drivers.teamName), asc(drivers.fullName));
 
-  const activeDrivers: WeekendDriver[] = driverRows
-    .filter((driver) => driver.isActive)
-    .map((driver) => ({
-      id: driver.id,
-      externalId: driver.externalId,
-      code: driver.code,
-      number: driver.number,
-      fullName: driver.fullName,
-      teamName: driver.teamName,
-      teamColorHex: driver.teamColorHex,
-      isActive: driver.isActive,
-    }));
+  const seasonDrivers: WeekendDriver[] = driverRows.map((driver) => ({
+    id: driver.id,
+    externalId: driver.externalId,
+    code: driver.code,
+    number: driver.number,
+    fullName: driver.fullName,
+    teamName: driver.teamName,
+    teamColorHex: driver.teamColorHex,
+    headshotUrl: driver.headshotUrl,
+    isActive: driver.isActive,
+  }));
+  const activeDrivers = seasonDrivers.filter((driver) => driver.isActive);
 
   const oddsRows = await db
     .select()
@@ -222,11 +223,21 @@ export async function getAdminView(
     .from(sessionScores)
     .where(eq(sessionScores.sessionId, selected.id));
 
+  // The result panel must always be able to resolve the drivers stored in the
+  // session result (podium, pole, fastest lap, DNF), even when one of them is
+  // no longer flagged active after a partial sync.
+  const referencedDriverIds = latest
+    ? [
+        ...latest.payload.rows.map((row) => row.driverExternalId),
+        latest.payload.poleDriverExternalId,
+      ]
+    : [];
+
   return {
     seasonYear: season.year,
     sessions: options,
     selected,
-    drivers: activeDrivers,
+    drivers: buildAdminResultDrivers(seasonDrivers, referencedDriverIds),
     oddsRows: adminOdds,
     result,
     scoreCount: scoreCountRow?.count ?? 0,

@@ -48,6 +48,12 @@ const nextConfig: NextConfig = {
   output: "standalone",
   reactStrictMode: true,
   poweredByHeader: false,
+  images: {
+    // Official F1 driver headshots (provided by OpenF1).
+    remotePatterns: [
+      { protocol: "https", hostname: "media.formula1.com", pathname: "/**" },
+    ],
+  },
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },

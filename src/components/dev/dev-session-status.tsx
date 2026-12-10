@@ -2,8 +2,9 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { FlaskConical, Loader2 } from "lucide-react";
+import { FlaskConical, Loader2, RotateCcw } from "lucide-react";
 
+import { RESULT_REVEAL_REPLAY_EVENT } from "@/components/grid/session-result-reveal";
 import type { SessionStatus } from "@/lib/domain";
 
 const STATUSES: readonly SessionStatus[] = [
@@ -17,9 +18,12 @@ const STATUSES: readonly SessionStatus[] = [
 export function DevSessionStatus({
   sessionId,
   status,
+  canReplayReveal = false,
 }: {
   sessionId: string;
   status: SessionStatus;
+  /** True when the page has a scored result to replay. */
+  canReplayReveal?: boolean;
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState<SessionStatus | null>(null);
@@ -34,6 +38,14 @@ export function DevSessionStatus({
     });
     setBusy(null);
     router.refresh();
+  }
+
+  function replayReveal() {
+    window.dispatchEvent(
+      new CustomEvent(RESULT_REVEAL_REPLAY_EVENT, {
+        detail: { sessionId },
+      }),
+    );
   }
 
   return (
@@ -66,10 +78,21 @@ export function DevSessionStatus({
             {item}
           </button>
         ))}
+        {canReplayReveal && (
+          <button
+            type="button"
+            onClick={replayReveal}
+            className="flex min-h-touch items-center gap-1 rounded-lg border border-telemetry/40 bg-telemetry/10 px-2.5 font-mono text-[11px] font-bold text-telemetry transition hover:bg-telemetry/15"
+          >
+            <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+            Rejouer l&apos;animation
+          </button>
+        )}
       </div>
       <p className="mt-1.5 text-[11px] leading-relaxed text-textMuted">
-        OPEN réinitialise le verrouillage à +1 h. PROVISIONAL/FINAL testent la
-        lecture seule sans résultat officiel.
+        OPEN repousse le verrouillage à +1 h (et décale le week-end si la
+        séance est déjà passée). PROVISIONAL/FINAL testent la lecture seule ;
+        les résultats et scores viennent du panneau Admin.
       </p>
     </div>
   );

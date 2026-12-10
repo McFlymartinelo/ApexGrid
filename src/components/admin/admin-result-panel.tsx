@@ -33,6 +33,12 @@ type Busy =
   | "refund"
   | null;
 
+/** `max_verstappen` → `VER` when no driver row can provide the real code. */
+function fallbackDriverCode(externalId: string): string {
+  const cleaned = externalId.replace(/[^a-z0-9]/gi, "");
+  return (cleaned.slice(0, 3) || "???").toUpperCase();
+}
+
 export function AdminResultPanel({
   sessionId,
   sessionType,
@@ -75,10 +81,48 @@ export function AdminResultPanel({
     );
   }, [p1, p2, p3, fastestLap]);
 
-  const driverByExternal = useMemo(
-    () => new Map(drivers.map((driver) => [driver.externalId, driver])),
-    [drivers],
+  // A stored result may reference a driver that the season list does not
+  // contain (e.g. `max_verstappen` after a partial sync). Keep it visible and
+  // selectable instead of leaking the raw Jolpica id into the UI.
+  const driverOptions = useMemo(() => {
+    const known = new Set(drivers.map((driver) => driver.externalId));
+    const extras: WeekendDriver[] = [];
+    const referenced = [
+      ...(result?.podium ?? []),
+      result?.pole ?? null,
+      result?.fastestLap ?? null,
+      ...(result?.dnf ?? []),
+    ];
+    for (const externalId of referenced) {
+      if (!externalId || known.has(externalId)) continue;
+      known.add(externalId);
+      extras.push({
+        id: `missing:${externalId}`,
+        externalId,
+        code: fallbackDriverCode(externalId),
+        number: null,
+        fullName: externalId,
+        teamName: "Référentiel incomplet",
+        teamColorHex: "#94A3B8",
+        headshotUrl: null,
+        isActive: false,
+      });
+    }
+    return extras.length > 0 ? [...drivers, ...extras] : drivers;
+  }, [drivers, result]);
+
+  const optionsByExternal = useMemo(
+    () =>
+      new Map(driverOptions.map((driver) => [driver.externalId, driver])),
+    [driverOptions],
   );
+
+  function driverCode(externalId: string | null): string {
+    if (!externalId) return "—";
+    return (
+      optionsByExternal.get(externalId)?.code ?? fallbackDriverCode(externalId)
+    );
+  }
   const podium = [p1, p2, p3];
   const distinctPodium =
     p1 !== "" && p2 !== "" && p3 !== "" && new Set(podium).size === 3;
@@ -166,7 +210,7 @@ export function AdminResultPanel({
               className="min-h-touch rounded-xl border border-borderSubtle bg-bgMain px-2 text-xs font-normal text-textMain focus:border-telemetry focus:outline-none"
             >
               <option value="">—</option>
-              {drivers.map((driver) => (
+              {driverOptions.map((driver) => (
                 <option key={driver.externalId} value={driver.externalId}>
                   {driver.code} — {driver.fullName}
                 </option>
@@ -186,7 +230,7 @@ export function AdminResultPanel({
               className="min-h-touch rounded-xl border border-borderSubtle bg-bgMain px-2 text-xs font-normal text-textMain focus:border-telemetry focus:outline-none"
             >
               <option value="">—</option>
-              {drivers.map((driver) => (
+              {driverOptions.map((driver) => (
                 <option key={driver.externalId} value={driver.externalId}>
                   {driver.code} — {driver.fullName}
                 </option>
@@ -203,7 +247,7 @@ export function AdminResultPanel({
               className="min-h-touch rounded-xl border border-borderSubtle bg-bgMain px-2 text-xs font-normal text-textMain focus:border-telemetry focus:outline-none"
             >
               <option value="">—</option>
-              {drivers.map((driver) => (
+              {driverOptions.map((driver) => (
                 <option key={driver.externalId} value={driver.externalId}>
                   {driver.code} — {driver.fullName}
                 </option>
@@ -219,7 +263,7 @@ export function AdminResultPanel({
             Non-finishers (DNF / DNS / DSQ)
           </span>
           <div className="mt-1.5 grid grid-cols-2 gap-1.5 sm:grid-cols-3">
-            {drivers.map((driver) => {
+            {driverOptions.map((driver) => {
               const disabled =
                 podium.includes(driver.externalId) ||
                 driver.externalId === fastestLap;
@@ -353,36 +397,25 @@ export function AdminResultPanel({
             <span>
               Podium :{" "}
               <strong className="text-textMain">
-                {result.podium
-                  .map((id) =>
-                    id ? (driverByExternal.get(id)?.code ?? id) : "—",
-                  )
-                  .join(" • ")}
+                {result.podium.map((id) => driverCode(id)).join(" • ")}
               </strong>
             </span>
             <span>
               Pole :{" "}
               <strong className="text-textMain">
-                {result.pole
-                  ? (driverByExternal.get(result.pole)?.code ?? result.pole)
-                  : "—"}
+                {driverCode(result.pole)}
               </strong>
             </span>
             <span>
               MT :{" "}
               <strong className="text-textMain">
-                {result.fastestLap
-                  ? (driverByExternal.get(result.fastestLap)?.code ??
-                    result.fastestLap)
-                  : "—"}
+                {driverCode(result.fastestLap)}
               </strong>
             </span>
             <span>
               DNF :{" "}
               <strong className="text-rose-300">
-                {result.dnf
-                  .map((id) => driverByExternal.get(id)?.code ?? id)
-                  .join(", ") || "—"}
+                {result.dnf.map((id) => driverCode(id)).join(", ") || "—"}
               </strong>
             </span>
           </div>

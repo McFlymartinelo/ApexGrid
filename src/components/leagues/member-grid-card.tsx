@@ -1,3 +1,4 @@
+import { UserAvatar } from "@/components/ui/user-avatar";
 import Link from "next/link";
 import { Crown, Lock, Pencil } from "lucide-react";
 
@@ -40,15 +41,14 @@ export function MemberGridCard({
           <span className="font-mono text-xs font-black text-textMuted">
             #{rank}
           </span>
-          <span
-            className={`grid h-8 w-8 shrink-0 place-items-center rounded-full text-[11px] font-extrabold ${
-              member.isMe
-                ? "bg-racingRed text-white"
-                : "border border-borderSubtle bg-surface text-textMain"
-            }`}
-          >
-            {member.avatarSeed.slice(0, 2).toUpperCase()}
-          </span>
+          <UserAvatar
+            userId={member.userId}
+            seed={member.avatarSeed}
+            color={member.avatarColor}
+            version={member.avatarVersion}
+            size={32}
+            className={member.isMe ? "ring-2 ring-racingRed" : ""}
+          />
           <div className="min-w-0">
             <span className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
               <span className="text-xs font-extrabold leading-tight text-textMain">

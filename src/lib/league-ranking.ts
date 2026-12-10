@@ -7,6 +7,8 @@ export type RankableMember = {
   isMe: boolean;
   isOwner: boolean;
   avatarSeed: string;
+  avatarColor?: string | null;
+  avatarVersion?: number | null;
 };
 
 /**

@@ -4,6 +4,7 @@ import type {
   SessionStatus,
   SessionType,
 } from "./domain";
+import type { ClassificationCategory } from "./classification";
 import type { DraftPicks } from "./grid-picks";
 import type { JokerActionError, JokerType, JokerUiState } from "./jokers";
 import type { PredictionWriteReason } from "./prediction-write";
@@ -22,6 +23,8 @@ export type WeekendDriver = {
   fullName: string;
   teamName: string;
   teamColorHex: string;
+  /** Official F1 media headshot (OpenF1), null when unavailable. */
+  headshotUrl: string | null;
   isActive: boolean;
 };
 
@@ -91,6 +94,22 @@ export type WeekendPaddockView = {
   insights: CircuitInsightsView | null;
 };
 
+export type WeekendOfficialResultEntry = {
+  position: number | null;
+  driver: WeekendDriver;
+  category: ClassificationCategory;
+  lapsCompleted: number | null;
+};
+
+export type WeekendOfficialResultView = {
+  podium: { position: 1 | 2 | 3; driver: WeekendDriver }[];
+  poleDriver: WeekendDriver | null;
+  fastestLapDriver: WeekendDriver | null;
+  nonFinishers: WeekendDriver[];
+  /** Official order; unclassified drivers come last. */
+  classification: WeekendOfficialResultEntry[];
+};
+
 export type WeekendSessionView = {
   id: string;
   type: SessionType;
@@ -109,6 +128,8 @@ export type WeekendSessionView = {
   prediction: DraftPicks | null;
   potential: PotentialScore;
   score: SessionScoreView | null;
+  /** Official classification, revealed with the score (PROVISIONAL/FINAL). */
+  officialResult: WeekendOfficialResultView | null;
   /** Last FIA/admin recalculation affecting this viewer and session. */
   adjustment: SessionAdjustmentView | null;
   canEdit: boolean;
@@ -121,6 +142,7 @@ export type WeekendGrandPrix = {
   round: number;
   name: string;
   circuitName: string;
+  circuitExternalId: string | null;
   country: string;
   timezone: string;
   startsAtUtc: string;

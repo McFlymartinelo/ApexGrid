@@ -355,4 +355,54 @@ describe("normalizeDrivers", () => {
       teamColorHex: "#3671C6",
     });
   });
+
+  it("deactivates test/reserve drivers absent from the championship standings", () => {
+    const [raceDriver, testDriver] = normalizeDrivers(
+      [
+        {
+          driverId: "norris",
+          code: "NOR",
+          givenName: "Lando",
+          familyName: "Norris",
+        },
+        {
+          driverId: "ryo_hirakawa",
+          code: "HIR",
+          givenName: "Ryo",
+          familyName: "Hirakawa",
+        },
+      ],
+      [
+        {
+          driverExternalId: "norris",
+          position: 2,
+          constructorId: "mclaren",
+          constructorName: "McLaren",
+        },
+      ],
+    );
+
+    expect(raceDriver?.isActive).toBe(true);
+    expect(testDriver?.isActive).toBe(false);
+  });
+
+  it("keeps every driver active before the first championship race", () => {
+    const drivers = normalizeDrivers(
+      [
+        {
+          driverId: "norris",
+          givenName: "Lando",
+          familyName: "Norris",
+        },
+        {
+          driverId: "ryo_hirakawa",
+          givenName: "Ryo",
+          familyName: "Hirakawa",
+        },
+      ],
+      [],
+    );
+
+    expect(drivers.map((driver) => driver.isActive)).toEqual([true, true]);
+  });
 });

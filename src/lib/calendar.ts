@@ -231,6 +231,7 @@ export async function getCalendarView(
             fullName: driver.fullName,
             teamName: driver.teamName,
             teamColorHex: driver.teamColorHex,
+            headshotUrl: driver.headshotUrl,
             position: (index + 1) as 1 | 2 | 3,
           });
         });
@@ -246,6 +247,7 @@ export async function getCalendarView(
         round: grandPrix.round,
         name: grandPrix.name,
         circuitName: grandPrix.circuitName,
+        circuitExternalId: grandPrix.circuitExternalId,
         country: grandPrix.country,
         timezone: grandPrix.timezone,
         raceStartsAtUtc: toIso(
@@ -327,6 +329,7 @@ async function loadStandings(seasonId: string): Promise<StandingsView> {
         fullName: drivers.fullName,
         teamName: drivers.teamName,
         teamColorHex: drivers.teamColorHex,
+        headshotUrl: drivers.headshotUrl,
       })
       .from(driverStandings)
       .innerJoin(drivers, eq(driverStandings.driverId, drivers.id))

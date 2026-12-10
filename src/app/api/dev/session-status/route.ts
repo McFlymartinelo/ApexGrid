@@ -47,6 +47,7 @@ export async function POST(request: Request): Promise<NextResponse> {
     .select({
       type: sessions.type,
       startsAtUtc: sessions.startsAtUtc,
+      endsAtUtc: sessions.endsAtUtc,
       lockAtUtc: sessions.lockAtUtc,
     })
     .from(sessions)
@@ -57,10 +58,18 @@ export async function POST(request: Request): Promise<NextResponse> {
     return NextResponse.json({ error: "SESSION_NOT_FOUND" }, { status: 404 });
   }
 
-  const lockAtUtc =
-    nextStatus === "OPEN"
-      ? new Date(now.getTime() + 60 * 60 * 1000)
-      : session.lockAtUtc;
+  // Reopening a past session must also move its schedule forward: the DB
+  // checks require lock <= reveal <= start, and an OPEN status is only
+  // effective while lock_at_utc is in the future.
+  const lockAtUtc = new Date(now.getTime() + 60 * 60 * 1000);
+  const startsAtUtc =
+    session.startsAtUtc.getTime() > lockAtUtc.getTime()
+      ? session.startsAtUtc
+      : new Date(lockAtUtc.getTime() + 60 * 60 * 1000);
+  const endsAtUtc =
+    session.endsAtUtc.getTime() > startsAtUtc.getTime()
+      ? session.endsAtUtc
+      : new Date(startsAtUtc.getTime() + 2 * 60 * 60 * 1000);
 
   await db
     .update(sessions)
@@ -68,10 +77,12 @@ export async function POST(request: Request): Promise<NextResponse> {
       nextStatus === "OPEN"
         ? {
             status: "OPEN",
+            startsAtUtc,
+            endsAtUtc,
             lockAtUtc,
             revealAtUtc: computeRevealAtUtc({
               type: session.type,
-              startsAtUtc: session.startsAtUtc,
+              startsAtUtc,
               lockAtUtc,
             }),
             oddsPublishedAt: now,

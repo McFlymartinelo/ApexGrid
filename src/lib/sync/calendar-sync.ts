@@ -16,6 +16,8 @@ import {
   normalizeDriverStandings,
   normalizeDrivers,
 } from "../jolpica/normalize";
+import { resolveDriverHeadshots } from "../headshots";
+import { fetchDriverHeadshots } from "../openf1/drivers";
 import {
   driverStandingsResponseSchema,
   driversResponseSchema,
@@ -29,6 +31,8 @@ export type CalendarSyncResult = {
   grandsPrix: number;
   sessions: number;
   drivers: number;
+  /** Drivers whose headshot was fetched from OpenF1 (2023+). */
+  headshots: number;
   warnings: string[];
 };
 
@@ -62,6 +66,7 @@ export async function syncCalendar(
       grandsPrix: 0,
       sessions: 0,
       drivers: 0,
+      headshots: 0,
       warnings: [`No races published for ${seasonYear}; active season left untouched.`],
     };
   }
@@ -107,9 +112,32 @@ export async function syncCalendar(
     fallbackStandings,
   );
 
+  // Headshots are a best-effort enrichment: an OpenF1/F1 media outage must
+  // never block the Jolpica calendar/drivers sync.
+  let headshots: Awaited<ReturnType<typeof resolveDriverHeadshots>> = new Map();
+  try {
+    const openF1Headshots = await fetchDriverHeadshots(seasonYear);
+    headshots = await resolveDriverHeadshots(
+      normalizedDrivers.map((driver) => ({
+        code: driver.code,
+        fullName: driver.fullName,
+        teamName: driver.teamName,
+        openF1Url: openF1Headshots.get(driver.code.trim().toUpperCase()) ?? null,
+      })),
+      { seasonYear },
+    );
+  } catch (error: unknown) {
+    warnings.push(
+      `Driver headshots unavailable for ${seasonYear}: ${
+        error instanceof Error ? error.message : "unknown error"
+      }`,
+    );
+  }
+
   const db = getDb();
   let sessionCount = 0;
   let driverCount = 0;
+  let headshotCount = 0;
 
   await db.transaction(async (tx) => {
     await tx
@@ -269,11 +297,15 @@ export async function syncCalendar(
         .where(eq(drivers.seasonId, season.id));
 
       for (const driver of normalizedDrivers) {
+        const headshotUrl =
+          headshots.get(driver.code.trim().toUpperCase()) ?? null;
+        if (headshotUrl) headshotCount += 1;
         await tx
           .insert(drivers)
           .values({
             seasonId: season.id,
             ...driver,
+            headshotUrl,
           })
           .onConflictDoUpdate({
             target: [drivers.seasonId, drivers.externalId],
@@ -283,7 +315,11 @@ export async function syncCalendar(
               fullName: driver.fullName,
               teamName: driver.teamName,
               teamColorHex: driver.teamColorHex,
-              isActive: true,
+              // Keep the previous photo when OpenF1 has none for this driver.
+              ...(headshotUrl ? { headshotUrl } : {}),
+              // `normalizeDrivers` deactivates test/reserve drivers that are not
+              // in the championship standings; do not force them back active.
+              isActive: driver.isActive,
             },
           });
         driverCount += 1;
@@ -299,6 +335,7 @@ export async function syncCalendar(
     grandsPrix: plan.grandsPrix.length,
     sessions: sessionCount,
     drivers: driverCount,
+    headshots: headshotCount,
     warnings,
   };
 }

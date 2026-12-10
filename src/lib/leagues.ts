@@ -35,6 +35,7 @@ import {
   getPredictionVisibility,
   toVisibleJokers,
 } from "./prediction-visibility";
+import { loadSeasonPickPoints } from "./season-picks-service";
 import { getWeekendView } from "./weekend";
 
 /**
@@ -109,6 +110,8 @@ export async function getLeaguesView(
       userId: leagueMembers.userId,
       displayName: users.displayName,
       avatarSeed: users.avatarSeed,
+      avatarColor: users.avatarColor,
+      avatarUpdatedAt: users.avatarUpdatedAt,
     })
     .from(leagueMembers)
     .innerJoin(users, eq(users.id, leagueMembers.userId))
@@ -161,11 +164,24 @@ export async function getLeaguesView(
     }
   }
 
+  // V2.1 — champion/constructor picks are worth bonus points once the
+  // championship is decided; they count in the season total only.
+  const seasonPickPoints = await loadSeasonPickPoints(
+    db,
+    selectedRow.seasonId,
+    memberIds,
+  );
+  for (const [userId, points] of seasonPickPoints) {
+    totals.set(userId, (totals.get(userId) ?? 0) + points);
+  }
+
   const ranking: RankedLeagueMember[] = rankMembers(
     memberRows.map((member) => ({
       userId: member.userId,
       displayName: member.displayName,
       avatarSeed: member.avatarSeed,
+      avatarColor: member.avatarColor,
+      avatarVersion: member.avatarUpdatedAt?.getTime() ?? null,
       isMe: member.userId === viewerId,
       isOwner: member.userId === selectedRow.ownerId,
       totalPoints: totals.get(member.userId) ?? 0,
@@ -372,6 +388,8 @@ export async function getLeaguesView(
         userId: member.userId,
         displayName: member.displayName,
         avatarSeed: member.avatarSeed,
+        avatarColor: member.avatarColor,
+        avatarVersion: member.avatarUpdatedAt?.getTime() ?? null,
         isMe: member.userId === viewerId,
         isOwner: member.userId === selectedRow.ownerId,
         submitted: row !== undefined,

@@ -225,9 +225,11 @@ vide : il attend un calendrier non vide et garde `SEASON_YEAR` actif.
 ### 3.8 Pagination
 
 `MRData.limit` vaut `30` par défaut, très au-dessus de nos volumes
-(24 manches, 20 pilotes, 20 résultats). Le client vérifiera tout de même
-`MRData.total` et paginera via `limit`/`offset` si nécessaire, sans jamais
-supposer que tout tient dans la première page.
+(24 manches, 20 pilotes, 20 résultats) — sauf la table des pilotes d'une
+saison, qui inclut les pilotes d'essais et peut dépasser 30 (37 en 2026). Le
+client force donc `limit=100` sur chaque appel, sans écraser un `limit`
+explicitement fourni par l'appelant. Si un volume venait à dépasser 100, il
+faudrait paginer via `limit`/`offset`.
 
 ## 4. Plan du client (Phase 6)
 

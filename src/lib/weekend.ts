@@ -1,5 +1,6 @@
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
 
+import { buildOfficialSessionResult } from "./classification";
 import { getDb } from "./db";
 import {
   circuitInsights,
@@ -13,6 +14,7 @@ import {
   seasonJokers,
   seasons,
   sessionScores,
+  sessionResults,
   sessions,
 } from "./db/schema";
 import {
@@ -39,6 +41,7 @@ import {
 import { computeStreakBefore } from "./streak-service";
 import { streakMultiplierPct } from "./streak";
 import { lateSwapCloseAt } from "./late-swap";
+import { parseStoredResultPayload, type StoredResultPayload } from "./results/types";
 import {
   buildPaddockDistribution,
   canRevealPaddock,
@@ -50,6 +53,7 @@ import type {
   SessionScoreView,
   WeekendDriver,
   WeekendJokerView,
+  WeekendOfficialResultView,
   WeekendSessionView,
   WeekendView,
 } from "./weekend-types";
@@ -62,6 +66,66 @@ const SESSION_ORDER: Record<SessionType, number> = {
 
 function toIso(date: Date): string {
   return date.toISOString();
+}
+
+export function buildWeekendOfficialResultView(
+  payload: StoredResultPayload,
+  driverByExternal: ReadonlyMap<string, WeekendDriver>,
+): WeekendOfficialResultView {
+  const official = buildOfficialSessionResult({
+    sessionType: payload.sessionType,
+    rows: payload.rows,
+    poleDriverExternalId: payload.poleDriverExternalId,
+    fastestLapDataAvailable: payload.fastestLapDataAvailable,
+  });
+
+  const podium = official.podium.flatMap((externalId, index) => {
+    const driver = externalId ? driverByExternal.get(externalId) : undefined;
+    return driver
+      ? [{ position: (index + 1) as 1 | 2 | 3, driver }]
+      : [];
+  });
+
+  const classification = payload.rows
+    .flatMap((row) => {
+      const driver = driverByExternal.get(row.driverExternalId);
+      if (!driver) return [];
+      return [
+        {
+          position: official.positionsByDriver[row.driverExternalId] ?? null,
+          driver,
+          category:
+            official.categoriesByDriver[row.driverExternalId] ?? "FINISHER",
+          lapsCompleted:
+            official.lapsCompletedByDriver[row.driverExternalId] ?? null,
+        },
+      ];
+    })
+    .sort(
+      (a, b) =>
+        (a.position ?? Number.MAX_SAFE_INTEGER) -
+          (b.position ?? Number.MAX_SAFE_INTEGER) ||
+        a.driver.fullName.localeCompare(b.driver.fullName, "fr"),
+    );
+
+  const poleDriver = official.poleDriverExternalId
+    ? (driverByExternal.get(official.poleDriverExternalId) ?? null)
+    : null;
+  const fastestLapDriver = official.fastestLapWinnerDriverId
+    ? (driverByExternal.get(official.fastestLapWinnerDriverId) ?? null)
+    : null;
+  const nonFinishers = official.nonFinishers.flatMap((externalId) => {
+    const driver = driverByExternal.get(externalId);
+    return driver ? [driver] : [];
+  });
+
+  return {
+    podium,
+    poleDriver,
+    fastestLapDriver,
+    nonFinishers,
+    classification,
+  };
 }
 
 function readLateSwapDetail(
@@ -175,6 +239,9 @@ export async function getWeekendView(
   const externalByDbId = new Map(
     driverRows.map((driver) => [driver.id, driver.externalId]),
   );
+  const driverByExternal = new Map(
+    driverRows.map((driver) => [driver.externalId, driver]),
+  );
 
   // V2 Lot A — Paddock is attached to the weekend's RACE only.
   const raceSessionRow =
@@ -260,6 +327,7 @@ export async function getWeekendView(
     fullName: driver.fullName,
     teamName: driver.teamName,
     teamColorHex: driver.teamColorHex,
+    headshotUrl: driver.headshotUrl,
     isActive: driver.isActive,
   }));
 
@@ -317,6 +385,21 @@ export async function getWeekendView(
   const scoreBySession = new Map(
     scoreRows.map((row) => [row.sessionId, row]),
   );
+
+  const resultRows = await db
+    .select({
+      sessionId: sessionResults.sessionId,
+      payload: sessionResults.payloadJson,
+      fetchedAt: sessionResults.fetchedAt,
+    })
+    .from(sessionResults)
+    .where(inArray(sessionResults.sessionId, sessionIds))
+    .orderBy(asc(sessionResults.fetchedAt));
+
+  const latestResultBySession = new Map<string, unknown>();
+  for (const row of resultRows) {
+    latestResultBySession.set(row.sessionId, row.payload);
+  }
 
   const adjustmentRows = await db
     .select({
@@ -408,6 +491,19 @@ export async function getWeekendView(
       };
     }
 
+    let officialResult: WeekendOfficialResultView | null = null;
+    if (effectiveStatus === "PROVISIONAL" || effectiveStatus === "FINAL") {
+      const payload = parseStoredResultPayload(
+        latestResultBySession.get(row.id),
+      );
+      if (payload) {
+        officialResult = buildWeekendOfficialResultView(
+          payload,
+          driverByExternal,
+        );
+      }
+    }
+
     const canEdit =
       checkPredictionWrite(
         {
@@ -436,6 +532,7 @@ export async function getWeekendView(
       prediction,
       potential,
       score,
+      officialResult,
       adjustment: adjustmentBySession.get(row.id) ?? null,
       canEdit,
       paddock:
@@ -548,6 +645,7 @@ export async function getWeekendView(
       round: grandPrix.round,
       name: grandPrix.name,
       circuitName: grandPrix.circuitName,
+      circuitExternalId: grandPrix.circuitExternalId,
       country: grandPrix.country,
       timezone: grandPrix.timezone,
       startsAtUtc: toIso(grandPrix.startsAtUtc),

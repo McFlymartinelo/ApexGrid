@@ -31,7 +31,7 @@ async function calendarTask(): Promise<void> {
       return;
     }
     console.info(
-      `[worker] calendar ${result.seasonYear}: ${result.grandsPrix} GP, ${result.sessions} new sessions, ${result.drivers} drivers.`,
+      `[worker] calendar ${result.seasonYear}: ${result.grandsPrix} GP, ${result.sessions} new sessions, ${result.drivers} drivers, ${result.headshots} headshots.`,
     );
     for (const warning of result.warnings) {
       console.warn(`[worker] calendar warning: ${warning}`);

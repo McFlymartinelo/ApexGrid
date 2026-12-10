@@ -3,6 +3,10 @@ export type AuthUser = {
   email: string;
   displayName: string;
   avatarSeed: string;
+  /** Profile customisation; optional so test fakes stay minimal. */
+  avatarColor?: string | null;
+  /** `avatar_updated_at` in ms when a custom photo exists. */
+  avatarVersion?: number | null;
 };
 
 export type ChallengeRecord = {

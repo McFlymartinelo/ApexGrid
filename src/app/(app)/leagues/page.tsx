@@ -11,6 +11,7 @@ import { MemberGridCard } from "@/components/leagues/member-grid-card";
 import { TeamsPanel } from "@/components/leagues/teams-panel";
 import { SessionPills } from "@/components/grid/session-pills";
 import { StatusBadge } from "@/components/grid/status-badge";
+import { UserAvatar } from "@/components/ui/user-avatar";
 import { PageHeader } from "@/components/ui/page-header";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { getLeaguesView } from "@/lib/leagues";
@@ -228,15 +229,14 @@ export default async function LeaguesPage({ searchParams }: PageProps) {
                 >
                   {index + 1}
                 </span>
-                <span
-                  className={`grid h-8 w-8 shrink-0 place-items-center rounded-full text-[11px] font-extrabold ${
-                    member.isMe
-                      ? "bg-racingRed text-white"
-                      : "border border-borderSubtle bg-bgMain text-textMain"
-                  }`}
-                >
-                  {member.avatarSeed.slice(0, 2).toUpperCase()}
-                </span>
+                <UserAvatar
+                  userId={member.userId}
+                  seed={member.avatarSeed}
+                  color={member.avatarColor}
+                  version={member.avatarVersion}
+                  size={32}
+                  className={member.isMe ? "ring-2 ring-racingRed" : ""}
+                />
                 <div className="min-w-0">
                   <span className="flex items-center gap-1.5">
                     <span className="truncate text-xs font-extrabold text-textMain">

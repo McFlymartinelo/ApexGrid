@@ -1,21 +1,38 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ArrowRight, Flag, TrendingUp } from "lucide-react";
+import type { ReactNode } from "react";
+import {
+  ArrowRight,
+  CalendarDays,
+  ChevronDown,
+  Clock3,
+  Flag,
+  Gauge,
+  MapPin,
+  Timer,
+  TrendingUp,
+} from "lucide-react";
 
+import { CircuitMap } from "@/components/calendar/circuit-map";
 import { DevSessionStatus } from "@/components/dev/dev-session-status";
 import { BreakdownPanel } from "@/components/grid/breakdown-panel";
 import { betMetaFor, oddForBet } from "@/components/grid/bet-meta";
 import { Countdown } from "@/components/grid/countdown";
 import { LocalTime } from "@/components/grid/local-time";
-import { SessionPills } from "@/components/grid/session-pills";
+import { SessionResultReveal } from "@/components/grid/session-result-reveal";
 import { StatusBadge } from "@/components/grid/status-badge";
+import { WeekendSessionRail } from "@/components/grid/weekend-session-rail";
+import { DriverAvatar } from "@/components/ui/driver-avatar";
 import { PageHeader } from "@/components/ui/page-header";
 import { getCurrentUser } from "@/lib/auth/current-user";
-import { SESSION_RULES } from "@/lib/domain";
+import { circuitMediaFor } from "@/lib/circuit-media";
+import { countryFlag } from "@/lib/country-flags";
+import { SESSION_RULES, type SessionStatus } from "@/lib/domain";
 import { devToolsEnabled } from "@/lib/flags";
-import { PODIUM_SLOTS } from "@/lib/grid-picks";
+import { PODIUM_SLOTS, POINTS_SLOTS } from "@/lib/grid-picks";
 import { signedDelta } from "@/lib/results/adjustments";
+import type { ScoreOutcome } from "@/lib/scoring";
 import { getWeekendView } from "@/lib/weekend";
 
 export const metadata: Metadata = { title: "Week-end GP" };
@@ -23,6 +40,55 @@ export const dynamic = "force-dynamic";
 
 type PageProps = {
   searchParams: Promise<{ session?: string | string[]; gp?: string | string[] }>;
+};
+
+function HeroStat({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="rounded-xl border border-borderSubtle bg-bgMain px-3 py-2">
+      <span className="block font-mono text-[9px] uppercase tracking-[0.1em] text-textMuted">
+        {label}
+      </span>
+      <span className="mt-0.5 flex items-center gap-1 font-mono text-[11px] font-bold text-textMain">
+        {children}
+      </span>
+    </div>
+  );
+}
+
+const STATUS_HEADLINE: Partial<Record<SessionStatus, string>> = {
+  LOCKED: "SÉANCE VERROUILLÉE",
+  LIVE: "SÉANCE EN DIRECT",
+  PROVISIONAL: "RÉSULTATS PROVISOIRES",
+  FINAL: "RÉSULTATS FINAUX",
+};
+
+const OUTCOME_LABEL: Record<ScoreOutcome, string> = {
+  EXACT_POSITION: "exact",
+  OTHER_PODIUM_POSITION: "podium",
+  TOP10_CONSOLATION: "top 10",
+  OTHER_TOP10_POSITION: "top 10",
+  WIN: "validé",
+  MISS: "manqué",
+  LOSS: "manqué",
+  VOID: "annulé",
+  NOT_PREDICTED: "non saisi",
+  PENDING_RESULT: "en attente",
+  MISSING_ODDS: "cote manquante",
+};
+
+const OUTCOME_CLASS: Record<ScoreOutcome, string> = {
+  EXACT_POSITION:
+    "border-emerald-500/30 bg-emerald-500/10 text-emerald-300",
+  OTHER_PODIUM_POSITION: "border-sky-500/30 bg-sky-500/10 text-sky-300",
+  TOP10_CONSOLATION: "border-teal-500/30 bg-teal-500/10 text-teal-300",
+  OTHER_TOP10_POSITION: "border-teal-500/30 bg-teal-500/10 text-teal-300",
+  WIN: "border-emerald-500/30 bg-emerald-500/10 text-emerald-300",
+  MISS: "border-borderSubtle bg-surface text-textMuted",
+  LOSS: "border-borderSubtle bg-surface text-textMuted",
+  VOID: "border-borderSubtle bg-surface text-textMuted",
+  NOT_PREDICTED: "border-borderSubtle bg-surface text-textMuted",
+  PENDING_RESULT: "border-amber-500/30 bg-amber-500/10 text-amber-300",
+  MISSING_ODDS: "border-amber-500/30 bg-amber-500/10 text-amber-300",
 };
 
 export default async function GrandPrixPage({ searchParams }: PageProps) {
@@ -69,6 +135,8 @@ export default async function GrandPrixPage({ searchParams }: PageProps) {
   const session =
     view.sessions.find((item) => item.type === view.selectedSessionType) ??
     view.sessions[0]!;
+  const raceSession =
+    view.sessions.find((item) => item.type === "RACE") ?? session;
 
   const gpQuery = `gp=${view.grandPrix.id}`;
 
@@ -84,6 +152,38 @@ export default async function GrandPrixPage({ searchParams }: PageProps) {
     session.odds.map((entry) => [entry.driverExternalId, entry]),
   );
 
+  const topPicks = PODIUM_SLOTS.map((bet) => {
+    const driverId = prediction?.[bet];
+    const driver = driverId ? driversByExternal.get(driverId) : undefined;
+    return {
+      bet,
+      meta: betMetaFor(bet, session.type),
+      driver,
+      odd: driver ? oddForBet(oddsByDriver.get(driver.externalId), bet) : null,
+      line: session.score?.lines.find((line) => line.bet === bet) ?? null,
+    };
+  });
+
+  const scoreLineByBet = new Map(
+    (session.score?.lines ?? []).map((line) => [line.bet, line]),
+  );
+  const officialResult = session.officialResult;
+  const paidHits = (session.score?.lines ?? []).filter(
+    (line) => line.points > 0,
+  ).length;
+  const exactHits = (session.score?.lines ?? []).filter(
+    (line) => line.outcome === "EXACT_POSITION" || line.outcome === "WIN",
+  ).length;
+
+  const remainingPicks =
+    session.type === "QUALIFYING"
+      ? []
+      : POINTS_SLOTS.flatMap((bet) => {
+          const driverId = prediction?.[bet];
+          const driver = driverId ? driversByExternal.get(driverId) : undefined;
+          return driver ? [{ bet, driver }] : [];
+        });
+
   const otherBets = session.availableBets.filter(
     (bet) => bet === "pole" || bet === "fastest_lap" || bet === "dnf",
   );
@@ -94,19 +194,83 @@ export default async function GrandPrixPage({ searchParams }: PageProps) {
       ? "Éditer ma grille"
       : "Créer ma grille";
 
-  const roundLabel =
-    view.totalRounds >= view.grandPrix.round
-      ? `Manche ${view.grandPrix.round} / ${view.totalRounds} · ${view.grandPrix.country}`
-      : `Manche ${view.grandPrix.round} · ${view.grandPrix.country}`;
+  const media = circuitMediaFor(view.grandPrix.circuitExternalId);
 
   return (
     <>
-      <PageHeader
-        eyebrow={roundLabel}
-        title="Week-end GP"
-        description="Séance active, verrouillage et gain potentiel du week-end."
-        right={<StatusBadge status={session.status} />}
-      />
+      {session.score && officialResult && (
+        <SessionResultReveal
+          sessionId={session.id}
+          status={session.status}
+          label={session.label}
+          total={session.score.total}
+          paidHits={paidHits}
+          exactHits={exactHits}
+        />
+      )}
+
+      {/* Weekend hero: circuit map, identity and key facts. */}
+      <section className="overflow-hidden rounded-3xl border border-borderSubtle bg-surface">
+        <div className="relative h-48 overflow-hidden bg-[#070a0e] sm:h-56">
+          <CircuitMap
+            circuitId={view.grandPrix.circuitExternalId}
+            seasonYear={view.seasonYear}
+            className="p-2 opacity-90 sm:p-4"
+          />
+          <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-surface via-surface/25 to-transparent" />
+
+          <div className="absolute inset-x-0 top-0 flex items-start justify-between gap-2 p-4">
+            <span className="rounded-lg border border-racingRed/30 bg-racingRed/15 px-2 py-1 font-mono text-[11px] font-black text-racingRedLight backdrop-blur-sm">
+              R{String(view.grandPrix.round).padStart(2, "0")}
+            </span>
+            <StatusBadge status={session.status} />
+          </div>
+
+          <div className="absolute inset-x-0 bottom-0 p-4">
+            <p className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.12em] text-textMuted">
+              <span className="text-sm leading-none" aria-hidden="true">
+                {countryFlag(view.grandPrix.country)}
+              </span>
+              {view.grandPrix.country} · Manche {view.grandPrix.round} /{" "}
+              {view.totalRounds}
+            </p>
+            <h1 className="mt-1 text-2xl font-black tracking-tight text-white sm:text-3xl">
+              {view.grandPrix.name}
+            </h1>
+            <p className="mt-1 flex items-center gap-1 text-xs text-textMuted">
+              <MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span className="min-w-0 truncate">
+                {view.grandPrix.circuitName}
+              </span>
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2 p-3 sm:grid-cols-4">
+          <HeroStat label="Week-end">
+            <CalendarDays className="h-3 w-3 text-textMuted" aria-hidden="true" />
+            <LocalTime iso={view.grandPrix.startsAtUtc} mode="date" />
+            <span className="text-textMuted">→</span>
+            <LocalTime iso={view.grandPrix.endsAtUtc} mode="date" />
+          </HeroStat>
+          <HeroStat label="Course">
+            <Clock3 className="h-3 w-3 text-textMuted" aria-hidden="true" />
+            <LocalTime iso={raceSession.startsAtUtc} mode="datetime" />
+          </HeroStat>
+          {media && (
+            <HeroStat label="Circuit">
+              <Gauge className="h-3 w-3 text-textMuted" aria-hidden="true" />
+              {media.lengthKm} km · {media.laps} tours
+            </HeroStat>
+          )}
+          {media && (
+            <HeroStat label="Record du tour">
+              <Timer className="h-3 w-3 text-textMuted" aria-hidden="true" />
+              {media.fastestLap}
+            </HeroStat>
+          )}
+        </div>
+      </section>
 
       {session.adjustment && (
         <section className="flex items-start gap-2.5 rounded-2xl border border-rose-500/30 bg-rose-500/10 p-3.5">
@@ -133,195 +297,368 @@ export default async function GrandPrixPage({ searchParams }: PageProps) {
         </section>
       )}
 
-      <section className="relative space-y-3.5 overflow-hidden rounded-2xl border border-borderSubtle bg-surface p-4">
-        <div className="flex items-center justify-between gap-2">
-          <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-textMuted">
-            {session.label}
-          </span>
-          <span className="font-mono text-[11px] text-textMuted">
-            Saison {view.seasonYear}
-          </span>
-        </div>
+      <div className="space-y-3">
+        <WeekendSessionRail
+          sessions={view.sessions}
+          selectedType={session.type}
+          grandPrixId={view.grandPrix.id}
+        />
 
-        <div className="flex items-center gap-3">
-          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-borderSubtle bg-gradient-to-br from-racingRed/80 to-orange-500/70 text-white">
-            <Flag className="h-5 w-5" aria-hidden="true" />
-          </span>
-          <div className="min-w-0">
-            <h1 className="truncate text-lg font-black tracking-tight text-textMain">
-              {view.grandPrix.name}
-            </h1>
-            <p className="truncate text-[11px] text-textMuted">
-              {view.grandPrix.circuitName} • Horaire local (
-              <LocalTime iso={session.startsAtUtc} className="font-mono" />)
-            </p>
-          </div>
-        </div>
-
-        <div className="space-y-2 rounded-xl border border-borderSubtle bg-bgMain p-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <span className="block font-mono text-[11px] uppercase text-textMuted">
-                {session.status === "OPEN"
-                  ? `Verrouillage (${session.label}) dans`
-                  : `Statut effectif : ${session.status}`}
-              </span>
-              {session.status === "OPEN" ? (
-                <Countdown
-                  targetIso={session.lockAtUtc}
-                  className="text-lg font-mono font-extrabold tabular-nums text-textMain"
-                />
-              ) : (
-                <span className="text-lg font-mono font-extrabold text-amber-300">
-                  {session.status === "LOCKED"
-                    ? "SÉANCE VERROUILLÉE"
-                    : session.status === "PROVISIONAL"
-                      ? "RÉSULTATS PROVISOIRES"
-                      : "RÉSULTATS FINAUX"}
+        {/* Session state: countdown before the lock, result status after. */}
+        <section className="rounded-2xl border border-borderSubtle bg-surface p-4">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-racingRedLight">
+                  {session.label}
                 </span>
+                <span className="font-mono text-[10px] text-textMuted">·</span>
+                <LocalTime
+                  iso={session.startsAtUtc}
+                  mode="datetime"
+                  className="font-mono text-[10px] text-textMuted"
+                />
+              </div>
+
+              {session.status === "OPEN" ? (
+                <div className="mt-1">
+                  <span className="block text-[11px] text-textMuted">
+                    Verrouillage dans
+                  </span>
+                  <Countdown
+                    targetIso={session.lockAtUtc}
+                    className="font-mono text-2xl font-black tabular-nums text-textMain"
+                  />
+                </div>
+              ) : (
+                <div className="mt-1 flex flex-wrap items-center gap-2">
+                  <p className="font-mono text-xl font-black text-amber-300">
+                    {STATUS_HEADLINE[session.status] ?? session.status}
+                  </p>
+                  {session.score && (
+                    <span className="rounded-lg border border-telemetry/30 bg-telemetry/15 px-2 py-1 font-mono text-xs font-extrabold text-telemetry">
+                      +{session.score.total} pts
+                    </span>
+                  )}
+                </div>
               )}
+
+              <p className="mt-1.5 flex items-start gap-1.5 text-[11px] text-textMuted">
+                <span className="font-mono font-bold text-telemetry">
+                  Règle :
+                </span>
+                <span>{SESSION_RULES[session.type].lockRule}.</span>
+              </p>
             </div>
+
             <Link
               href={`/grid?${gpQuery}&session=${session.type}`}
-              className="flex min-h-touch items-center justify-center gap-1.5 rounded-xl bg-racingRed px-4 text-xs font-extrabold text-white shadow-lg shadow-racingRed/25 transition hover:bg-[#c00500]"
+              className="flex min-h-touch shrink-0 items-center justify-center gap-1.5 rounded-xl bg-racingRed px-4 text-xs font-extrabold text-white shadow-lg shadow-racingRed/25 transition hover:bg-[#c00500]"
             >
               {ctaLabel}
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </Link>
           </div>
-          <div className="flex items-start gap-1.5 border-t border-borderSubtle pt-2 text-[11px] text-textMuted">
-            <span className="font-mono font-bold text-telemetry">Règle :</span>
-            <span>{SESSION_RULES[session.type].lockRule}.</span>
-          </div>
-        </div>
-      </section>
+        </section>
 
-      <SessionPills
-        sessions={view.sessions}
-        selectedType={session.type}
-        basePath="/gp"
-        extraParams={{ gp: view.grandPrix.id }}
-      />
+        {devToolsEnabled() && (
+          <DevSessionStatus
+            sessionId={session.id}
+            status={session.storedStatus}
+            canReplayReveal={Boolean(session.score && officialResult)}
+          />
+        )}
 
-      {devToolsEnabled() && (
-        <DevSessionStatus
-          sessionId={session.id}
-          status={session.storedStatus}
-        />
-      )}
+        {officialResult && (
+          <section className="space-y-3 rounded-2xl border border-borderSubtle bg-surface p-4">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-extrabold text-textMain">
+                  Résultat officiel — {session.label}
+                </h2>
+                <span className="text-[11px] text-textMuted">
+                  {!hasPrediction
+                    ? "Aucune grille jouée sur cette séance"
+                    : paidHits > 0
+                      ? `${paidHits} pronostic${paidHits > 1 ? "s" : ""} payant${paidHits > 1 ? "s" : ""}`
+                      : "Aucun pronostic payant sur cette séance"}
+                </span>
+              </div>
+              <StatusBadge status={session.status} />
+            </div>
 
-      <section className="space-y-3 rounded-2xl border border-borderSubtle bg-surface p-4">
-        <div className="flex items-center justify-between gap-2">
-          <div>
-            <h2 className="text-sm font-extrabold text-textMain">
-              Ma Grille — {session.label}
-            </h2>
-            <span className="text-[11px] text-textMuted">
-              {session.availableBets.length} paris actifs sur cette séance
+            <div className="grid grid-cols-3 gap-2">
+              {officialResult.podium.map(({ position, driver }) => (
+                <div
+                  key={driver.externalId}
+                  className={`result-pop flex flex-col items-center gap-1 rounded-2xl border p-3 text-center ${
+                    position === 1
+                      ? "border-amber-400/40 bg-amber-400/5"
+                      : "border-borderSubtle bg-bgMain"
+                  }`}
+                  style={{ animationDelay: `${position * 90}ms` }}
+                >
+                  <span
+                    className={`font-mono text-[10px] font-bold ${
+                      position === 1 ? "text-amber-300" : "text-textMuted"
+                    }`}
+                  >
+                    P{position}
+                  </span>
+                  <DriverAvatar
+                    code={driver.code}
+                    headshotUrl={driver.headshotUrl}
+                    teamColorHex={driver.teamColorHex}
+                    size={44}
+                  />
+                  <span className="font-mono text-sm font-black text-textMain">
+                    {driver.code}
+                  </span>
+                  <span className="w-full truncate text-[10px] font-bold text-textMain">
+                    {driver.fullName}
+                  </span>
+                  <span className="w-full truncate text-[10px] text-textMuted">
+                    {driver.teamName}
+                  </span>
+                </div>
+              ))}
+            </div>
+
+            <div className="flex flex-wrap gap-1.5 border-t border-borderSubtle pt-2">
+              {session.type !== "QUALIFYING" && officialResult.poleDriver && (
+                <span className="flex items-center gap-1.5 rounded-lg border border-borderSubtle bg-bgMain px-2 py-1 font-mono text-[10px]">
+                  <span className="text-textMuted">POLE</span>
+                  <strong className="text-textMain">
+                    {officialResult.poleDriver.code}
+                  </strong>
+                </span>
+              )}
+              {officialResult.fastestLapDriver && (
+                <span className="flex items-center gap-1.5 rounded-lg border border-violet-500/30 bg-violet-500/10 px-2 py-1 font-mono text-[10px]">
+                  <span className="text-violet-300">MEILLEUR TOUR</span>
+                  <strong className="text-textMain">
+                    {officialResult.fastestLapDriver.code}
+                  </strong>
+                </span>
+              )}
+              {officialResult.nonFinishers.length > 0 && (
+                <span className="flex flex-wrap items-center gap-1 rounded-lg border border-borderSubtle bg-bgMain px-2 py-1 font-mono text-[10px]">
+                  <span className="text-textMuted">ABANDONS</span>
+                  <strong className="text-textMain">
+                    {officialResult.nonFinishers
+                      .map((driver) => driver.code)
+                      .join(" · ")}
+                  </strong>
+                </span>
+              )}
+            </div>
+
+            {officialResult.classification.length > 0 && (
+              <details className="group border-t border-borderSubtle pt-2">
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-2 font-mono text-[10px] font-bold uppercase tracking-[0.1em] text-textMuted">
+                  Classement complet
+                  <ChevronDown
+                    className="h-3.5 w-3.5 transition group-open:rotate-180"
+                    aria-hidden="true"
+                  />
+                </summary>
+                <ul className="mt-2 max-h-80 space-y-0.5 overflow-y-auto pr-1">
+                  {officialResult.classification.map((entry) => (
+                    <li
+                      key={entry.driver.externalId}
+                      className="flex items-center gap-2 rounded-lg px-1.5 py-1 text-[11px] odd:bg-bgMain/50"
+                    >
+                      <span className="w-5 shrink-0 text-right font-mono font-bold text-textMuted">
+                        {entry.position ?? "—"}
+                      </span>
+                      <DriverAvatar
+                        code={entry.driver.code}
+                        headshotUrl={entry.driver.headshotUrl}
+                        teamColorHex={entry.driver.teamColorHex}
+                        size={22}
+                      />
+                      <span className="w-9 shrink-0 font-mono font-bold text-textMain">
+                        {entry.driver.code}
+                      </span>
+                      <span className="min-w-0 flex-1 truncate text-textMuted">
+                        {entry.driver.fullName}
+                      </span>
+                      {entry.category !== "FINISHER" && (
+                        <span className="shrink-0 rounded bg-rose-500/10 px-1 font-mono text-[9px] font-bold text-rose-300">
+                          {entry.category}
+                        </span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
+          </section>
+        )}
+
+        {/* Grid summary: podium picks with portraits, then the rest compactly. */}
+        <section className="space-y-3 rounded-2xl border border-borderSubtle bg-surface p-4">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-extrabold text-textMain">
+                Ma grille — {session.label}
+              </h2>
+              <span className="text-[11px] text-textMuted">
+                {session.availableBets.length} paris actifs sur cette séance
+              </span>
+            </div>
+            <span className="rounded-xl border border-telemetry/30 bg-telemetry/15 px-2.5 py-1 font-mono text-xs font-extrabold text-telemetry">
+              {hasPrediction
+                ? scored
+                  ? `+${total} pts`
+                  : `Max +${total} pts`
+                : "Aucune grille"}
             </span>
           </div>
-          <span className="rounded-xl border border-telemetry/30 bg-telemetry/15 px-2.5 py-1 font-mono text-xs font-extrabold text-telemetry">
-            {hasPrediction
-              ? scored
-                ? `+${total} pts`
-                : `Max +${total} pts`
-              : "Aucune grille"}
-          </span>
-        </div>
 
-        <div className="grid grid-cols-3 gap-2">
-          {PODIUM_SLOTS.map((bet) => {
-            const driverId = prediction?.[bet];
-            const driver = driverId
-              ? driversByExternal.get(driverId)
-              : undefined;
-            const odd = driver
-              ? oddForBet(oddsByDriver.get(driver.externalId), bet)
-              : null;
-
-            return (
+          <div className="grid grid-cols-3 gap-2">
+            {topPicks.map(({ bet, meta, driver, odd, line }) => (
               <Link
                 key={bet}
                 href={`/grid?${gpQuery}&session=${session.type}`}
-                className="min-h-[76px] rounded-xl border border-borderSubtle bg-bgMain p-2.5 transition hover:border-gray-600"
+                className="flex min-h-[148px] flex-col items-center gap-1 rounded-2xl border border-borderSubtle bg-bgMain p-3 text-center transition hover:border-gray-600"
               >
-                <span className="mb-1 flex items-center justify-between font-mono text-[11px]">
-                  <span className="font-bold text-textMuted">
-                    {betMetaFor(bet, session.type).short}
-                  </span>
-                  <span className="font-bold text-telemetry">
-                    {odd ?? "—"}
-                  </span>
+                <span className="font-mono text-[10px] font-bold uppercase tracking-[0.1em] text-textMuted">
+                  {meta.short}
                 </span>
-                <span className="flex items-center gap-1.5">
-                  {driver && (
-                    <span
-                      aria-hidden="true"
-                      className="h-4 w-1 rounded-full"
-                      style={{ backgroundColor: driver.teamColorHex }}
-                    />
-                  )}
-                  <span className="truncate font-black text-sm text-textMain">
-                    {driver?.code ?? "—"}
+                {driver ? (
+                  <DriverAvatar
+                    code={driver.code}
+                    headshotUrl={driver.headshotUrl}
+                    teamColorHex={driver.teamColorHex}
+                    size={46}
+                  />
+                ) : (
+                  <span className="grid h-[46px] w-[46px] place-items-center rounded-full border border-dashed border-borderSubtle font-mono text-sm font-bold text-textMuted">
+                    ?
                   </span>
+                )}
+                <span className="mt-0.5 font-mono text-sm font-black text-textMain">
+                  {driver?.code ?? "—"}
                 </span>
-                <span className="mt-0.5 block truncate text-[11px] text-textMuted">
+                <span className="w-full truncate text-[10px] text-textMuted">
                   {driver?.teamName ?? "Choisir"}
                 </span>
+                <span className="font-mono text-[10px] font-bold text-telemetry">
+                  {odd ?? "—"}
+                </span>
+                {line && (
+                  <span
+                    className={`mt-0.5 rounded border px-1.5 py-0.5 font-mono text-[9px] font-bold ${OUTCOME_CLASS[line.outcome]}`}
+                  >
+                    {OUTCOME_LABEL[line.outcome]}
+                    {line.points > 0 ? ` · +${line.points}` : ""}
+                  </span>
+                )}
               </Link>
-            );
-          })}
-        </div>
+            ))}
+          </div>
 
-        {otherBets.length > 0 ? (
-          <div className="flex flex-wrap gap-2 border-t border-borderSubtle pt-2 font-mono text-[11px]">
-            {otherBets.map((bet) => {
-              const driverId = prediction?.[bet];
-              const driver = driverId
-                ? driversByExternal.get(driverId)
-                : undefined;
-              const meta = betMetaFor(bet, session.type);
-              return (
+          {remainingPicks.length > 0 && (
+            <div className="flex flex-wrap gap-1.5 border-t border-borderSubtle pt-2">
+              {remainingPicks.map(({ bet, driver }) => (
                 <span
                   key={bet}
-                  className="rounded-lg border border-borderSubtle bg-bgMain px-2.5 py-1"
+                  className="flex items-center gap-1.5 rounded-lg border border-borderSubtle bg-bgMain px-2 py-1 font-mono text-[10px]"
                 >
-                  {meta.short} :{" "}
-                  <strong className="text-textMain">
-                    {driver?.code ?? "—"}
-                  </strong>
+                  <span className="text-textMuted">
+                    P{bet.slice(1)}
+                  </span>
+                  <span
+                    aria-hidden="true"
+                    className="h-2 w-0.5 rounded-full"
+                    style={{ backgroundColor: driver.teamColorHex }}
+                  />
+                  <strong className="text-textMain">{driver.code}</strong>
                 </span>
-              );
-            })}
-          </div>
-        ) : (
-          <p className="rounded-xl border border-borderSubtle bg-bgMain px-3 py-2 text-[11px] font-mono text-textMuted">
-            Qualifications : uniquement le top 3 (P1, P2, P3).
-          </p>
-        )}
+              ))}
+            </div>
+          )}
 
-        {!hasPrediction && (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed border-borderSubtle bg-bgMain px-3 py-2.5">
-            <span className="text-[11px] text-textMuted">
-              Aucune grille enregistrée pour cette séance.
+          {otherBets.length > 0 && (
+            <div className="flex flex-wrap gap-1.5 border-t border-borderSubtle pt-2">
+              {otherBets.map((bet) => {
+                const driverId = prediction?.[bet];
+                const driver = driverId
+                  ? driversByExternal.get(driverId)
+                  : undefined;
+                const meta = betMetaFor(bet, session.type);
+                const odd = driver
+                  ? oddForBet(oddsByDriver.get(driver.externalId), bet)
+                  : null;
+                const line = scoreLineByBet.get(bet);
+                return (
+                  <span
+                    key={bet}
+                    className="flex items-center gap-1.5 rounded-lg border border-borderSubtle bg-bgMain px-2 py-1 font-mono text-[10px]"
+                  >
+                    <span className="text-textMuted">{meta.short}</span>
+                    <strong className="text-textMain">
+                      {driver?.code ?? "—"}
+                    </strong>
+                    <span className="text-telemetry">{odd ?? "—"}</span>
+                    {line && (
+                      <span
+                        className={`rounded border px-1 font-bold ${OUTCOME_CLASS[line.outcome]}`}
+                      >
+                        {OUTCOME_LABEL[line.outcome]}
+                        {line.points > 0 ? ` +${line.points}` : ""}
+                      </span>
+                    )}
+                  </span>
+                );
+              })}
+            </div>
+          )}
+
+          {!hasPrediction && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed border-borderSubtle bg-bgMain px-3 py-2.5">
+              <span className="text-[11px] text-textMuted">
+                Aucune grille enregistrée pour cette séance.
+              </span>
+              <Link
+                href={`/grid?${gpQuery}&session=${session.type}`}
+                className="flex min-h-touch items-center gap-1.5 text-[11px] font-bold text-telemetry"
+              >
+                {session.canEdit ? "Commencer" : "Voir la séance"}
+                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </Link>
+            </div>
+          )}
+        </section>
+
+        <details className="group rounded-2xl border border-borderSubtle bg-surface p-4">
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-2">
+            <span className="font-mono text-[11px] font-bold uppercase tracking-[0.12em] text-textMain">
+              {scored
+                ? `Détail du score (${session.score?.status})`
+                : "Simulateur de gain max"}
             </span>
-            <Link
-              href={`/grid?${gpQuery}&session=${session.type}`}
-              className="flex min-h-touch items-center gap-1.5 text-[11px] font-bold text-telemetry"
-            >
-              {session.canEdit ? "Commencer" : "Voir la séance"}
-              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-            </Link>
+            <span className="flex items-center gap-2 font-mono text-base font-black text-telemetry">
+              {total > 0 ? "+" : ""}
+              {total} pts
+              <ChevronDown
+                className="h-4 w-4 text-textMuted transition group-open:rotate-180"
+                aria-hidden="true"
+              />
+            </span>
+          </summary>
+          <div className="mt-3 border-t border-borderSubtle pt-3">
+            <BreakdownPanel
+              embedded
+              sessionType={session.type}
+              potential={session.potential}
+              score={session.score}
+              drivers={view.drivers}
+            />
           </div>
-        )}
-      </section>
-
-      <BreakdownPanel
-        sessionType={session.type}
-        potential={session.potential}
-        score={session.score}
-        drivers={view.drivers}
-      />
+        </details>
+      </div>
     </>
   );
 }

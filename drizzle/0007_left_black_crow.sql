@@ -1,0 +1,1 @@
+ALTER TABLE "drivers" ADD COLUMN "headshot_url" text;

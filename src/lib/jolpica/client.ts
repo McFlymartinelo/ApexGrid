@@ -51,6 +51,19 @@ async function throttle(): Promise<void> {
 }
 
 /**
+ * Jolpica/Ergast caps list endpoints at 30 rows by default and a season's
+ * drivers table can exceed it (FP/test drivers included). Ask for 100 rows
+ * unless the caller already set a limit.
+ */
+function withDefaultLimit(path: string): string {
+  const [pathname, query = ""] = path.split("?", 2);
+  if (/(?:^|&)limit=/.test(query)) return path;
+  return query
+    ? `${pathname}?${query}&limit=100`
+    : `${pathname}?limit=100`;
+}
+
+/**
  * Server-only Jolpica client: 10-minute cache (CDN-aligned), polite pacing,
  * timeout and bounded exponential backoff. Never called from the browser.
  */
@@ -59,7 +72,9 @@ export async function fetchJolpica<T>(
   schema: z.ZodType<T>,
   options: { force?: boolean } = {},
 ): Promise<T> {
-  const url = `${BASE_URL.replace(/\/$/, "")}/${path.replace(/^\//, "")}`;
+  const url = `${BASE_URL.replace(/\/$/, "")}/${withDefaultLimit(
+    path.replace(/^\//, ""),
+  )}`;
 
   if (!options.force) {
     const cached = cache.get(url);

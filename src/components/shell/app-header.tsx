@@ -2,6 +2,7 @@ import Link from "next/link";
 import { UserRound } from "lucide-react";
 
 import { getCurrentUser } from "@/lib/auth/current-user";
+import { UserAvatar } from "@/components/ui/user-avatar";
 import { PushBell } from "@/components/push/push-bell";
 import { Brand } from "./brand";
 import { TimezoneLabel } from "./timezone-label";
@@ -36,16 +37,22 @@ export async function AppHeader() {
           <PushBell publicKey={vapidPublicKey} />
 
           <Link
-            href="/login"
+            href={user ? "/profile" : "/login"}
             className="flex h-11 max-w-[190px] items-center gap-2 rounded-xl border border-borderSubtle bg-surface px-3 transition hover:bg-surfaceAlt max-[380px]:w-11 max-[380px]:max-w-[44px] max-[380px]:justify-center max-[380px]:px-0"
           >
-            <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-gradient-to-tr from-racingRed to-orange-500 text-[11px] font-extrabold text-white">
-              {user ? (
-                user.avatarSeed.slice(0, 2).toUpperCase()
-              ) : (
+            {user ? (
+              <UserAvatar
+                userId={user.id}
+                seed={user.avatarSeed}
+                color={user.avatarColor}
+                version={user.avatarVersion}
+                size={24}
+              />
+            ) : (
+              <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-gradient-to-tr from-racingRed to-orange-500 text-white">
                 <UserRound className="h-3.5 w-3.5" aria-hidden="true" />
-              )}
-            </span>
+              </span>
+            )}
             <span className="min-w-0 text-left leading-none max-[380px]:hidden">
               <span className="block font-mono text-[11px] uppercase text-textMuted">
                 {user ? "Compte" : "Session"}

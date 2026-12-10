@@ -14,6 +14,9 @@ import type {
   DriverStandingView,
 } from "@/lib/calendar-types";
 
+import { DriverAvatar } from "@/components/ui/driver-avatar";
+import { TeamLogo } from "@/components/ui/team-logo";
+
 import { CalendarTimeline } from "./calendar-timeline";
 
 type SeasonTab = "calendar" | "drivers" | "constructors";
@@ -84,10 +87,11 @@ function DriverStandings({ rows }: { rows: DriverStandingView[] }) {
             <span className="w-6 shrink-0 text-right font-mono text-xs font-black text-textMuted">
               {entry.position}
             </span>
-            <span
-              aria-hidden="true"
-              className="h-8 w-1.5 shrink-0 rounded-full"
-              style={{ backgroundColor: entry.teamColorHex }}
+            <DriverAvatar
+              code={entry.code}
+              headshotUrl={entry.headshotUrl}
+              teamColorHex={entry.teamColorHex}
+              size={32}
             />
             <span className="min-w-0 flex-1">
               <span className="flex items-baseline gap-1.5">
@@ -117,7 +121,13 @@ function DriverStandings({ rows }: { rows: DriverStandingView[] }) {
   );
 }
 
-function ConstructorStandings({ rows }: { rows: ConstructorStandingView[] }) {
+function ConstructorStandings({
+  rows,
+  seasonYear,
+}: {
+  rows: ConstructorStandingView[];
+  seasonYear: number;
+}) {
   if (rows.length === 0) {
     return (
       <StandingsEmpty
@@ -147,6 +157,12 @@ function ConstructorStandings({ rows }: { rows: ConstructorStandingView[] }) {
             <span className="w-6 shrink-0 text-right font-mono text-xs font-black text-textMuted">
               {entry.position}
             </span>
+            <TeamLogo
+              teamName={entry.teamName}
+              seasonYear={seasonYear}
+              teamColorHex={entry.teamColorHex}
+              size={26}
+            />
             <span className="min-w-0 flex-1">
               <span className="block truncate text-xs font-extrabold text-textMain">
                 {entry.teamName}
@@ -231,7 +247,10 @@ export function SeasonView({ view }: { view: CalendarView }) {
               : "la dernière manche"}
             .
           </p>
-          <ConstructorStandings rows={view.standings.constructors} />
+          <ConstructorStandings
+            rows={view.standings.constructors}
+            seasonYear={view.seasonYear}
+          />
         </div>
       )}
     </div>

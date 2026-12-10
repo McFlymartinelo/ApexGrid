@@ -437,6 +437,7 @@ export async function savePaddockPicksAction(input: {
     if (outcome.ok) {
       revalidatePath("/grid");
       revalidatePath("/gp");
+      revalidatePath("/games");
     }
 
     return outcome;

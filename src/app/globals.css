@@ -64,4 +64,61 @@
   .tabular {
     font-variant-numeric: tabular-nums;
   }
+
+  /* Session result reveal (official results + points earned). */
+  @keyframes result-card-in {
+    from {
+      opacity: 0;
+      transform: translateY(14px) scale(0.96);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+  }
+
+  @keyframes result-card-out {
+    to {
+      opacity: 0;
+      transform: translateY(-8px) scale(0.98);
+    }
+  }
+
+  @keyframes result-pop {
+    from {
+      opacity: 0;
+      transform: translateY(8px) scale(0.97);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+  }
+
+  @keyframes result-confetti {
+    0% {
+      opacity: 1;
+      transform: translate3d(0, 0, 0) rotate(0deg);
+    }
+    100% {
+      opacity: 0;
+      transform: translate3d(var(--dx), var(--dy), 0) rotate(var(--rot));
+    }
+  }
+
+  .result-reveal-card {
+    animation:
+      result-card-in 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both,
+      result-card-out 0.35s ease-in 2.2s forwards;
+  }
+
+  .result-pop {
+    animation: result-pop 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+
+  .result-confetti {
+    animation-name: result-confetti;
+    animation-timing-function: cubic-bezier(0.1, 0.7, 0.3, 1);
+    animation-fill-mode: forwards;
+  }
 }
