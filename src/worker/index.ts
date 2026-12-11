@@ -190,11 +190,12 @@ console.info(
   "[worker] started — calendar daily 03:00 UTC, lock every minute, results/reminders/live replay every 15 min, practice results every 30 min, race-intel enrichment every 20 min, circuit insights weekly (Monday 04:00 UTC), briefing daily 05:00 UTC.",
 );
 
-// Catch up on a fresh install (calendar) and on sessions that may have locked
-// while the worker was down.
+// Catch up on a fresh install (calendar), on sessions that may have locked
+// while the worker was down, and on practice results missing from the DB.
 setTimeout(() => {
   void calendarTask();
   void lockTask();
+  void practiceTask();
   void enrichmentTask();
   void briefingTask();
 }, 1500);

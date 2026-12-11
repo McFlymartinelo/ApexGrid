@@ -6,13 +6,13 @@ import { parseExtraSessionsJson } from "../practice-types";
 import { syncGrandPrixPractice } from "../sync/practice-sync";
 
 /**
- * Keeps practice/shootout classifications fresh: only Grands Prix whose
- * sessions ended in the last `RECENT_WINDOW_MS` and still have no stored
- * result are queried on OpenF1. Older rounds are expected to be backfilled
- * with `npm run db:practice`.
+ * Keeps practice/shootout classifications fresh. Every run catches up a few
+ * Grands Prix whose sessions have ended but still have no stored result,
+ * newest first, so a fresh production database fills itself progressively.
  */
 
-const RECENT_WINDOW_MS = 36 * 60 * 60 * 1000;
+/** Bounded so a run never hammers OpenF1 (≈40 s per GP at 2.2 s/request). */
+const DEFAULT_BACKLOG_LIMIT = 2;
 
 export type PracticeJobResult = {
   candidates: number;
@@ -22,6 +22,7 @@ export type PracticeJobResult = {
 
 export async function runPracticeJob(
   now: Date = new Date(),
+  options: { backlogLimit?: number } = {},
 ): Promise<PracticeJobResult> {
   const db = getDb();
   const [season] = await db
@@ -41,14 +42,18 @@ export async function runPracticeJob(
     .where(eq(grandsPrix.seasonId, season.id))
     .orderBy(asc(grandsPrix.round));
 
-  const windowStart = now.getTime() - RECENT_WINDOW_MS;
-  const candidates = rows.filter((row) =>
-    parseExtraSessionsJson(row.extraSessionsJson).some((session) => {
-      if (session.result) return false;
-      const end = new Date(session.endsAtUtc).getTime();
-      return end >= windowStart && end <= now.getTime();
-    }),
-  );
+  const limit = Math.max(1, options.backlogLimit ?? DEFAULT_BACKLOG_LIMIT);
+  const candidates = rows
+    .filter((row) =>
+      parseExtraSessionsJson(row.extraSessionsJson).some(
+        (session) =>
+          !session.result &&
+          new Date(session.endsAtUtc).getTime() <= now.getTime(),
+      ),
+    )
+    // Newest weekend first: the page users open right after a race is R23.
+    .sort((a, b) => b.round - a.round)
+    .slice(0, limit);
 
   const warnings: string[] = [];
   let synced = 0;

@@ -28,7 +28,7 @@
     "demo:openf1": "tsx scripts/openf1-demo.ts",
     "demo:paddock-ui": "tsx scripts/paddock-ui-demo.ts",
     "demo:live-replay": "tsx scripts/live-replay-demo.ts",
-    "build:runtime": "esbuild src/worker/index.ts --bundle --platform=node --target=node22 --format=esm --banner:js=\"import { createRequire } from 'node:module';const require = createRequire(import.meta.url);\" --outfile=dist/worker.mjs && esbuild scripts/migrate.ts --bundle --platform=node --target=node22 --format=cjs --outfile=dist/migrate.cjs"
+    "build:runtime": "esbuild src/worker/index.ts --bundle --platform=node --target=node22 --format=esm --banner:js=\"import { createRequire } from 'node:module';const require = createRequire(import.meta.url);\" --outfile=dist/worker.mjs && esbuild scripts/migrate.ts --bundle --platform=node --target=node22 --format=cjs --outfile=dist/migrate.cjs && esbuild scripts/sync-practice.ts --bundle --platform=node --target=node22 --format=cjs --outfile=dist/practice.cjs"
   },
   "dependencies": {
     "drizzle-orm": "0.45.4",

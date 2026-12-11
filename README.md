@@ -172,6 +172,25 @@ curl -fsS https://votre-domaine/api/health
   verrous consultatifs PostgreSQL empêchent un double traitement.
 - `db` conserve ses données dans le volume `db_data`.
 
+### Classements des essais libres
+
+Les classements EL/QS viennent d'OpenF1 et sont stockés en base
+(`grands_prix.extra_sessions_json`). Le worker en rattrape automatiquement
+**2 Grands Prix par passage** (toutes les 30 min, plus un au démarrage), du
+plus récent au plus ancien.
+
+Pour remplir immédiatement toute la saison (ou un seul week-end) après un
+déploiement :
+
+```bash
+docker compose exec app node dist/practice.cjs                 # saison complète
+docker compose exec app node dist/practice.cjs --round=23      # un GP
+docker compose exec app node dist/practice.cjs --round=23 --force  # rafraîchir
+```
+
+Compter ≈ 40 s par Grand Prix (limite OpenF1 de 3 req/s). Redispatcher
+`worker` après un déploiement suffit aussi : il rattrape les manques tout seul.
+
 **Reverse proxy** : terminer TLS devant `app`, transmettre `Host` et
 `X-Forwarded-Proto`, et ne pas publier le port PostgreSQL en production
 (retirer `ports` du service `db`). Le service worker, l'installation PWA et
