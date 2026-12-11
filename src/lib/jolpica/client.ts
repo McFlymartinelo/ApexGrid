@@ -13,7 +13,6 @@ const MAX_BACKOFF_MS = 10_000;
 type CacheEntry = { expiresAt: number; value: unknown };
 
 const cache = new Map<string, CacheEntry>();
-let lastRequestAt = 0;
 
 export class JolpicaError extends Error {
   constructor(
@@ -44,10 +43,19 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+/**
+ * Starts are spaced without ever exceeding the requested interval, even when
+ * callers launch several requests at once: the slot is reserved synchronously
+ * before awaiting so parallel calls cannot fire in the same burst.
+ */
+let nextRequestSlotAt = 0;
+
 async function throttle(minIntervalMs: number): Promise<void> {
-  const wait = lastRequestAt + minIntervalMs - Date.now();
+  const now = Date.now();
+  const slot = Math.max(now, nextRequestSlotAt);
+  nextRequestSlotAt = slot + minIntervalMs;
+  const wait = slot - now;
   if (wait > 0) await sleep(wait);
-  lastRequestAt = Date.now();
 }
 
 /**

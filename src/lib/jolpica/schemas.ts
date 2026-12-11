@@ -8,6 +8,8 @@ const driverJsonSchema = z
     givenName: z.string(),
     familyName: z.string(),
     nationality: z.string().optional(),
+    /** Wikipedia page, used to resolve historical portraits. */
+    url: z.string().optional(),
   })
   .passthrough();
 
@@ -237,6 +239,24 @@ export const driverSeasonsResponseSchema = z
   })
   .passthrough();
 
+/** `/constructors/{constructorId}/seasons.json` — every season of a team. */
+export const constructorSeasonsResponseSchema = z
+  .object({
+    MRData: z
+      .object({
+        SeasonTable: z
+          .object({
+            constructorId: z.string().optional(),
+            Seasons: z.array(
+              z.object({ season: z.string() }).passthrough(),
+            ),
+          })
+          .passthrough(),
+      })
+      .passthrough(),
+  })
+  .passthrough();
+
 const constructorStandingJsonSchema = z
   .object({
     position: z.string(),
@@ -262,6 +282,92 @@ export const constructorStandingsResponseSchema = z
                 season: z.string().optional(),
                 round: z.string().optional(),
                 ConstructorStandings: z.array(constructorStandingJsonSchema),
+              })
+              .passthrough(),
+          ),
+        }),
+      })
+      .passthrough(),
+  })
+  .passthrough();
+
+/** `/{season}/constructors/{constructorId}/constructorStandings.json`. */
+export const constructorSeasonStandingsResponseSchema =
+  constructorStandingsResponseSchema;
+
+/**
+ * Historical driver standings can contain non-classified entries with only
+ * `positionText: "-"` (mid-season substitutes). `position` is optional here so
+ * a season summary never rejects an otherwise valid payload.
+ */
+const seasonDriverStandingJsonSchema = z
+  .object({
+    position: z.string().optional(),
+    points: z.string().optional(),
+    wins: z.string().optional(),
+    Driver: driverJsonSchema,
+    Constructors: z
+      .array(
+        z.object({
+          constructorId: z.string(),
+          name: z.string(),
+        }),
+      )
+      .optional(),
+  })
+  .passthrough();
+
+export const seasonDriverStandingsResponseSchema = z
+  .object({
+    MRData: z
+      .object({
+        StandingsTable: z.object({
+          StandingsLists: z.array(
+            z
+              .object({
+                season: z.string().optional(),
+                round: z.string().optional(),
+                DriverStandings: z.array(seasonDriverStandingJsonSchema),
+              })
+              .passthrough(),
+          ),
+        }),
+      })
+      .passthrough(),
+  })
+  .passthrough();
+
+/**
+ * Same relaxation for the constructors: early seasons list non-classified
+ * entrants (`positionText: "-"`) next to the ranked teams.
+ */
+const seasonConstructorStandingJsonSchema = z
+  .object({
+    position: z.string().optional(),
+    points: z.string().optional(),
+    wins: z.string().optional(),
+    Constructor: z
+      .object({
+        constructorId: z.string(),
+        name: z.string(),
+      })
+      .passthrough(),
+  })
+  .passthrough();
+
+export const seasonConstructorStandingsResponseSchema = z
+  .object({
+    MRData: z
+      .object({
+        StandingsTable: z.object({
+          StandingsLists: z.array(
+            z
+              .object({
+                season: z.string().optional(),
+                round: z.string().optional(),
+                ConstructorStandings: z.array(
+                  seasonConstructorStandingJsonSchema,
+                ),
               })
               .passthrough(),
           ),

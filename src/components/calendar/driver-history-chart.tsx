@@ -20,9 +20,12 @@ function formatPoints(value: string): string {
 export function DriverHistoryChart({
   rows,
   seasonYear,
+  onSelectYear,
 }: {
   rows: DriverSeasonRow[];
   seasonYear: number;
+  /** When set, clicking a bar opens that season. */
+  onSelectYear?: (seasonYear: number) => void;
 }) {
   const [activeYear, setActiveYear] = useState<number | null>(null);
 
@@ -99,10 +102,19 @@ export function DriverHistoryChart({
               onMouseLeave={() => setActiveYear(null)}
               onFocus={() => setActiveYear(row.seasonYear)}
               onBlur={() => setActiveYear(null)}
-              onClick={() => setActiveYear(row.seasonYear)}
-              className="group flex min-w-[12px] flex-1 cursor-default flex-col items-center justify-end gap-0.5 focus-visible:outline-none sm:min-w-[15px]"
-              title={`${row.seasonYear} · P${row.position} · ${points} pts · ${row.wins} victoire${row.wins === 1 ? "" : "s"}`}
-              aria-label={`${row.seasonYear} : P${row.position}, ${formatPoints(row.points)} points, ${row.wins} victoire${row.wins === 1 ? "" : "s"}`}
+              onClick={() => {
+                setActiveYear(row.seasonYear);
+                onSelectYear?.(row.seasonYear);
+              }}
+              className={`group flex min-w-[12px] flex-1 flex-col items-center justify-end gap-0.5 focus-visible:outline-none sm:min-w-[15px] ${
+                onSelectYear ? "cursor-pointer" : "cursor-default"
+              }`}
+              title={`${row.seasonYear} · P${row.position} · ${points} pts · ${row.wins} victoire${row.wins === 1 ? "" : "s"}${
+                onSelectYear ? " · ouvrir la saison" : ""
+              }`}
+              aria-label={`${row.seasonYear} : P${row.position}, ${formatPoints(row.points)} points, ${row.wins} victoire${row.wins === 1 ? "" : "s"}${
+                onSelectYear ? ". Ouvrir la saison." : ""
+              }`}
             >
               <Trophy
                 className={`h-2.5 w-2.5 shrink-0 ${

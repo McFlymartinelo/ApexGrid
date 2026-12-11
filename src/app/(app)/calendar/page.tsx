@@ -65,6 +65,7 @@ export default async function CalendarPage({ searchParams }: PageProps) {
         view={view}
         initialDriverId={requestedDriver ?? null}
         favoriteDriver={appearance.favoriteDriver}
+        favoriteTeam={appearance.favoriteTeam}
       />
     </>
   );

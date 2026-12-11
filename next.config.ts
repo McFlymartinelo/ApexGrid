@@ -49,9 +49,20 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
   images: {
-    // Official F1 driver headshots (provided by OpenF1).
+    // Official F1 driver headshots and team logos (media.formula1.com), plus
+    // free-licensed Wikimedia portraits/logos for the historical sheets.
     remotePatterns: [
       { protocol: "https", hostname: "media.formula1.com", pathname: "/**" },
+      {
+        protocol: "https",
+        hostname: "thumb.wikimedia.org",
+        pathname: "/**",
+      },
+      {
+        protocol: "https",
+        hostname: "upload.wikimedia.org",
+        pathname: "/**",
+      },
     ],
   },
   async headers() {

@@ -398,6 +398,53 @@ export const driverSeasonStats = pgTable(
   ],
 );
 
+/**
+ * Career history of a constructor, one row per season. Filled on demand from
+ * Jolpica (`/{season}/constructors/{constructorId}/constructorStandings.json`)
+ * and cached so a team card never replays its whole lineage on every open.
+ */
+export const constructorSeasonStats = pgTable(
+  "constructor_season_stats",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /** Jolpica `constructorId` used that season (renames have their own id). */
+    constructorExternalId: text("constructor_external_id").notNull(),
+    seasonYear: integer("season_year").notNull(),
+    teamName: text("team_name").notNull(),
+    teamColorHex: text("team_color_hex").notNull(),
+    position: integer("position").notNull(),
+    points: numeric("points", { precision: 7, scale: 2 }).notNull(),
+    wins: integer("wins").notNull().default(0),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("constructor_season_stats_team_season_unique").on(
+      t.constructorExternalId,
+      t.seasonYear,
+    ),
+    index("constructor_season_stats_team_idx").on(t.constructorExternalId),
+    check(
+      "constructor_season_stats_year_range",
+      sql`${t.seasonYear} between 1950 and 2100`,
+    ),
+    check(
+      "constructor_season_stats_position_positive",
+      sql`${t.position} > 0`,
+    ),
+    check(
+      "constructor_season_stats_points_positive",
+      sql`${t.points} >= 0`,
+    ),
+    check("constructor_season_stats_wins_positive", sql`${t.wins} >= 0`),
+    check(
+      "constructor_season_stats_team_color_hex",
+      sql`${t.teamColorHex} ~ '^#[0-9A-Fa-f]{6}$'`,
+    ),
+  ],
+);
+
 /** Official Constructors' Championship snapshot. */
 export const constructorStandings = pgTable(
   "constructor_standings",
@@ -1334,6 +1381,8 @@ export type Session = typeof sessions.$inferSelect;
 export type Driver = typeof drivers.$inferSelect;
 export type DriverStanding = typeof driverStandings.$inferSelect;
 export type DriverSeasonStat = typeof driverSeasonStats.$inferSelect;
+export type ConstructorSeasonStat =
+  typeof constructorSeasonStats.$inferSelect;
 export type ConstructorStanding = typeof constructorStandings.$inferSelect;
 export type DriverOdd = typeof driverOdds.$inferSelect;
 export type Prediction = typeof predictions.$inferSelect;

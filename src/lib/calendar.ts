@@ -13,6 +13,8 @@ import {
   sessions,
 } from "./db/schema";
 import { SESSION_LABELS, type SessionStatus } from "./domain";
+import { constructorIdForTeamName } from "./f1-metadata";
+import { parseExtraSessionsJson } from "./practice-types";
 import { getEffectiveStatus } from "./session-status";
 import { parseStoredResultPayload } from "./results/types";
 import type {
@@ -198,11 +200,27 @@ export async function getCalendarView(
       },
     );
 
-    const first = weekendSessions[0]!.startsAtUtc;
-    const last = weekendSessions.reduce(
-      (max, session) =>
-        session.endsAtUtc.getTime() > max.getTime() ? session.endsAtUtc : max,
-      weekendSessions[0]!.endsAtUtc,
+    // The weekend starts with free practice, which lives outside `sessions`.
+    const extraTimes = parseExtraSessionsJson(
+      grandPrix.extraSessionsJson,
+    ).flatMap((session) => [
+      new Date(session.startsAtUtc),
+      new Date(session.endsAtUtc),
+    ]);
+
+    const first = extraTimes.reduce(
+      (min, date) => (date.getTime() < min.getTime() ? date : min),
+      weekendSessions[0]!.startsAtUtc,
+    );
+    const last = extraTimes.reduce(
+      (max, date) => (date.getTime() > max.getTime() ? date : max),
+      weekendSessions.reduce(
+        (sessionMax, session) =>
+          session.endsAtUtc.getTime() > sessionMax.getTime()
+            ? session.endsAtUtc
+            : sessionMax,
+        weekendSessions[0]!.endsAtUtc,
+      ),
     );
 
     const raceSession = weekendSessions.find(
@@ -443,6 +461,9 @@ async function loadStandings(
         starts: stats?.starts ?? 0,
       };
     }),
-    constructors: constructorRows,
+    constructors: constructorRows.map((row) => ({
+      ...row,
+      constructorExternalId: constructorIdForTeamName(row.teamName),
+    })),
   };
 }

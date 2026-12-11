@@ -164,6 +164,68 @@ P1 des qualifications sont donc la même donnée.
 Suffisant pour `generateDefaultOdds(standings)` (Phase 2) : rang, points,
 victoires.
 
+### 2.6 Historique constructeurs
+
+```jsonc
+// GET /constructors/ferrari/seasons.json
+{ "SeasonTable": { "constructorId": "ferrari", "Seasons": [{ "season": "1950" }, …] } }
+
+// GET /2026/constructors/audi/constructorStandings.json
+{ "StandingsLists": [{
+    "season": "2026", "round": "23",
+    "ConstructorStandings": [{
+      "position": "8", "points": "29", "wins": "0",
+      "Constructor": { "constructorId": "audi", "name": "Audi" }
+    }]
+}] }
+```
+
+- Une écurie renommée conserve **un `constructorId` par identité** (Toro Rosso,
+  AlphaTauri puis RB). L'historique est reconstitué par filiation côté
+  application, avec une année de départ par identité pour écarter les entrées
+  homonymes (Alfa Romeo 1950 par exemple).
+- Le nom renvoyé dans `Constructor.name` est celui de la saison (« RB F1 Team »
+  en 2024) : la table d'historique l'affiche tel quel.
+- Comme un championnat constructeurs n'existe que depuis **1958**, les saisons
+  antérieures sont ignorées.
+- Coût d'un premier chargement : un appel `seasons.json` par identité + un
+  classement par saison manquante. Les requêtes sont lancées en parallèle avec
+  **300 ms entre deux départs** (~3,3 req/s, sous la limite de 4 req/s) ; tout
+  est ensuite servi par `constructor_season_stats`.
+
+### 2.7 Fiche saison
+
+La fiche saison ouverte depuis l'historique combine deux appels :
+
+```text
+GET /{season}/driverStandings.json
+GET /{season}/constructorStandings.json
+```
+
+- Certaines saisons historiques contiennent des pilotes **non classés**
+  (`positionText: "-"`, sans champ `position`), par exemple les remplaçants
+  ponctuels. Le schéma dédié (`seasonDriverStandingsResponseSchema`) rend
+  `position` optionnel et la fiche ignore ces lignes.
+- `round` du dernier classement sert de nombre de manches ; le champion est la
+  ligne `position == 1`. Pour une saison encore en cours, l'interface parle de
+  « leader » plutôt que de champion.
+- Les deux réponses sont mises en cache par le client Jolpica (10 min) puis par
+  le navigateur (24 h pour une saison terminée, 5 min pour la saison en cours).
+- Les carrières pilotes (`driver_season_stats`) utilisent la même
+  parallélisation à 300 ms que les constructeurs depuis l'ajout des fiches
+  saison, pour qu'une carrière longue reste ouvrable en quelques secondes.
+- **Antériorité** : les classements pilotes existent depuis 1950 et les
+  constructeurs depuis 1958 (création du championnat). Les entrées non classées
+  (`positionText: "-"`) sont ignorées, y compris côté constructeurs
+  (`seasonConstructorStandingsResponseSchema`), sinon les saisons anciennes
+  comme 1958 échouaient au parsing.
+- **Images** : F1 media fournit les portraits du plateau actuel et les logos
+  blancs des écuries récentes. Les pilotes retraités passent par l'API
+  `pageimages` de Wikipédia, et les logos libres d'écuries disparues (Renault,
+  Brawn GP, BMW Sauber, Alfa Romeo, Racing Point) viennent de Wikimedia
+  Commons, affichés sur une tuile claire. Les logos non libres (Toro Rosso,
+  Force India, Lotus…) conservent le monogramme.
+
 ## 3. Écarts et décisions
 
 ### 3.1 Pas de fuseau IANA par circuit

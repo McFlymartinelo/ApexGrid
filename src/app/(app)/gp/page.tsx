@@ -1,12 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import type { ReactNode } from "react";
 import {
   ArrowRight,
-  CalendarDays,
   ChevronDown,
-  Clock3,
   Flag,
   Gauge,
   MapPin,
@@ -18,7 +15,6 @@ import { CircuitMap } from "@/components/calendar/circuit-map";
 import { DevSessionStatus } from "@/components/dev/dev-session-status";
 import { BreakdownPanel } from "@/components/grid/breakdown-panel";
 import { betMetaFor, oddForBet } from "@/components/grid/bet-meta";
-import { Countdown } from "@/components/grid/countdown";
 import { LocalTime } from "@/components/grid/local-time";
 import { PracticeSessionPanel } from "@/components/grid/practice-session-panel";
 import { SessionResultReveal } from "@/components/grid/session-result-reveal";
@@ -28,15 +24,14 @@ import { CircuitBriefing } from "@/components/race-intelligence/circuit-briefing
 import { SessionAnalysis } from "@/components/race-intelligence/session-analysis";
 import { DriverAvatar } from "@/components/ui/driver-avatar";
 import { CountryFlag } from "@/components/ui/country-flag";
+import { HeroStat } from "@/components/ui/hero-stat";
 import { PageHeader } from "@/components/ui/page-header";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { circuitMediaFor } from "@/lib/circuit-media";
 import { countryIso } from "@/lib/country-flags";
 import {
   EXTRA_SESSION_TYPES,
-  SESSION_RULES,
   type ExtraSessionType,
-  type SessionStatus,
 } from "@/lib/domain";
 import { devToolsEnabled } from "@/lib/flags";
 import { PODIUM_SLOTS, POINTS_SLOTS } from "@/lib/grid-picks";
@@ -53,26 +48,6 @@ type PageProps = {
     gp?: string | string[];
     practice?: string | string[];
   }>;
-};
-
-function HeroStat({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="rounded-xl border border-borderSubtle bg-bgMain px-3 py-2">
-      <span className="block font-mono text-[9px] uppercase tracking-[0.1em] text-textMuted">
-        {label}
-      </span>
-      <span className="mt-0.5 flex items-center gap-1 font-mono text-[11px] font-bold text-textMain">
-        {children}
-      </span>
-    </div>
-  );
-}
-
-const STATUS_HEADLINE: Partial<Record<SessionStatus, string>> = {
-  LOCKED: "SÉANCE VERROUILLÉE",
-  LIVE: "SÉANCE EN DIRECT",
-  PROVISIONAL: "RÉSULTATS PROVISOIRES",
-  FINAL: "RÉSULTATS FINAUX",
 };
 
 const OUTCOME_LABEL: Record<ScoreOutcome, string> = {
@@ -151,8 +126,15 @@ export default async function GrandPrixPage({ searchParams }: PageProps) {
   const session =
     view.sessions.find((item) => item.type === view.selectedSessionType) ??
     view.sessions[0]!;
-  const raceSession =
-    view.sessions.find((item) => item.type === "RACE") ?? session;
+
+  // Weekend span: first free practice start → last timed session end.
+  const weekendTimeline = [
+    ...view.sessions.flatMap((item) => [item.startsAtUtc, item.endsAtUtc]),
+    ...view.extraSessions.flatMap((item) => [item.startsAtUtc, item.endsAtUtc]),
+  ].sort();
+  const weekendStartUtc = weekendTimeline[0] ?? view.grandPrix.startsAtUtc;
+  const weekendEndUtc =
+    weekendTimeline[weekendTimeline.length - 1] ?? view.grandPrix.endsAtUtc;
 
   const selectedPractice =
     requestedPractice &&
@@ -214,12 +196,6 @@ export default async function GrandPrixPage({ searchParams }: PageProps) {
     (bet) => bet === "pole" || bet === "fastest_lap" || bet === "dnf",
   );
 
-  const ctaLabel = !session.canEdit
-    ? "Voir ma grille"
-    : hasPrediction
-      ? "Éditer ma grille"
-      : "Créer ma grille";
-
   const media = circuitMediaFor(view.grandPrix.circuitExternalId);
 
   return (
@@ -247,20 +223,26 @@ export default async function GrandPrixPage({ searchParams }: PageProps) {
 
           <div className="absolute inset-x-0 top-0 flex items-start justify-between gap-2 p-4">
             <span className="rounded-lg border border-racingRed/30 bg-racingRed/15 px-2 py-1 font-mono text-[11px] font-black text-racingRedLight backdrop-blur-sm">
-              R{String(view.grandPrix.round).padStart(2, "0")}
+              Manche {view.grandPrix.round} / {view.totalRounds}
             </span>
             <StatusBadge status={session.status} />
           </div>
 
           <div className="absolute inset-x-0 bottom-0 p-4">
-            <p className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.12em] text-textMuted">
+            <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 font-mono text-[10px] uppercase tracking-[0.12em] text-textMuted">
               <CountryFlag
                 iso={countryIso(view.grandPrix.country)}
                 label={view.grandPrix.country}
                 size={18}
               />
-              {view.grandPrix.country} · Manche {view.grandPrix.round} /{" "}
-              {view.totalRounds}
+              {view.grandPrix.country}
+              <span aria-hidden="true" className="text-textMuted/60">
+                ·
+              </span>
+              <span className="normal-case tracking-normal">
+                du <LocalTime iso={weekendStartUtc} mode="numeric" /> au{" "}
+                <LocalTime iso={weekendEndUtc} mode="numeric" />
+              </span>
             </p>
             <h1 className="mt-1 text-2xl font-black tracking-tight text-white sm:text-3xl">
               {view.grandPrix.name}
@@ -274,30 +256,24 @@ export default async function GrandPrixPage({ searchParams }: PageProps) {
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-2 p-3 sm:grid-cols-4">
-          <HeroStat label="Week-end">
-            <CalendarDays className="h-3 w-3 text-textMuted" aria-hidden="true" />
-            <LocalTime iso={view.grandPrix.startsAtUtc} mode="date" />
-            <span className="text-textMuted">→</span>
-            <LocalTime iso={view.grandPrix.endsAtUtc} mode="date" />
-          </HeroStat>
-          <HeroStat label="Course">
-            <Clock3 className="h-3 w-3 text-textMuted" aria-hidden="true" />
-            <LocalTime iso={raceSession.startsAtUtc} mode="datetime" />
-          </HeroStat>
-          {media && (
-            <HeroStat label="Circuit">
-              <Gauge className="h-3 w-3 text-textMuted" aria-hidden="true" />
-              {media.lengthKm} km · {media.laps} tours
-            </HeroStat>
-          )}
-          {media && (
-            <HeroStat label="Record du tour">
-              <Timer className="h-3 w-3 text-textMuted" aria-hidden="true" />
-              {media.fastestLap}
-            </HeroStat>
-          )}
-        </div>
+        {media && (
+          <div className="grid grid-cols-2 gap-1.5 p-2 sm:gap-2 sm:p-3">
+            <HeroStat
+              tone="telemetry"
+              icon={<Gauge className="h-4 w-4" aria-hidden="true" />}
+              label="Circuit"
+              value={media.lengthKm}
+              unit="km"
+              badge={`${media.laps} tours`}
+            />
+            <HeroStat
+              tone="violet"
+              icon={<Timer className="h-4 w-4" aria-hidden="true" />}
+              label="Record du tour"
+              value={media.fastestLap}
+            />
+          </div>
+        )}
       </section>
 
       {session.adjustment && (
@@ -340,63 +316,6 @@ export default async function GrandPrixPage({ searchParams }: PageProps) {
         />
 
         {practiceSession && <PracticeSessionPanel extra={practiceSession} />}
-
-        {/* Session state: countdown before the lock, result status after. */}
-        <section className="rounded-2xl border border-borderSubtle bg-surface p-4">
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-racingRedLight">
-                  {session.label}
-                </span>
-                <span className="font-mono text-[10px] text-textMuted">·</span>
-                <LocalTime
-                  iso={session.startsAtUtc}
-                  mode="datetime"
-                  className="font-mono text-[10px] text-textMuted"
-                />
-              </div>
-
-              {session.status === "OPEN" ? (
-                <div className="mt-1">
-                  <span className="block text-[11px] text-textMuted">
-                    Verrouillage dans
-                  </span>
-                  <Countdown
-                    targetIso={session.lockAtUtc}
-                    className="font-mono text-2xl font-black tabular-nums text-textMain"
-                  />
-                </div>
-              ) : (
-                <div className="mt-1 flex flex-wrap items-center gap-2">
-                  <p className="font-mono text-xl font-black text-amber-300">
-                    {STATUS_HEADLINE[session.status] ?? session.status}
-                  </p>
-                  {session.score && (
-                    <span className="rounded-lg border border-telemetry/30 bg-telemetry/15 px-2 py-1 font-mono text-xs font-extrabold text-telemetry">
-                      +{session.score.total} pts
-                    </span>
-                  )}
-                </div>
-              )}
-
-              <p className="mt-1.5 flex items-start gap-1.5 text-[11px] text-textMuted">
-                <span className="font-mono font-bold text-telemetry">
-                  Règle :
-                </span>
-                <span>{SESSION_RULES[session.type].lockRule}.</span>
-              </p>
-            </div>
-
-            <Link
-              href={`/grid?${gpQuery}&session=${session.type}`}
-              className="flex min-h-touch shrink-0 items-center justify-center gap-1.5 rounded-xl bg-racingRed px-4 text-xs font-extrabold text-white shadow-lg shadow-racingRed/25 transition hover:bg-[#c00500]"
-            >
-              {ctaLabel}
-              <ArrowRight className="h-4 w-4" aria-hidden="true" />
-            </Link>
-          </div>
-        </section>
 
         {devToolsEnabled() && (
           <DevSessionStatus

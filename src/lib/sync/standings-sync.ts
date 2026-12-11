@@ -2,6 +2,7 @@ import { and, eq, lte, max } from "drizzle-orm";
 
 import { getDb } from "../db";
 import {
+  constructorSeasonStats,
   constructorStandings,
   driverSeasonStats,
   driverStandings,
@@ -233,6 +234,35 @@ export async function syncStandings(
           wins: entry.wins,
           updatedAt: new Date(),
         });
+
+        // Mirror the season-to-date line into the team history cache, so the
+        // constructor card shows the current season without a Jolpica call.
+        await tx
+          .insert(constructorSeasonStats)
+          .values({
+            constructorExternalId: entry.constructorId,
+            seasonYear,
+            teamName: entry.teamName,
+            teamColorHex: entry.teamColorHex,
+            position: entry.position,
+            points: entry.points,
+            wins: entry.wins,
+            updatedAt: new Date(),
+          })
+          .onConflictDoUpdate({
+            target: [
+              constructorSeasonStats.constructorExternalId,
+              constructorSeasonStats.seasonYear,
+            ],
+            set: {
+              teamName: entry.teamName,
+              teamColorHex: entry.teamColorHex,
+              position: entry.position,
+              points: entry.points,
+              wins: entry.wins,
+              updatedAt: new Date(),
+            },
+          });
         constructorCount += 1;
       }
     }

@@ -29,8 +29,12 @@ export type DriverSeasonHistory = {
 
 const DRIVER_ID_PATTERN = /^[a-z0-9_]+$/i;
 const MAX_SEASONS = 60;
-/** 150 ms between history calls keeps a first open around 3 s for a full career. */
-const HISTORY_REQUEST_INTERVAL_MS = 150;
+/**
+ * Starts are spaced 300 ms apart (~3.3 req/s), just under Jolpica's 4/s burst
+ * limit. Requests overlap instead of waiting for each response, which keeps a
+ * full career around a few seconds.
+ */
+const HISTORY_REQUEST_INTERVAL_MS = 300;
 
 /**
  * `constructorMeta` follows the current branding (Toro Rosso → Racing Bulls).
@@ -129,44 +133,49 @@ async function loadDriverSeasonHistory(
   }
 
   const missingYears = seasonYears.filter((year) => !cachedYears.has(year));
-  const fetched: DriverSeasonHistoryEntry[] = [];
+  const fetched = (
+    await Promise.all(
+      missingYears.map(async (seasonYear) => {
+        try {
+          const data = await fetchJolpica(
+            `${seasonYear}/drivers/${encodeURIComponent(
+              driverExternalId,
+            )}/driverStandings.json`,
+            driverSeasonStandingsResponseSchema,
+            { minIntervalMs: HISTORY_REQUEST_INTERVAL_MS },
+          );
+          const standing =
+            data.MRData.StandingsTable.StandingsLists[0]?.DriverStandings[0];
+          if (!standing) return null;
 
-  for (const seasonYear of missingYears) {
-    try {
-      const data = await fetchJolpica(
-        `${seasonYear}/drivers/${encodeURIComponent(
-          driverExternalId,
-        )}/driverStandings.json`,
-        driverSeasonStandingsResponseSchema,
-        { minIntervalMs: HISTORY_REQUEST_INTERVAL_MS },
-      );
-      const standing =
-        data.MRData.StandingsTable.StandingsLists[0]?.DriverStandings[0];
-      if (!standing) continue;
+          const [row] = normalizeDriverStandingsRows([standing]);
+          if (!row) return null;
 
-      const [row] = normalizeDriverStandingsRows([standing]);
-      if (!row) continue;
-
-      const team = constructorMeta(
-        row.constructorId,
-        row.constructorName ?? "Indépendant",
-      );
-      const historicalName = row.constructorId
-        ? HISTORICAL_TEAM_NAMES[row.constructorId]
-        : undefined;
-      fetched.push({
-        seasonYear,
-        constructorId: row.constructorId ?? null,
-        teamName: historicalName ?? team.name,
-        teamColorHex: team.color,
-        position: row.position,
-        points: row.points,
-        wins: row.wins,
-      });
-    } catch {
-      partial = true;
-    }
-  }
+          const team = constructorMeta(
+            row.constructorId,
+            row.constructorName ?? "Indépendant",
+          );
+          const historicalName = row.constructorId
+            ? HISTORICAL_TEAM_NAMES[row.constructorId]
+            : undefined;
+          return {
+            seasonYear,
+            constructorId: row.constructorId ?? null,
+            teamName: historicalName ?? team.name,
+            teamColorHex: team.color,
+            position: row.position,
+            points: row.points,
+            wins: row.wins,
+          } satisfies DriverSeasonHistoryEntry;
+        } catch {
+          partial = true;
+          return null;
+        }
+      }),
+    )
+  ).filter(
+    (row): row is DriverSeasonHistoryEntry => row !== null,
+  );
 
   if (fetched.length > 0) {
     const db = getDb();

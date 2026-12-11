@@ -11,6 +11,8 @@ import {
 import {
   ArrowLeftRight,
   BarChart3,
+  BookOpen,
+  CalendarDays,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -24,6 +26,7 @@ import {
 } from "lucide-react";
 
 import type { DriverStandingView } from "@/lib/calendar-types";
+import { driverBio } from "@/lib/driver-bios";
 import {
   driverNationalityIso,
   driverNationalityLabel,
@@ -39,6 +42,8 @@ import type {
   DriverCareer,
   DriverSeasonRow,
 } from "./driver-types";
+import { SeasonDetail, type SeasonFocus } from "./season-detail";
+import { useSeasonSummary } from "./use-season-summary";
 
 type HistoryResponse = {
   seasons?: DriverSeasonRow[];
@@ -960,11 +965,58 @@ function DriverSheet({
   const nationality = driverNationalityLabel(driver.nationality);
   const color = driver.teamColorHex;
   const sheetRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
   const avatarRef = useRef<HTMLDivElement>(null);
   const [burstOrigin, setBurstOrigin] = useState<{
     x: number;
     y: number;
   } | null>(null);
+
+  const {
+    selectedYear,
+    open: openYear,
+    close: closeSeason,
+    summary: seasonSummary,
+    loading: seasonLoading,
+    error: seasonError,
+  } = useSeasonSummary();
+
+  useEffect(() => {
+    closeSeason();
+  }, [driver.driverExternalId, closeSeason]);
+
+  const openSeason = useCallback(
+    (year: number) => {
+      openYear(year);
+      requestAnimationFrame(() => scrollRef.current?.scrollTo({ top: 0 }));
+    },
+    [openYear],
+  );
+
+  const bio = driverBio(driver.driverExternalId);
+  const selectedSeasonRow =
+    selectedYear === null
+      ? null
+      : (rows.find((row) => row.seasonYear === selectedYear) ?? null);
+  const seasonFocus: SeasonFocus = selectedSeasonRow
+    ? {
+        kind: "driver",
+        name: driver.fullName,
+        teamName: selectedSeasonRow.teamName,
+        color: selectedSeasonRow.teamColorHex,
+        position: selectedSeasonRow.position,
+        points: selectedSeasonRow.points,
+        wins: selectedSeasonRow.wins,
+      }
+    : {
+        kind: "driver",
+        name: driver.fullName,
+        teamName: driver.teamName,
+        color: driver.teamColorHex,
+        position: driver.position,
+        points: driver.points,
+        wins: driver.wins,
+      };
 
   useEffect(() => {
     sheetRef.current?.focus();
@@ -1027,11 +1079,38 @@ function DriverSheet({
         tabIndex={-1}
         role="dialog"
         aria-modal="true"
-        aria-labelledby="driver-sheet-title"
+        aria-labelledby={
+          selectedYear !== null ? "season-sheet-title" : "driver-sheet-title"
+        }
         className="relative z-[2] flex max-h-[92dvh] w-full max-w-xl flex-col overflow-hidden rounded-t-3xl border border-borderSubtle bg-surface shadow-2xl focus:outline-none md:max-h-[88dvh] md:rounded-3xl"
         onClick={(event) => event.stopPropagation()}
       >
-        <div className="relative flex-1 overflow-y-auto overscroll-contain">
+        <div
+          ref={scrollRef}
+          className="relative flex-1 overflow-y-auto overscroll-contain"
+        >
+          {selectedYear !== null && (
+            <SeasonDetail
+              focusYear={selectedYear}
+              activeSeasonYear={seasonYear}
+              seasonComplete={seasonComplete}
+              focus={seasonFocus}
+              highlightKey={driver.driverExternalId}
+              summary={seasonSummary}
+              loading={seasonLoading}
+              error={seasonError}
+              onBack={() => {
+                closeSeason();
+                requestAnimationFrame(() => {
+                  scrollRef.current?.scrollTo({ top: 0 });
+                  sheetRef.current?.focus();
+                });
+              }}
+              onClose={onClose}
+            />
+          )}
+
+          <div className={selectedYear !== null ? "hidden" : undefined}>
           <div
             className="relative overflow-hidden border-b border-borderSubtle px-5 pb-4 pt-6"
             style={{
@@ -1233,11 +1312,32 @@ function DriverSheet({
               )}
             </div>
 
+            {bio && (
+              <section className="rounded-2xl border border-borderSubtle bg-white/[0.015] p-3">
+                <h3 className="flex items-center gap-1.5 text-xs font-extrabold text-textMain">
+                  <BookOpen
+                    className="h-3.5 w-3.5 text-amber-300"
+                    aria-hidden="true"
+                  />
+                  Histoire du pilote
+                </h3>
+                <p className="mt-1.5 text-[11px] leading-relaxed text-textMuted">
+                  {bio}
+                </p>
+              </section>
+            )}
+
             <DriverHistoryChart
               key={driver.driverExternalId}
               rows={rows}
               seasonYear={seasonYear}
+              onSelectYear={openSeason}
             />
+
+            <p className="flex items-center justify-center gap-1.5 text-center text-[9px] text-textMuted">
+              <CalendarDays className="h-3 w-3" aria-hidden="true" />
+              Clique sur une barre ou une saison pour ouvrir sa fiche.
+            </p>
 
             <div>
               <div className="mb-2 flex items-center justify-between gap-2 px-0.5">
@@ -1278,6 +1378,7 @@ function DriverSheet({
                           row.position === 1 &&
                           (row.seasonYear !== seasonYear || seasonComplete)
                         }
+                        onSelect={openSeason}
                       />
                     ))
                   )}
@@ -1293,6 +1394,7 @@ function DriverSheet({
               Titre mondial · Historique officiel Jolpica, mis en cache par APEX
               GRID.
             </p>
+          </div>
           </div>
         </div>
       </div>
@@ -1340,14 +1442,20 @@ function SeasonRow({
   row,
   current,
   champion,
+  onSelect,
 }: {
   row: DriverSeasonRow;
   current: boolean;
   champion: boolean;
+  onSelect: (seasonYear: number) => void;
 }) {
   return (
-    <div
-      className={`grid grid-cols-[60px_1fr_42px_64px] items-center gap-2 border-t border-white/5 px-2.5 py-2 text-[10.5px] first:border-t-0 ${
+    <button
+      type="button"
+      onClick={() => onSelect(row.seasonYear)}
+      title={`Ouvrir la saison ${row.seasonYear}`}
+      aria-label={`Ouvrir la saison ${row.seasonYear}`}
+      className={`grid w-full grid-cols-[60px_1fr_42px_64px] items-center gap-2 border-t border-white/5 px-2.5 py-2 text-left text-[10.5px] transition first:border-t-0 hover:bg-white/[0.035] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-telemetry/50 ${
         current ? "bg-racingRed/10 shadow-[inset_3px_0_0_#E10600]" : ""
       }`}
     >
@@ -1388,7 +1496,7 @@ function SeasonRow({
           {row.wins} vic.
         </small>
       </span>
-    </div>
+    </button>
   );
 }
 

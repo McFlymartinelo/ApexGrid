@@ -3,9 +3,10 @@ import {
   CalendarDays,
   CheckCircle2,
   ChevronRight,
-  Clock3,
   Flag,
+  Gauge,
   MapPin,
+  Timer,
   Trophy,
 } from "lucide-react";
 
@@ -14,24 +15,12 @@ import { LocalTime } from "@/components/grid/local-time";
 import { STATUS_DOT_CLASSES, StatusBadge } from "@/components/grid/status-badge";
 import { DriverAvatar } from "@/components/ui/driver-avatar";
 import { CountryFlag } from "@/components/ui/country-flag";
+import { HeroStat } from "@/components/ui/hero-stat";
 import type { CalendarGrandPrixView, CalendarView } from "@/lib/calendar-types";
 import { circuitMediaFor } from "@/lib/circuit-media";
 import { countryIso } from "@/lib/country-flags";
 
 import { CircuitMap } from "./circuit-map";
-
-function Stat({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="rounded-xl border border-borderSubtle bg-bgMain px-2.5 py-1.5">
-      <span className="block font-mono text-[9px] uppercase tracking-[0.1em] text-textMuted">
-        {label}
-      </span>
-      <span className="mt-0.5 block font-mono text-[11px] font-bold text-textMain">
-        {value}
-      </span>
-    </div>
-  );
-}
 
 function Podium({ grandPrix }: { grandPrix: CalendarGrandPrixView }) {
   if (grandPrix.podium.length === 0) return null;
@@ -69,10 +58,12 @@ function Podium({ grandPrix }: { grandPrix: CalendarGrandPrixView }) {
 function GrandPrixCard({
   grandPrix,
   seasonYear,
+  totalRounds,
   showCountdown,
 }: {
   grandPrix: CalendarGrandPrixView;
   seasonYear: number;
+  totalRounds: number;
   showCountdown: boolean;
 }) {
   const media = circuitMediaFor(grandPrix.circuitExternalId);
@@ -96,7 +87,7 @@ function GrandPrixCard({
 
         <div className="absolute inset-x-0 top-0 flex items-start justify-between gap-2 p-3">
           <span className="rounded-lg border border-racingRed/30 bg-racingRed/15 px-2 py-1 font-mono text-[11px] font-black text-racingRedLight backdrop-blur-sm">
-            R{String(grandPrix.round).padStart(2, "0")}
+            Manche {grandPrix.round} / {totalRounds}
           </span>
           <div className="flex flex-wrap items-center justify-end gap-1.5">
             <StatusBadge status={grandPrix.status} />
@@ -115,13 +106,20 @@ function GrandPrixCard({
         </div>
 
         <div className="absolute inset-x-0 bottom-0 p-3">
-          <p className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.12em] text-textMuted">
+          <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 font-mono text-[10px] uppercase tracking-[0.12em] text-textMuted">
             <CountryFlag
               iso={countryIso(grandPrix.country)}
               label={grandPrix.country}
               size={18}
             />
-            {grandPrix.country} · Manche {grandPrix.round}
+            {grandPrix.country}
+            <span aria-hidden="true" className="text-textMuted/60">
+              ·
+            </span>
+            <span className="normal-case tracking-normal">
+              du <LocalTime iso={grandPrix.firstSessionAtUtc} mode="numeric" />{" "}
+              au <LocalTime iso={grandPrix.lastSessionAtUtc} mode="numeric" />
+            </span>
           </p>
           <h3 className="mt-0.5 text-base font-extrabold text-white sm:text-lg">
             {grandPrix.name}
@@ -134,40 +132,42 @@ function GrandPrixCard({
       </div>
 
       {media && (
-        <div className="grid grid-cols-2 gap-2 border-b border-borderSubtle p-3 sm:grid-cols-4">
-          <Stat label="Longueur" value={`${media.lengthKm} km`} />
-          <Stat label="Tours" value={String(media.laps)} />
-          <Stat label="1er GP" value={String(media.firstGrandPrix)} />
-          <Stat label="Record du tour" value={media.fastestLap} />
+        <div className="grid grid-cols-3 gap-1.5 border-b border-borderSubtle p-2 sm:grid-cols-2 sm:gap-2 sm:p-3 lg:grid-cols-3">
+          <HeroStat
+            tone="telemetry"
+            icon={<Gauge className="h-4 w-4" aria-hidden="true" />}
+            label="Circuit"
+            value={media.lengthKm}
+            unit="km"
+            badge={`${media.laps} tours`}
+          />
+          <HeroStat
+            tone="violet"
+            icon={<Timer className="h-4 w-4" aria-hidden="true" />}
+            label="Record du tour"
+            value={media.fastestLap}
+          />
+          <HeroStat
+            tone="neutral"
+            icon={<Flag className="h-4 w-4" aria-hidden="true" />}
+            label="1er GP"
+            value={String(media.firstGrandPrix)}
+            className="sm:col-span-2 lg:col-span-1"
+          />
         </div>
       )}
 
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-borderSubtle px-3 py-2 text-[11px] text-textMuted">
-        <span className="flex items-center gap-1.5">
-          <Clock3 className="h-3.5 w-3.5" aria-hidden="true" />
-          Course
-          <LocalTime
-            iso={grandPrix.raceStartsAtUtc}
-            mode="datetime"
-            className="font-mono text-textMain"
-          />
-        </span>
-        <span
-          className="font-mono text-[10px] text-textMuted/80"
-          title={grandPrix.timezone}
-        >
-          heure locale
-        </span>
-        {showCountdown && (
-          <span className="ml-auto flex items-center gap-1.5 rounded-full border border-telemetry/30 bg-telemetry/10 px-2 py-0.5 font-mono text-[10px] text-telemetry">
+      {showCountdown && (
+        <div className="flex items-center justify-end border-b border-borderSubtle px-3 py-2">
+          <span className="flex items-center gap-1.5 rounded-full border border-telemetry/30 bg-telemetry/10 px-2 py-0.5 font-mono text-[10px] text-telemetry">
             Week-end dans
             <Countdown
               targetIso={grandPrix.firstSessionAtUtc}
               className="font-bold text-textMain"
             />
           </span>
-        )}
-      </div>
+        </div>
+      )}
 
       <div
         className="grid gap-2 p-3"
@@ -232,6 +232,7 @@ function CalendarGroup({
   empty,
   accent,
   seasonYear,
+  totalRounds,
   showCountdown = false,
 }: {
   title: string;
@@ -240,6 +241,7 @@ function CalendarGroup({
   empty: string;
   accent: "muted" | "live";
   seasonYear: number;
+  totalRounds: number;
   showCountdown?: boolean;
 }) {
   return (
@@ -275,6 +277,7 @@ function CalendarGroup({
               key={grandPrix.id}
               grandPrix={grandPrix}
               seasonYear={seasonYear}
+              totalRounds={totalRounds}
               showCountdown={showCountdown}
             />
           ))}
@@ -323,6 +326,7 @@ export function CalendarTimeline({ view }: { view: CalendarView }) {
         empty="Aucune manche en cours."
         accent="live"
         seasonYear={view.seasonYear}
+        totalRounds={view.totalRounds}
       />
 
       {view.upcoming.length > 0 && (
@@ -333,6 +337,7 @@ export function CalendarTimeline({ view }: { view: CalendarView }) {
           empty="Aucune manche à venir."
           accent="muted"
           seasonYear={view.seasonYear}
+          totalRounds={view.totalRounds}
           showCountdown
         />
       )}
@@ -345,6 +350,7 @@ export function CalendarTimeline({ view }: { view: CalendarView }) {
           empty="Aucune manche passée."
           accent="muted"
           seasonYear={view.seasonYear}
+          totalRounds={view.totalRounds}
         />
       )}
     </div>

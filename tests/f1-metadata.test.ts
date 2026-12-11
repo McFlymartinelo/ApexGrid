@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  constructorIdForTeamName,
+  constructorLineage,
   constructorMeta,
   localizeCountry,
   localizeRaceName,
@@ -58,5 +60,50 @@ describe("constructorMeta", () => {
       name: "Indépendant",
       color: "#94A3B8",
     });
+  });
+
+  it("keeps historical liveries for renamed teams", () => {
+    expect(constructorMeta("renault", "Renault")).toEqual({
+      name: "Renault",
+      color: "#FFD800",
+    });
+    expect(constructorMeta("toro_rosso", "Toro Rosso").name).toBe(
+      "Toro Rosso",
+    );
+    expect(constructorMeta("rb", "RB").name).toBe("Racing Bulls");
+  });
+});
+
+describe("constructorIdForTeamName", () => {
+  it("resolves the normalised names stored in constructor standings", () => {
+    expect(constructorIdForTeamName("Racing Bulls")).toBe("rb");
+    expect(constructorIdForTeamName("Red Bull Racing")).toBe("red_bull");
+    expect(constructorIdForTeamName("Aston Martin")).toBe("aston_martin");
+    expect(constructorIdForTeamName("Audi")).toBe("audi");
+  });
+
+  it("returns null for an unknown or empty name", () => {
+    expect(constructorIdForTeamName("Écurie inconnue")).toBeNull();
+    expect(constructorIdForTeamName(null)).toBeNull();
+  });
+});
+
+describe("constructorLineage", () => {
+  it("follows a renamed team through its historical ids", () => {
+    expect(
+      constructorLineage("rb").map((entry) => entry.constructorId),
+    ).toEqual(["toro_rosso", "alphatauri", "rb"]);
+    expect(
+      constructorLineage("racing_bulls").map((entry) => entry.constructorId),
+    ).toEqual(["toro_rosso", "alphatauri", "rb"]);
+    expect(
+      constructorLineage("audi").map((entry) => entry.constructorId),
+    ).toEqual(["sauber", "bmw_sauber", "alfa", "audi"]);
+  });
+
+  it("falls back to the constructor itself", () => {
+    expect(constructorLineage("jordan")).toEqual([
+      { constructorId: "jordan", fromYear: 1950 },
+    ]);
   });
 });

@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 
 type LocalTimeProps = {
   iso: string;
-  mode?: "time" | "date" | "datetime";
+  mode?: "time" | "date" | "numeric" | "datetime";
   className?: string;
 };
 
@@ -20,13 +20,15 @@ export function LocalTime({ iso, mode = "time", className }: LocalTimeProps) {
         ? { hour: "2-digit", minute: "2-digit" }
         : mode === "date"
           ? { weekday: "short", day: "2-digit", month: "short" }
-          : {
-              weekday: "short",
-              day: "2-digit",
-              month: "short",
-              hour: "2-digit",
-              minute: "2-digit",
-            };
+          : mode === "numeric"
+            ? { day: "numeric", month: "numeric" }
+            : {
+                weekday: "short",
+                day: "2-digit",
+                month: "short",
+                hour: "2-digit",
+                minute: "2-digit",
+              };
     const formatter = new Intl.DateTimeFormat("fr-FR", options);
     setText(formatter.format(date));
   }, [iso, mode]);

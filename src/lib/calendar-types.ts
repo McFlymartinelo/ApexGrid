@@ -63,6 +63,8 @@ export type DriverStandingView = {
 
 export type ConstructorStandingView = {
   position: number;
+  /** Jolpica `constructorId` used by the team history endpoint. */
+  constructorExternalId: string | null;
   teamName: string;
   teamColorHex: string;
   points: string;
