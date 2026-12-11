@@ -21,6 +21,21 @@ const MIN_USABLE_BYTES = 1_500;
 const REQUEST_TIMEOUT_MS = 5_000;
 const CONCURRENCY = 8;
 
+/**
+ * OpenF1 links point at the `1col` (93×93) rendition. F1 also serves `2col`
+ * (206×206) and `3col` (319×319) of the same crop; prefer the sharpest.
+ */
+export function highResPortraitUrl(url: string): string | null {
+  if (url.includes(".transform/3col/")) return url;
+  if (url.includes(".transform/1col/")) {
+    return url.replace(".transform/1col/", ".transform/3col/");
+  }
+  if (url.includes(".transform/2col/")) {
+    return url.replace(".transform/2col/", ".transform/3col/");
+  }
+  return null;
+}
+
 export type HeadshotFetchResponse = {
   ok: boolean;
   headers: { get(name: string): string | null };
@@ -120,10 +135,16 @@ async function resolveOne(
     (openF1Url ? assetSlugFromUrl(openF1Url) : null) ??
     deriveAssetSlug(candidate.fullName);
 
-  // Prefer the wider `1col` bust used by the mockup when it is a real image
-  // (the generic silhouette is well under MIN_USABLE_BYTES).
-  if (openF1Url && (await isUsableImage(openF1Url, options.fetchImpl))) {
-    return openF1Url;
+  // Prefer the 3col rendering of the wider OpenF1 bust, then 1col, then the
+  // official 2026 front crop for drivers without an OpenF1 portrait.
+  const openF1Candidates: string[] = [];
+  if (openF1Url) {
+    const highRes = highResPortraitUrl(openF1Url);
+    if (highRes) openF1Candidates.push(highRes);
+    openF1Candidates.push(openF1Url);
+  }
+  for (const url of openF1Candidates) {
+    if (await isUsableImage(url, options.fetchImpl)) return url;
   }
 
   const officialUrl = assetSlug

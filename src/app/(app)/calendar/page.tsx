@@ -5,15 +5,28 @@ import { SeasonView } from "@/components/calendar/season-view";
 import { PageHeader } from "@/components/ui/page-header";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { getCalendarView } from "@/lib/calendar";
+import { getProfileAppearance } from "@/lib/profile";
 
 export const metadata: Metadata = { title: "Saison" };
 export const dynamic = "force-dynamic";
 
-export default async function CalendarPage() {
+type PageProps = {
+  searchParams: Promise<{ driver?: string | string[] }>;
+};
+
+export default async function CalendarPage({ searchParams }: PageProps) {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
 
-  const view = await getCalendarView(user.id);
+  const params = await searchParams;
+  const requestedDriver = Array.isArray(params.driver)
+    ? params.driver[0]
+    : params.driver;
+
+  const [view, appearance] = await Promise.all([
+    getCalendarView(user.id),
+    getProfileAppearance(user.id),
+  ]);
 
   if (!view) {
     return (
@@ -48,7 +61,11 @@ export default async function CalendarPage() {
           </span>
         }
       />
-      <SeasonView view={view} />
+      <SeasonView
+        view={view}
+        initialDriverId={requestedDriver ?? null}
+        favoriteDriver={appearance.favoriteDriver}
+      />
     </>
   );
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   CalendarDays,
   Flag,
@@ -125,8 +125,22 @@ function ConstructorStandings({
   );
 }
 
-export function SeasonView({ view }: { view: CalendarView }) {
-  const [tab, setTab] = useState<SeasonTab>("calendar");
+export function SeasonView({
+  view,
+  initialDriverId,
+  favoriteDriver,
+}: {
+  view: CalendarView;
+  initialDriverId?: string | null;
+  favoriteDriver?: string | null;
+}) {
+  const [tab, setTab] = useState<SeasonTab>(
+    initialDriverId ? "drivers" : "calendar",
+  );
+
+  useEffect(() => {
+    if (initialDriverId) setTab("drivers");
+  }, [initialDriverId]);
 
   return (
     <div className="space-y-4">
@@ -165,6 +179,8 @@ export function SeasonView({ view }: { view: CalendarView }) {
           drivers={view.standings.drivers}
           seasonYear={view.seasonYear}
           round={view.standings.round}
+          initialDriverId={initialDriverId}
+          favoriteDriver={favoriteDriver}
           seasonComplete={
             view.standings.round !== null &&
             view.standings.round >= view.totalRounds

@@ -4,6 +4,7 @@ import {
   assetSlugFromUrl,
   buildF1FaceUrl,
   deriveAssetSlug,
+  highResPortraitUrl,
   resolveDriverHeadshots,
   type HeadshotFetch,
 } from "@/lib/headshots";
@@ -56,6 +57,31 @@ describe("driver headshots", () => {
     expect(assetSlugFromUrl(LIN_OPENF1)).toBe("arvlin01");
     expect(deriveAssetSlug("Rafael Camara")).toBe("rafcam01");
     expect(deriveAssetSlug("Andrea Kimi Antonelli")).toBe("andant01");
+    expect(highResPortraitUrl(LIN_OPENF1)).toContain(".transform/3col/");
+  });
+
+  it("prefers the sharp 3col OpenF1 rendering when available", async () => {
+    const highRes = highResPortraitUrl(LIN_OPENF1)!;
+    const headshots = await resolveDriverHeadshots(
+      [
+        {
+          code: "LIN",
+          fullName: "Arvid Lindblad",
+          teamName: "Racing Bulls",
+          openF1Url: LIN_OPENF1,
+        },
+      ],
+      {
+        seasonYear: 2026,
+        fetchImpl: fakeFetch({
+          [highRes]: { ok: true, length: 21_000 },
+          [LIN_OPENF1]: { ok: true, length: 4_846 },
+          [LIN_OFFICIAL]: { ok: true, length: 9_732 },
+        }),
+      },
+    );
+
+    expect(headshots.get("LIN")).toBe(highRes);
   });
 
   it("replaces a placeholder OpenF1 URL with the official portrait", async () => {
