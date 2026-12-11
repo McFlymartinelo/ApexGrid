@@ -86,72 +86,23 @@ export function PracticeSessionPanel({
         )}
       </div>
 
-      {/* Mobile: one compact line per driver, no horizontal scroll. */}
-      <ol className="space-y-0.5 sm:hidden">
-        {result.rows.map((row) => {
-          const isRecord =
-            record !== null &&
-            row.bestLapSeconds !== null &&
-            row.bestLapSeconds === record.bestLapSeconds;
-          const gap = formatGapSeconds(row.gapSeconds);
-          return (
-            <li
-              key={row.driverNumber ?? row.code}
-              className="rounded-lg px-1 py-1.5 odd:bg-bgMain/60"
-            >
-              <div className="flex items-center gap-1.5">
-                <span className="w-4 shrink-0 text-right font-mono text-[10px] font-bold text-textMuted">
-                  {row.position ?? "—"}
-                </span>
-                <DriverAvatar
-                  code={row.code}
-                  headshotUrl={row.headshotUrl}
-                  teamColorHex={row.teamColorHex}
-                  size={20}
-                />
-                <span className="shrink-0 font-mono text-[11px] font-bold text-textMain">
-                  {row.code}
-                </span>
-                <span
-                  className={`font-mono text-[11px] tabular-nums ${
-                    isRecord
-                      ? "font-black text-amber-200"
-                      : "font-bold text-textMain"
-                  }`}
-                >
-                  {formatLapSeconds(row.bestLapSeconds)}
-                </span>
-                <span className="ml-auto shrink-0 font-mono text-[10px] tabular-nums text-textMuted">
-                  {row.laps ?? "—"} tr
-                </span>
-              </div>
-
-              {(row.compounds.length > 0 || gap !== "—") && (
-                <div className="mt-1 flex flex-wrap items-center gap-1 pl-12 pr-1">
-                  <CompoundChips compounds={row.compounds} />
-                  {gap !== "—" && (
-                    <span className="ml-auto font-mono text-[9px] tabular-nums text-textMuted">
-                      {gap}
-                    </span>
-                  )}
-                </div>
-              )}
-            </li>
-          );
-        })}
-      </ol>
-
-      <div className="hidden overflow-x-auto sm:block">
-        <table className="w-full min-w-[500px] border-separate border-spacing-y-0.5">
+      <div className="-mx-1 overflow-x-auto">
+        <table className="w-full border-separate border-spacing-y-0.5">
           <thead>
             <tr className="font-mono text-[9px] uppercase tracking-[0.1em] text-textMuted">
-              <th className="px-1 pb-1 text-left font-bold">P</th>
-              <th className="px-1 pb-1 text-left font-bold">Pilote</th>
-              <th className="px-1 pb-1 text-right font-bold">Meilleur</th>
-              <th className="hidden px-1 pb-1 text-right font-bold sm:table-cell">
+              <th className="w-5 px-1 pb-1 text-left font-bold">P</th>
+              <th className="w-[1%] whitespace-nowrap px-1 pb-1 text-left font-bold">
+                Pilote
+              </th>
+              <th className="w-[1%] whitespace-nowrap px-1 pb-1 text-right font-bold">
+                Meilleur
+              </th>
+              <th className="hidden w-[1%] whitespace-nowrap px-1 pb-1 text-right font-bold sm:table-cell">
                 Écart
               </th>
-              <th className="px-1 pb-1 text-right font-bold">Tours</th>
+              <th className="w-[1%] whitespace-nowrap px-1 pb-1 text-right font-bold">
+                Tours
+              </th>
               <th className="px-1 pb-1 text-left font-bold">Pneus</th>
             </tr>
           </thead>
@@ -166,7 +117,7 @@ export function PracticeSessionPanel({
                   key={row.driverNumber ?? row.code}
                   className="rounded-lg text-[11px] odd:bg-bgMain/60"
                 >
-                  <td className="rounded-l-lg px-1 py-1 font-mono font-bold text-textMuted">
+                  <td className="whitespace-nowrap rounded-l-lg px-1 py-1 font-mono font-bold text-textMuted">
                     {row.position ?? "—"}
                   </td>
                   <td className="px-1 py-1">
@@ -186,7 +137,7 @@ export function PracticeSessionPanel({
                     </span>
                   </td>
                   <td
-                    className={`px-1 py-1 text-right font-mono tabular-nums ${
+                    className={`whitespace-nowrap px-1 py-1 text-right font-mono tabular-nums ${
                       isRecord
                         ? "font-black text-amber-200"
                         : "font-bold text-textMain"
@@ -194,10 +145,10 @@ export function PracticeSessionPanel({
                   >
                     {formatLapSeconds(row.bestLapSeconds)}
                   </td>
-                  <td className="hidden px-1 py-1 text-right font-mono tabular-nums text-textMuted sm:table-cell">
+                  <td className="hidden whitespace-nowrap px-1 py-1 text-right font-mono tabular-nums text-textMuted sm:table-cell">
                     {formatGapSeconds(row.gapSeconds)}
                   </td>
-                  <td className="px-1 py-1 text-right font-mono tabular-nums text-textMuted">
+                  <td className="whitespace-nowrap px-1 py-1 text-right font-mono tabular-nums text-textMuted">
                     {row.laps ?? "—"}
                   </td>
                   <td className="rounded-r-lg px-1 py-1">
