@@ -91,7 +91,7 @@ export function PracticeSessionPanel({
           <thead>
             <tr className="font-mono text-[9px] uppercase tracking-[0.1em] text-textMuted">
               <th className="w-5 px-3 pb-1 text-left font-bold">P</th>
-              <th className="w-[1%] whitespace-nowrap px-3 pb-1 text-left font-bold">
+              <th className="w-[1%] whitespace-nowrap pl-3 pr-6 pb-1 text-left font-bold">
                 Pilote
               </th>
               <th className="w-[1%] whitespace-nowrap px-3 pb-1 text-right font-bold">
@@ -103,7 +103,7 @@ export function PracticeSessionPanel({
               <th className="w-[1%] whitespace-nowrap px-3 pb-1 text-right font-bold">
                 Tours
               </th>
-              <th className="px-3 pb-1 text-left font-bold">Pneus</th>
+              <th className="pl-3 pr-1 pb-1 text-left font-bold">Pneus</th>
             </tr>
           </thead>
           <tbody>
@@ -120,7 +120,7 @@ export function PracticeSessionPanel({
                   <td className="whitespace-nowrap rounded-l-lg px-3 py-1 font-mono font-bold text-textMuted">
                     {row.position ?? "—"}
                   </td>
-                  <td className="px-3 py-1">
+                  <td className="pl-3 pr-6 py-1">
                     <span className="flex items-center gap-1.5">
                       <DriverAvatar
                         code={row.code}
@@ -151,7 +151,7 @@ export function PracticeSessionPanel({
                   <td className="whitespace-nowrap px-3 py-1 text-right font-mono tabular-nums text-textMuted">
                     {row.laps ?? "—"}
                   </td>
-                  <td className="rounded-r-lg px-3 py-1">
+                  <td className="rounded-r-lg py-1 pl-3 pr-1">
                     <CompoundChips compounds={row.compounds} />
                   </td>
                 </tr>
@@ -184,7 +184,7 @@ function CompoundChips({
         <span
           key={usage.compound}
           title={`${PRACTICE_COMPOUND_LABELS[usage.compound]} · ${usage.laps} tour${usage.laps > 1 ? "s" : ""}`}
-          className={`inline-flex items-center gap-0.5 rounded border px-1 py-0.5 font-mono text-[9px] font-bold ${PRACTICE_COMPOUND_CLASSES[usage.compound]}`}
+          className={`inline-flex items-center gap-0 rounded border px-1 py-0.5 font-mono text-[9px] font-bold ${PRACTICE_COMPOUND_CLASSES[usage.compound]}`}
         >
           {PRACTICE_COMPOUND_SHORT[usage.compound]}
           <span className="font-normal opacity-70">{usage.laps}</span>
