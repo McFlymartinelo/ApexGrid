@@ -10,3 +10,20 @@ export function devToolsEnabled() {
     process.env.NODE_ENV !== "production"
   );
 }
+
+/**
+ * V3 — OpenF1 historical enrichment (weather, stints, pit, grid, overtakes).
+ * Enabled by default; set `OPENF1_HISTORY_ENABLED=0` to run ApexGrid without
+ * any OpenF1 call (the Race Intelligence blocks simply stay hidden).
+ */
+export function openF1HistoryEnabled(): boolean {
+  return process.env.OPENF1_HISTORY_ENABLED !== "0";
+}
+
+/**
+ * V3 — real live OpenF1 feed. Paid tier, off by default. The replay pipeline
+ * is independent of this flag and remains available in development.
+ */
+export function openF1LiveEnabled(): boolean {
+  return process.env.OPENF1_LIVE_ENABLED === "1";
+}

@@ -21,6 +21,11 @@ function driver(
     lapsCompleted: retired ? 10 : 50,
     bestLapSec: null,
     retired,
+    gapToLeader: null,
+    interval: null,
+    tyreCompound: null,
+    tyreAge: null,
+    trackProgress: null,
   };
 }
 

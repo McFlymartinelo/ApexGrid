@@ -291,11 +291,82 @@ export async function getCalendarView(
     past,
     current,
     upcoming,
-    standings: await loadStandings(season.id),
+    standings: await loadStandings(
+      season.id,
+      aggregateSeasonStats(sessionRows, latestResult),
+    ),
   };
 }
 
-async function loadStandings(seasonId: string): Promise<StandingsView> {
+type SeasonDriverAggregate = {
+  podiums: number;
+  poles: number;
+  fastestLaps: number;
+  starts: number;
+};
+
+function bump(
+  map: Map<string, SeasonDriverAggregate>,
+  driverExternalId: string,
+  key: keyof SeasonDriverAggregate,
+): void {
+  const current = map.get(driverExternalId) ?? {
+    podiums: 0,
+    poles: 0,
+    fastestLaps: 0,
+    starts: 0,
+  };
+  current[key] += 1;
+  map.set(driverExternalId, current);
+}
+
+/**
+ * Derives the display stats of the current season from the stored official
+ * results: race podiums / fastest laps, qualifying poles and race starts.
+ */
+function aggregateSeasonStats(
+  sessionRows: readonly (typeof sessions.$inferSelect)[],
+  latestResult: ReadonlyMap<string, unknown>,
+): Map<string, SeasonDriverAggregate> {
+  const stats = new Map<string, SeasonDriverAggregate>();
+
+  for (const session of sessionRows) {
+    const payload = parseStoredResultPayload(latestResult.get(session.id));
+    if (!payload) continue;
+
+    const official = buildOfficialSessionResult({
+      sessionType: session.type,
+      rows: payload.rows,
+      poleDriverExternalId: payload.poleDriverExternalId,
+      fastestLapDataAvailable: payload.fastestLapDataAvailable,
+    });
+
+    if (session.type === "RACE") {
+      official.podium.forEach((driverExternalId) => {
+        if (driverExternalId) bump(stats, driverExternalId, "podiums");
+      });
+      if (official.fastestLapWinnerDriverId) {
+        bump(stats, official.fastestLapWinnerDriverId, "fastestLaps");
+      }
+      for (const [driverExternalId, category] of Object.entries(
+        official.categoriesByDriver,
+      )) {
+        if (category !== "DNS") bump(stats, driverExternalId, "starts");
+      }
+    }
+
+    if (session.type === "QUALIFYING" && official.poleDriverExternalId) {
+      bump(stats, official.poleDriverExternalId, "poles");
+    }
+  }
+
+  return stats;
+}
+
+async function loadStandings(
+  seasonId: string,
+  aggregates: ReadonlyMap<string, SeasonDriverAggregate> = new Map(),
+): Promise<StandingsView> {
   const db = getDb();
 
   const [[latestDriver], [latestConstructor]] = await Promise.all([
@@ -326,7 +397,9 @@ async function loadStandings(seasonId: string): Promise<StandingsView> {
         wins: driverStandings.wins,
         driverExternalId: drivers.externalId,
         code: drivers.code,
+        number: drivers.number,
         fullName: drivers.fullName,
+        nationality: drivers.nationality,
         teamName: drivers.teamName,
         teamColorHex: drivers.teamColorHex,
         headshotUrl: drivers.headshotUrl,
@@ -360,7 +433,16 @@ async function loadStandings(seasonId: string): Promise<StandingsView> {
 
   return {
     round,
-    drivers: driverRows,
+    drivers: driverRows.map((row) => {
+      const stats = aggregates.get(row.driverExternalId);
+      return {
+        ...row,
+        podiums: stats?.podiums ?? 0,
+        poles: stats?.poles ?? 0,
+        fastestLaps: stats?.fastestLaps ?? 0,
+        starts: stats?.starts ?? 0,
+      };
+    }),
     constructors: constructorRows,
   };
 }

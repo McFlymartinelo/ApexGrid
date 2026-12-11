@@ -1,0 +1,1 @@
+ALTER TABLE "grands_prix" ADD COLUMN "extra_sessions_json" jsonb;

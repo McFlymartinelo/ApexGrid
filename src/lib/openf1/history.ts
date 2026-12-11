@@ -53,7 +53,8 @@ const sessionCache = new WeakMap<
   Map<number, { expiresAt: number; sessions: OpenF1RaceSession[] }>
 >();
 
-async function loadSessions(
+/** Exported so other historical feeds (practices) share the same cache. */
+export async function loadOpenF1Sessions(
   year: number,
   client: OpenF1Client,
 ): Promise<OpenF1RaceSession[]> {
@@ -137,7 +138,7 @@ export async function resolveHistoricalSafetyCar(
   client: OpenF1Client = getOpenF1Client(),
 ): Promise<HistoricalSafetyCarResolution> {
   try {
-    const sessions = await loadSessions(input.year, client);
+    const sessions = await loadOpenF1Sessions(input.year, client);
     const race = pickClosestRaceSession(sessions, input.startsAtUtc);
     if (!race) {
       return { status: "UNAVAILABLE", reason: "NO_SESSION" };

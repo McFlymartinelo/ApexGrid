@@ -15,6 +15,17 @@ export const liveDriverStateSchema = z.object({
   /** Best lap in seconds, null while no valid lap is known. */
   bestLapSec: z.number().positive().nullable(),
   retired: z.boolean(),
+  /**
+   * V3 — optional live enrichment. Replay fixtures provide them; a real feed
+   * fills them from `/intervals`, `/stints` and `/location`.
+   */
+  gapToLeader: z.string().nullish(),
+  interval: z.string().nullish(),
+  tyreCompound: z
+    .enum(["SOFT", "MEDIUM", "HARD", "INTERMEDIATE", "WET"])
+    .nullish(),
+  tyreAge: z.number().int().nonnegative().nullish(),
+  trackProgress: z.number().min(0).max(1).nullish(),
 });
 
 export const liveStatePayloadSchema = z.object({

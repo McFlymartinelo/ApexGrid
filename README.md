@@ -97,6 +97,23 @@ vraies séances et résultats synchronisés.
 > Aucune date de Grand Prix n'est calculée à partir de « aujourd'hui » : une
 > saison terminée reste affichée avec ses vraies dates et ses podiums.
 
+### Race Intelligence (V3)
+
+Les séances terminées sont enrichies depuis OpenF1 historique (météo, relais,
+arrêts, grille, drapeaux, dépassements) et Jolpica (temps au tour, vainqueurs).
+Le worker remplit `session_data_blocks` toutes les 20 minutes et le briefing
+du prochain circuit une fois par jour ; l'application ne fait aucun appel
+externe dans le rendu.
+
+```bash
+npm run db:enrich -- --season 2026 --round 23 --limit 1
+npm run db:enrich -- --briefing
+```
+
+Le direct réel reste désactivé par défaut (`OPENF1_LIVE_ENABLED=0`). Le mode
+rejeu (`npm run demo:live-replay`) alimente les mêmes écrans (écarts, pneus,
+carte) sans abonnement. Détails : `docs/data-sources.md`.
+
 ## Déploiement Docker & production
 
 ```bash

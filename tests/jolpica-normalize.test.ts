@@ -101,6 +101,44 @@ describe("normalizeCalendar", () => {
     expect(sprint?.lockAtUtc.toISOString()).toBe("2026-07-24T16:00:00.000Z");
   });
 
+  it("collects free practices and the shootout as extra sessions", () => {
+    const plan = normalizeCalendar(
+      [
+        race({
+          FirstPractice: { date: "2026-07-24", time: "11:30:00Z" },
+          SecondPractice: { date: "2026-07-24", time: "15:00:00Z" },
+          ThirdPractice: { date: "2026-07-25", time: "10:30:00Z" },
+          Qualifying: { date: "2026-07-25", time: "14:00:00Z" },
+          Sprint: { date: "2026-07-25", time: "10:00:00Z" },
+          SprintShootout: { date: "2026-07-24", time: "15:30:00Z" },
+        }),
+      ],
+      2026,
+    );
+
+    const extras = plan.grandsPrix[0]!.extraSessions;
+    expect(extras.map((session) => session.type)).toEqual([
+      "FP1",
+      "FP2",
+      "FP3",
+      "SPRINT_QUALIFYING",
+    ]);
+    expect(extras[0]?.startsAtUtc.toISOString()).toBe(
+      "2026-07-24T11:30:00.000Z",
+    );
+    expect(extras[0]?.endsAtUtc.toISOString()).toBe(
+      "2026-07-24T12:30:00.000Z",
+    );
+    expect(extras[3]?.startsAtUtc.toISOString()).toBe(
+      "2026-07-24T15:30:00.000Z",
+    );
+  });
+
+  it("omits extra sessions when Jolpica has no practice times", () => {
+    const plan = normalizeCalendar([race()], 2026);
+    expect(plan.grandsPrix[0]!.extraSessions).toEqual([]);
+  });
+
   it("falls back to the race start when qualifying is missing", () => {
     const plan = normalizeCalendar([race()], 2026);
     expect(plan.warnings.join(" ")).toMatch(/qualifying/i);

@@ -89,9 +89,14 @@ function normalize(value: string): string {
 }
 
 export function countryFlag(country: string): string {
-  const iso = ISO_BY_COUNTRY[normalize(country)];
+  const iso = countryIso(country);
   if (!iso) return "🏁";
   return iso.replace(/./g, (letter) =>
     String.fromCodePoint(127397 + letter.charCodeAt(0)),
   );
+}
+
+/** ISO 3166-1 alpha-2 code for a country name, or null when unknown. */
+export function countryIso(country: string): string | null {
+  return ISO_BY_COUNTRY[normalize(country)] ?? null;
 }

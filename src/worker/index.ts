@@ -6,9 +6,12 @@ import {
   withAdvisoryLock,
 } from "@/lib/jobs/advisory-lock";
 import { runCircuitInsightsJob } from "@/lib/jobs/insights";
+import { runCircuitBriefingJob } from "@/lib/jobs/briefing";
+import { runSessionEnrichmentJob } from "@/lib/jobs/enrichment";
 import { runLiveJob } from "@/lib/jobs/live";
 import { runLockJob } from "@/lib/jobs/lock";
 import { purgeExpiredAuthData } from "@/lib/jobs/purge";
+import { runPracticeJob } from "@/lib/jobs/practice";
 import { runReminderJob } from "@/lib/jobs/reminders";
 import { runResultsJob } from "@/lib/jobs/results";
 import { syncCalendar } from "@/lib/sync/calendar-sync";
@@ -21,6 +24,9 @@ const LOCKS = {
   reminders: 1004,
   insights: 1005,
   live: 1006,
+  practice: 1007,
+  enrichment: 1008,
+  briefing: 1009,
 } as const;
 
 async function calendarTask(): Promise<void> {
@@ -120,6 +126,19 @@ async function liveTask(): Promise<void> {
   });
 }
 
+async function practiceTask(): Promise<void> {
+  await withAdvisoryLock(LOCKS.practice, "practice results", async () => {
+    const result = await runPracticeJob();
+    if (result.candidates === 0) return;
+    console.info(
+      `[worker] practice results: ${result.synced}/${result.candidates} GP synced.`,
+    );
+    for (const warning of result.warnings) {
+      console.warn(`[worker] practice warning: ${warning}`);
+    }
+  });
+}
+
 async function remindersTask(): Promise<void> {
   await withAdvisoryLock(LOCKS.reminders, "reminders", async () => {
     const result = await runReminderJob();
@@ -135,6 +154,26 @@ async function remindersTask(): Promise<void> {
   });
 }
 
+async function enrichmentTask(): Promise<void> {
+  await withAdvisoryLock(LOCKS.enrichment, "session enrichment", async () => {
+    const result = await runSessionEnrichmentJob();
+    if (result.processed === 0) return;
+    console.info(
+      `[worker] race-intel: ${result.processed} session(s), ${result.blocks} block(s), ${result.failed} failure(s).`,
+    );
+  });
+}
+
+async function briefingTask(): Promise<void> {
+  await withAdvisoryLock(LOCKS.briefing, "circuit briefing", async () => {
+    const result = await runCircuitBriefingJob();
+    if (result.skipped) return;
+    console.info(
+      `[worker] briefing ${result.circuitKey}: ${result.editions} edition(s).`,
+    );
+  });
+}
+
 const tasks: ScheduledTask[] = [
   cron.schedule("0 3 * * *", calendarTask, { timezone: "UTC" }),
   cron.schedule("* * * * *", lockTask, { timezone: "UTC" }),
@@ -142,10 +181,13 @@ const tasks: ScheduledTask[] = [
   cron.schedule("*/15 * * * *", remindersTask, { timezone: "UTC" }),
   cron.schedule("0 4 * * 1", insightsTask, { timezone: "UTC" }),
   cron.schedule("*/15 * * * *", liveTask, { timezone: "UTC" }),
+  cron.schedule("*/30 * * * *", practiceTask, { timezone: "UTC" }),
+  cron.schedule("*/20 * * * *", enrichmentTask, { timezone: "UTC" }),
+  cron.schedule("0 5 * * *", briefingTask, { timezone: "UTC" }),
 ];
 
 console.info(
-  "[worker] started — calendar daily 03:00 UTC, lock every minute, results/reminders/live replay every 15 min, circuit insights weekly (Monday 04:00 UTC).",
+  "[worker] started — calendar daily 03:00 UTC, lock every minute, results/reminders/live replay every 15 min, practice results every 30 min, race-intel enrichment every 20 min, circuit insights weekly (Monday 04:00 UTC), briefing daily 05:00 UTC.",
 );
 
 // Catch up on a fresh install (calendar) and on sessions that may have locked
@@ -153,6 +195,8 @@ console.info(
 setTimeout(() => {
   void calendarTask();
   void lockTask();
+  void enrichmentTask();
+  void briefingTask();
 }, 1500);
 
 let stopping = false;

@@ -18,6 +18,7 @@ import {
 } from "drizzle-orm/pg-core";
 
 import { PADDOCK_DNF_BUCKETS } from "../domain";
+import type { ExtraSessionJson } from "../practice-types";
 
 const bytea = customType<{ data: Buffer; driverData: Buffer }>({
   dataType() {
@@ -211,6 +212,13 @@ export const grandsPrix = pgTable(
     timezone: text("timezone").notNull(),
     startsAtUtc: timestamp("starts_at_utc", { withTimezone: true }).notNull(),
     endsAtUtc: timestamp("ends_at_utc", { withTimezone: true }).notNull(),
+    /**
+     * Free practices and sprint shootout, displayed as information only. They
+     * never open for predictions, so they intentionally stay out of `sessions`.
+     */
+    extraSessionsJson: jsonb("extra_sessions_json").$type<
+      ExtraSessionJson[]
+    >(),
   },
   (t) => [
     uniqueIndex("grands_prix_season_external_unique").on(
@@ -280,6 +288,8 @@ export const drivers = pgTable(
     code: text("code").notNull(),
     number: integer("number"),
     fullName: text("full_name").notNull(),
+    /** Jolpica `nationality` (English demonym, e.g. "Dutch"). */
+    nationality: text("nationality"),
     teamName: text("team_name").notNull(),
     teamColorHex: text("team_color_hex").notNull(),
     /** OpenF1/F1 media headshot; null when no official photo exists yet. */
@@ -337,6 +347,54 @@ export const driverStandings = pgTable(
     check("driver_standings_position_positive", sql`${t.position} > 0`),
     check("driver_standings_points_positive", sql`${t.points} >= 0`),
     check("driver_standings_wins_positive", sql`${t.wins} >= 0`),
+  ],
+);
+
+/**
+ * Career history of a driver, one row per season. Filled on demand from
+ * Jolpica (`/{season}/drivers/{driverId}/driverStandings.json`) and cached so
+ * the driver card never has to replay a whole career on every open.
+ */
+export const driverSeasonStats = pgTable(
+  "driver_season_stats",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /** Jolpica `driverId`, stable across seasons (e.g. `max_verstappen`). */
+    driverExternalId: text("driver_external_id").notNull(),
+    seasonYear: integer("season_year").notNull(),
+    constructorId: text("constructor_id"),
+    teamName: text("team_name").notNull(),
+    teamColorHex: text("team_color_hex").notNull(),
+    position: integer("position").notNull(),
+    points: numeric("points", { precision: 7, scale: 2 }).notNull(),
+    wins: integer("wins").notNull().default(0),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("driver_season_stats_driver_season_unique").on(
+      t.driverExternalId,
+      t.seasonYear,
+    ),
+    index("driver_season_stats_driver_idx").on(t.driverExternalId),
+    check(
+      "driver_season_stats_year_range",
+      sql`${t.seasonYear} between 1950 and 2100`,
+    ),
+    check(
+      "driver_season_stats_position_positive",
+      sql`${t.position} > 0`,
+    ),
+    check(
+      "driver_season_stats_points_positive",
+      sql`${t.points} >= 0`,
+    ),
+    check("driver_season_stats_wins_positive", sql`${t.wins} >= 0`),
+    check(
+      "driver_season_stats_team_color_hex",
+      sql`${t.teamColorHex} ~ '^#[0-9A-Fa-f]{6}$'`,
+    ),
   ],
 );
 
@@ -435,6 +493,62 @@ export const sessionResults = pgTable(
     index("session_results_session_fetched_idx").on(
       t.sessionId,
       t.fetchedAt.desc(),
+    ),
+  ],
+);
+
+/**
+ * V3 — normalised Race Intelligence blocks. The worker writes one row per
+ * (session, block); the app only reads. Keeping this separate from
+ * `session_results` means an OpenF1 outage can never affect official scoring.
+ */
+export const SESSION_DATA_BLOCKS = [
+  "WEATHER",
+  "STINTS",
+  "PIT",
+  "LAPS",
+  "GRID",
+  "RACE_CONTROL",
+  "INTERVALS",
+  "OVERTAKES",
+  "LOCATION",
+  "CHAMPIONSHIP",
+] as const;
+
+export type SessionDataBlock = (typeof SESSION_DATA_BLOCKS)[number];
+
+export const sessionDataBlocks = pgTable(
+  "session_data_blocks",
+  {
+    sessionId: uuid("session_id")
+      .notNull()
+      .references(() => sessions.id, { onDelete: "cascade" }),
+    block: text("block").notNull(),
+    payloadJson: jsonb("payload_json").notNull(),
+    source: text("source").notNull(),
+    status: text("status").notNull().default("OK"),
+    fetchedAtUtc: timestamp("fetched_at_utc", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAtUtc: timestamp("updated_at_utc", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.sessionId, t.block] }),
+    index("session_data_blocks_block_idx").on(t.block, t.updatedAtUtc),
+    index("session_data_blocks_fetched_idx").on(t.fetchedAtUtc),
+    check(
+      "session_data_blocks_block_valid",
+      sql`${t.block} in ('WEATHER','STINTS','PIT','LAPS','GRID','RACE_CONTROL','INTERVALS','OVERTAKES','LOCATION','CHAMPIONSHIP')`,
+    ),
+    check(
+      "session_data_blocks_source_valid",
+      sql`${t.source} in ('JOLPICA','OPENF1','DERIVED')`,
+    ),
+    check(
+      "session_data_blocks_status_valid",
+      sql`${t.status} in ('OK','PARTIAL','FAILED')`,
     ),
   ],
 );
@@ -728,6 +842,8 @@ export const circuitInsights = pgTable(
     safetyCarRatePct: integer("safety_car_rate_pct"),
     /** `CircuitGridPenalty[]`, entered by the admin. */
     knownGridPenaltiesJson: jsonb("known_grid_penalties_json"),
+    /** V3 — aggregated weather/tyre/overtake profile of the last editions. */
+    briefingJson: jsonb("briefing_json"),
     updatedAtUtc: timestamp("updated_at_utc", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -1217,6 +1333,7 @@ export type GrandPrix = typeof grandsPrix.$inferSelect;
 export type Session = typeof sessions.$inferSelect;
 export type Driver = typeof drivers.$inferSelect;
 export type DriverStanding = typeof driverStandings.$inferSelect;
+export type DriverSeasonStat = typeof driverSeasonStats.$inferSelect;
 export type ConstructorStanding = typeof constructorStandings.$inferSelect;
 export type DriverOdd = typeof driverOdds.$inferSelect;
 export type Prediction = typeof predictions.$inferSelect;

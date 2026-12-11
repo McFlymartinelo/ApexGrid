@@ -8,9 +8,12 @@ import {
   sessions,
 } from "../db/schema";
 import { canonicalDriverId } from "../driver-identity";
+import type { ExtraSessionJson } from "../practice-types";
+import { mergeExtraSessions } from "../practice-types";
 import {
   fetchJolpica,
 } from "../jolpica/client";
+import type { CalendarGrandPrix } from "../jolpica/normalize";
 import {
   normalizeCalendar,
   normalizeDriverStandings,
@@ -35,6 +38,16 @@ export type CalendarSyncResult = {
   headshots: number;
   warnings: string[];
 };
+
+function serializeExtraSessions(
+  sessions: CalendarGrandPrix["extraSessions"],
+): ExtraSessionJson[] {
+  return sessions.map((session) => ({
+    type: session.type,
+    startsAtUtc: session.startsAtUtc.toISOString(),
+    endsAtUtc: session.endsAtUtc.toISOString(),
+  }));
+}
 
 async function fetchStandings(year: number) {
   const data = await fetchJolpica(
@@ -174,7 +187,10 @@ export async function syncCalendar(
 
     for (const grandPrix of plan.grandsPrix) {
       const [byExternal] = await tx
-        .select({ id: grandsPrix.id })
+        .select({
+          id: grandsPrix.id,
+          extraSessionsJson: grandsPrix.extraSessionsJson,
+        })
         .from(grandsPrix)
         .where(
           and(
@@ -188,7 +204,10 @@ export async function syncCalendar(
 
       if (!grandPrixId) {
         const [byRound] = await tx
-          .select({ id: grandsPrix.id })
+          .select({
+            id: grandsPrix.id,
+            extraSessionsJson: grandsPrix.extraSessionsJson,
+          })
           .from(grandsPrix)
           .where(
             and(
@@ -210,6 +229,10 @@ export async function syncCalendar(
               timezone: grandPrix.timezone,
               startsAtUtc: grandPrix.startsAtUtc,
               endsAtUtc: grandPrix.endsAtUtc,
+              extraSessionsJson: mergeExtraSessions(
+                serializeExtraSessions(grandPrix.extraSessions),
+                byRound.extraSessionsJson,
+              ),
             })
             .where(eq(grandsPrix.id, byRound.id));
           grandPrixId = byRound.id;
@@ -227,6 +250,10 @@ export async function syncCalendar(
               timezone: grandPrix.timezone,
               startsAtUtc: grandPrix.startsAtUtc,
               endsAtUtc: grandPrix.endsAtUtc,
+              extraSessionsJson: mergeExtraSessions(
+                serializeExtraSessions(grandPrix.extraSessions),
+                byExternal?.extraSessionsJson,
+              ),
             })
             .returning({ id: grandsPrix.id });
           grandPrixId = inserted?.id;
@@ -243,6 +270,10 @@ export async function syncCalendar(
             timezone: grandPrix.timezone,
             startsAtUtc: grandPrix.startsAtUtc,
             endsAtUtc: grandPrix.endsAtUtc,
+            extraSessionsJson: mergeExtraSessions(
+              serializeExtraSessions(grandPrix.extraSessions),
+              byExternal?.extraSessionsJson,
+            ),
           })
           .where(eq(grandsPrix.id, grandPrixId));
       }
@@ -313,6 +344,7 @@ export async function syncCalendar(
               code: driver.code,
               number: driver.number,
               fullName: driver.fullName,
+              ...(driver.nationality ? { nationality: driver.nationality } : {}),
               teamName: driver.teamName,
               teamColorHex: driver.teamColorHex,
               // Keep the previous photo when OpenF1 has none for this driver.

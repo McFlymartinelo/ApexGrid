@@ -1,5 +1,5 @@
 import type { NormalizedResultRow } from "../classification";
-import type { SessionType } from "../domain";
+import type { ExtraSessionType, SessionType } from "../domain";
 import { canonicalDriverId } from "../driver-identity";
 import { constructorMeta, localizeCountry, localizeRaceName, timezoneForCircuit } from "../f1-metadata";
 import type {
@@ -19,6 +19,13 @@ export type CalendarSession = {
   lockAtUtc: Date;
 };
 
+/** Read-only weekend sessions (free practices, sprint shootout). */
+export type CalendarExtraSession = {
+  type: ExtraSessionType;
+  startsAtUtc: Date;
+  endsAtUtc: Date;
+};
+
 export type CalendarGrandPrix = {
   externalId: string;
   round: number;
@@ -31,6 +38,8 @@ export type CalendarGrandPrix = {
   startsAtUtc: Date;
   endsAtUtc: Date;
   sessions: CalendarSession[];
+  /** Free practices and sprint shootout, information only. */
+  extraSessions: CalendarExtraSession[];
 };
 
 export type CalendarSyncPlan = {
@@ -77,6 +86,8 @@ export type NormalizedDriver = {
   code: string;
   number: number | null;
   fullName: string;
+  /** Jolpica demonym, e.g. "Dutch"; localised by `driver-nationality`. */
+  nationality: string | null;
   teamName: string;
   teamColorHex: string;
   isActive: boolean;
@@ -162,6 +173,37 @@ export function normalizeCalendar(
       }
     }
 
+    const extraSessions: CalendarExtraSession[] = [];
+    const practiceFeeds = [
+      ["FP1", race.FirstPractice],
+      ["FP2", race.SecondPractice],
+      ["FP3", race.ThirdPractice],
+    ] as const;
+    for (const [type, feed] of practiceFeeds) {
+      if (!feed) continue;
+      const startsAtUtc = parseJolpicaUtc(feed.date, feed.time);
+      if (!startsAtUtc) continue;
+      extraSessions.push({
+        type,
+        startsAtUtc,
+        endsAtUtc: addHours(startsAtUtc, 1),
+      });
+    }
+
+    // The shootout is a real weekend session even though predictions open on
+    // the sprint itself (§2.2).
+    const shootoutFeed = race.SprintShootout ?? race.SprintQualifying;
+    if (race.Sprint && shootoutFeed) {
+      const startsAtUtc = parseJolpicaUtc(shootoutFeed.date, shootoutFeed.time);
+      if (startsAtUtc) {
+        extraSessions.push({
+          type: "SPRINT_QUALIFYING",
+          startsAtUtc,
+          endsAtUtc: addHours(startsAtUtc, 1),
+        });
+      }
+    }
+
     sessions.push({
       type: "RACE",
       startsAtUtc: raceStart,
@@ -184,6 +226,7 @@ export function normalizeCalendar(
       startsAtUtc: raceStart,
       endsAtUtc: addHours(raceStart, 2),
       sessions,
+      extraSessions,
     });
   }
 
@@ -310,6 +353,7 @@ export function normalizeDrivers(
           ? number
           : null,
       fullName: `${driver.givenName} ${driver.familyName}`.trim(),
+      nationality: driver.nationality?.trim() || null,
       teamName: team.name,
       teamColorHex: team.color,
       isActive: !hasChampionshipEntries || championshipDriverIds.has(externalId),

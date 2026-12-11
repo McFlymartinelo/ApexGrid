@@ -7,6 +7,7 @@ const driverJsonSchema = z
     code: z.string().optional(),
     givenName: z.string(),
     familyName: z.string(),
+    nationality: z.string().optional(),
   })
   .passthrough();
 
@@ -51,6 +52,9 @@ const baseRaceJsonSchema = z
 
 const calendarRaceJsonSchema = baseRaceJsonSchema
   .extend({
+    FirstPractice: sessionTimeJsonSchema.optional(),
+    SecondPractice: sessionTimeJsonSchema.optional(),
+    ThirdPractice: sessionTimeJsonSchema.optional(),
     Qualifying: sessionTimeJsonSchema.optional(),
     Sprint: sessionTimeJsonSchema.optional(),
     SprintShootout: sessionTimeJsonSchema.optional(),
@@ -206,6 +210,28 @@ export const driverStandingsResponseSchema = z
               .passthrough(),
           ),
         }),
+      })
+      .passthrough(),
+  })
+  .passthrough();
+
+/** `/{season}/drivers/{driverId}/driverStandings.json` (career history). */
+export const driverSeasonStandingsResponseSchema =
+  driverStandingsResponseSchema;
+
+/** `/drivers/{driverId}/seasons.json` — every season the driver raced in. */
+export const driverSeasonsResponseSchema = z
+  .object({
+    MRData: z
+      .object({
+        SeasonTable: z
+          .object({
+            driverId: z.string().optional(),
+            Seasons: z.array(
+              z.object({ season: z.string() }).passthrough(),
+            ),
+          })
+          .passthrough(),
       })
       .passthrough(),
   })

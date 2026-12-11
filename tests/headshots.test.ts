@@ -45,9 +45,9 @@ const TSU_OFFICIAL = buildF1FaceUrl(2026, "Racing Bulls", "yuktsu01")!;
 const HIR_OFFICIAL = buildF1FaceUrl(2026, "Haas F1 Team", "ryohir01")!;
 
 describe("driver headshots", () => {
-  it("builds the official face-cropped F1 portrait URL", () => {
+  it("builds the official head-and-shoulders F1 portrait URL", () => {
     expect(buildF1FaceUrl(2026, "Racing Bulls", "arvlin01")).toBe(
-      "https://media.formula1.com/image/upload/c_thumb,w_200,h_200,g_face/q_auto/common/f1/2026/racingbulls/arvlin01/2026racingbullsarvlin01front.webp",
+      "https://media.formula1.com/image/upload/c_fill,w_400,h_400,g_north/q_auto/common/f1/2026/racingbulls/arvlin01/2026racingbullsarvlin01front.webp",
     );
     expect(buildF1FaceUrl(2026, "Écurie inconnue", "x")).toBeNull();
   });
@@ -78,6 +78,28 @@ describe("driver headshots", () => {
     );
 
     expect(headshots.get("LIN")).toBe(LIN_OFFICIAL);
+  });
+
+  it("prefers the wider OpenF1 1col portrait when it is usable", async () => {
+    const headshots = await resolveDriverHeadshots(
+      [
+        {
+          code: "LIN",
+          fullName: "Arvid Lindblad",
+          teamName: "Racing Bulls",
+          openF1Url: LIN_OPENF1,
+        },
+      ],
+      {
+        seasonYear: 2026,
+        fetchImpl: fakeFetch({
+          [LIN_OPENF1]: { ok: true, length: 4_846 },
+          [LIN_OFFICIAL]: { ok: true, length: 9_732 },
+        }),
+      },
+    );
+
+    expect(headshots.get("LIN")).toBe(LIN_OPENF1);
   });
 
   it("derives the asset for drivers without any OpenF1 URL", async () => {

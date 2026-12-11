@@ -42,12 +42,23 @@ export type DriverStandingView = {
   position: number;
   driverExternalId: string;
   code: string;
+  number: number | null;
   fullName: string;
+  /** Jolpica nationality demonym, e.g. "Dutch". */
+  nationality: string | null;
   teamName: string;
   teamColorHex: string;
   headshotUrl: string | null;
   points: string;
   wins: number;
+  /** Current-season race podiums (top-3 finishes). */
+  podiums: number;
+  /** Current-season qualifying poles. */
+  poles: number;
+  /** Current-season fastest laps. */
+  fastestLaps: number;
+  /** Current-season race starts. */
+  starts: number;
 };
 
 export type ConstructorStandingView = {

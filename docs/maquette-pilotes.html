@@ -1,0 +1,635 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>APEX GRID — Maquette fiches pilotes</title>
+<style>
+  :root {
+    --bgMain:#0B0D12; --surface:#141821; --surfaceAlt:#1C2230; --border:#232A3B;
+    --racingRed:#E10600; --racingRedLight:#FF4438; --telemetry:#00D2BE;
+    --textMain:#F4F6FA; --textMuted:#94A3B8;
+    --gold:#FBBF24; --silver:#CBD5E1; --bronze:#D97706;
+    --mono:"JetBrains Mono","Cascadia Code",Consolas,"SFMono-Regular",monospace;
+    --sans:Inter,"Segoe UI",system-ui,-apple-system,sans-serif;
+  }
+  *{box-sizing:border-box}
+  html{color-scheme:dark}
+  body{
+    margin:0;min-height:100dvh;color:var(--textMain);font-family:var(--sans);
+    background:#06070A;
+    background-image:radial-gradient(rgba(255,255,255,.03) 1px,transparent 1px);
+    background-size:19px 19px;
+    -webkit-font-smoothing:antialiased;
+  }
+  ::selection{background:var(--racingRed);color:#fff}
+  button{font-family:inherit;color:inherit}
+  .wrap{max-width:1180px;margin:0 auto;padding:20px 16px 90px}
+
+  /* ---- en-tête de page ---- */
+  .crumb{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:18px}
+  .brand{display:flex;align-items:center;gap:10px;min-width:0}
+  .brand-mark{width:34px;height:34px;border-radius:11px;background:var(--racingRed);
+    display:grid;place-items:center;font:900 15px var(--mono);letter-spacing:-.05em;
+    box-shadow:0 0 22px rgba(225,6,0,.35)}
+  .brand small{display:block;font:700 9px var(--mono);letter-spacing:.22em;color:var(--textMuted)}
+  .brand b{display:block;font-size:14px;letter-spacing:.04em}
+  .demo-pill{font:700 10px var(--mono);letter-spacing:.12em;text-transform:uppercase;
+    color:var(--gold);border:1px solid rgba(251,191,36,.35);background:rgba(251,191,36,.08);
+    border-radius:999px;padding:5px 10px;white-space:nowrap;flex:none;overflow:hidden;text-overflow:ellipsis;max-width:52%}
+
+  .page-head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:16px}
+  .eyebrow{font:700 10px var(--mono);letter-spacing:.18em;text-transform:uppercase;color:var(--telemetry)}
+  h1{margin:4px 0 0;font-size:26px;letter-spacing:-.02em;font-weight:900}
+  .page-head p{margin:4px 0 0;font-size:11.5px;color:var(--textMuted)}
+  .rounds{font:700 11px var(--mono);color:var(--textMuted);border:1px solid var(--border);
+    background:var(--surface);border-radius:999px;padding:6px 12px;white-space:nowrap}
+
+  /* ---- onglets ---- */
+  .tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:4px;border-radius:16px;
+    border:1px solid var(--border);background:var(--surface);margin-bottom:14px}
+  .tab{display:flex;align-items:center;justify-content:center;gap:6px;min-height:42px;min-width:0;border:0;border-radius:12px;
+    background:transparent;color:var(--textMuted);font-size:11px;font-weight:800;cursor:pointer;transition:.15s;overflow:hidden}
+  .tab span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .tab:hover{background:var(--surfaceAlt);color:var(--textMain)}
+  .tab.active{background:var(--racingRed);color:#fff;box-shadow:0 4px 16px rgba(225,6,0,.25)}
+  .tab svg{width:15px;height:15px;flex:none}
+
+  /* ---- barre d'outils ---- */
+  .toolbar{display:flex;align-items:center;gap:8px;margin-bottom:14px}
+  .search{position:relative;flex:1;min-width:0}
+  .search svg{position:absolute;left:11px;top:50%;transform:translateY(-50%);width:15px;height:15px;color:var(--textMuted);pointer-events:none}
+  .search input{width:100%;min-height:44px;border-radius:12px;border:1px solid var(--border);
+    background:var(--surface);color:var(--textMain);padding:0 12px 0 34px;font-size:12px;outline:none}
+  .search input:focus{border-color:var(--telemetry)}
+  .search input::placeholder{color:var(--textMuted)}
+  .seg{display:flex;gap:2px;padding:3px;border-radius:12px;border:1px solid var(--border);background:var(--surface);flex:none}
+  .seg button{display:grid;place-items:center;width:40px;height:36px;border:0;border-radius:9px;background:transparent;
+    color:var(--textMuted);cursor:pointer;transition:.15s}
+  .seg button:hover{color:var(--textMain);background:var(--surfaceAlt)}
+  .seg button.active{background:var(--surfaceAlt);color:var(--telemetry);box-shadow:inset 0 0 0 1px var(--border)}
+  .seg svg{width:16px;height:16px}
+  .count{font:700 11px var(--mono);color:var(--textMuted);white-space:nowrap;padding-left:2px}
+
+  /* ---- grille de cartes pilotes ---- */
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(205px,1fr));gap:11px}
+  .dcard{position:relative;overflow:hidden;text-align:left;border:1px solid var(--border);border-radius:17px;
+    background:
+      radial-gradient(120% 90% at 100% 0%, color-mix(in srgb, var(--c) 22%, transparent) 0%, transparent 58%),
+      linear-gradient(180deg, var(--surfaceAlt) 0%, var(--surface) 68%);
+    padding:13px 13px 12px;cursor:pointer;transition:transform .16s ease,border-color .16s,box-shadow .16s;
+    -webkit-tap-highlight-color:transparent}
+  .dcard::before{content:"";position:absolute;inset:0 auto 0 0;width:3px;background:var(--c);
+    box-shadow:0 0 18px color-mix(in srgb, var(--c) 60%, transparent)}
+  .dcard::after{content:attr(data-num);position:absolute;right:5px;top:-10px;font:900 58px/1 var(--mono);
+    letter-spacing:-.06em;color:color-mix(in srgb, var(--c) 42%, transparent);opacity:.30;pointer-events:none}
+  .dcard:hover,.dcard:focus-visible{transform:translateY(-2px);border-color:color-mix(in srgb, var(--c) 55%, var(--border));
+    box-shadow:0 10px 26px -14px color-mix(in srgb, var(--c) 75%, transparent);outline:none}
+  .dcard:active{transform:translateY(0) scale(.995)}
+  .dtop{position:relative;z-index:1;display:flex;align-items:center;justify-content:space-between;min-height:22px}
+  .pos{font:800 10px var(--mono);letter-spacing:.04em;padding:3px 7px;border-radius:7px;
+    border:1px solid var(--border);background:rgba(6,7,10,.35);color:var(--textMuted)}
+  .pos.p1{color:#111;background:var(--gold);border-color:var(--gold)}
+  .pos.p2{color:#111;background:var(--silver);border-color:var(--silver)}
+  .pos.p3{color:#111;background:var(--bronze);border-color:#F59E0B}
+  .flag{font-size:15px;line-height:1;filter:saturate(1.1)}
+  .flag-img{display:block;width:19px;height:13px;object-fit:cover;border-radius:2.5px;
+    box-shadow:0 0 0 1px rgba(255,255,255,.16),0 1px 4px rgba(0,0,0,.4)}
+  .dmid{position:relative;z-index:1;display:flex;align-items:center;gap:11px;margin-top:13px;min-width:0}
+  .avatar{position:relative;width:48px;height:48px;flex:none;border-radius:50%;overflow:hidden;
+    border:2px solid var(--c);background:var(--surfaceAlt);display:grid;place-items:center;
+    font:800 12px var(--mono);color:var(--textMain)}
+  .avatar img{width:100%;height:100%;object-fit:cover;display:block}
+  .avatar .code-fallback{display:none}
+  .avatar.no-photo img{display:none}
+  .avatar.no-photo .code-fallback{display:block}
+  .dname{min-width:0}
+  .dname .code{display:block;font:800 10px var(--mono);letter-spacing:.14em;color:var(--textMuted)}
+  .dname h3{margin:1px 0 0;font-size:13.5px;font-weight:900;line-height:1.15;letter-spacing:-.01em;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .dname p{margin:3px 0 0;font-size:10.5px;color:var(--textMuted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .dstats{position:relative;z-index:1;display:flex;align-items:flex-end;justify-content:space-between;gap:8px;
+    margin-top:12px;padding-top:10px;border-top:1px solid rgba(255,255,255,.06)}
+  .dstats b{display:block;font:800 15px var(--mono);letter-spacing:-.02em;color:var(--textMain)}
+  .dstats span{display:block;font-size:9px;letter-spacing:.11em;text-transform:uppercase;color:var(--textMuted);margin-top:1px}
+  .dstats .pts b{color:var(--telemetry)}
+  .dstats .win{text-align:right}
+  .dstats .win b{color:var(--textMain)}
+
+  /* ---- vue classement compacte ---- */
+  .list{border:1px solid var(--border);border-radius:17px;background:var(--surface);overflow:hidden}
+  .list-row{display:flex;align-items:center;gap:11px;padding:11px 13px;border-top:1px solid var(--border);
+    width:100%;background:transparent;border-left:0;border-right:0;border-bottom:0;text-align:left;cursor:pointer;transition:.14s}
+  .list-row:first-child{border-top:0}
+  .list-row:hover{background:var(--surfaceAlt)}
+  .list-row .rank{width:24px;text-align:right;font:800 11px var(--mono);color:var(--textMuted);flex:none}
+  .list-row .avatar{width:32px;height:32px;border-width:1.5px;font-size:9px}
+  .list-row .who{flex:1;min-width:0}
+  .list-row .who b{display:block;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .list-row .who small{display:block;font-size:10px;color:var(--textMuted);margin-top:1px}
+  .list-row .val{text-align:right;flex:none}
+  .list-row .val b{display:block;font:800 11.5px var(--mono);color:var(--telemetry)}
+  .list-row .val small{display:block;font-size:9px;color:var(--textMuted);margin-top:1px}
+
+  .empty{padding:40px 16px;text-align:center;color:var(--textMuted);font-size:12px;border:1px dashed var(--border);border-radius:16px}
+
+  /* ---- fiche pilote (modale / bottom sheet) ---- */
+  .overlay{position:fixed;inset:0;z-index:60;display:flex;align-items:flex-end;justify-content:center;
+    background:rgba(3,4,7,.78);backdrop-filter:blur(7px);animation:fade .16s ease}
+  .overlay[hidden]{display:none}
+  .sheet{position:relative;width:100%;max-width:560px;max-height:92dvh;display:flex;flex-direction:column;
+    border:1px solid var(--border);border-bottom:0;border-radius:26px 26px 0 0;background:var(--surface);
+    box-shadow:0 -20px 60px rgba(0,0,0,.6);animation:rise .22s cubic-bezier(.2,.9,.3,1);overflow:hidden}
+  .grab{width:38px;height:4px;border-radius:999px;background:var(--border);margin:9px auto 0;flex:none}
+  .sheet-scroll{overflow-y:auto;overscroll-behavior:contain}
+  .sheet-close{position:absolute;z-index:5;top:12px;right:12px;width:36px;height:36px;border-radius:11px;
+    border:1px solid rgba(255,255,255,.14);background:rgba(6,7,10,.5);color:var(--textMuted);
+    display:grid;place-items:center;cursor:pointer;backdrop-filter:blur(8px);transition:.15s}
+  .sheet-close:hover{color:#fff;border-color:rgba(255,255,255,.3)}
+  .sheet-close svg{width:17px;height:17px}
+
+  .hero{position:relative;overflow:hidden;padding:24px 20px 18px;
+    background:
+      radial-gradient(90% 130% at 92% -20%, color-mix(in srgb, var(--c) 58%, transparent) 0%, transparent 62%),
+      linear-gradient(160deg, color-mix(in srgb, var(--c) 20%, var(--surface)) 0%, var(--surface) 74%);
+    border-bottom:1px solid var(--border)}
+  .hero::after{content:attr(data-num);position:absolute;right:10px;bottom:-28px;font:900 138px/1 var(--mono);
+    letter-spacing:-.09em;color:color-mix(in srgb, var(--c) 30%, transparent);opacity:.32;pointer-events:none}
+  .hero-top{position:relative;z-index:2;display:flex;align-items:center;gap:14px}
+  .hero .avatar{width:84px;height:84px;border-width:3px;font-size:20px;
+    box-shadow:0 12px 30px -12px color-mix(in srgb, var(--c) 80%, transparent)}
+  .hero-id{min-width:0;padding-right:30px}
+  .team-chip{display:inline-flex;align-items:center;gap:6px;max-width:100%;
+    font:700 9.5px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--textMain);
+    background:rgba(6,7,10,.42);border:1px solid color-mix(in srgb, var(--c) 45%, var(--border));
+    border-radius:999px;padding:4px 9px}
+  .team-chip i{width:6px;height:6px;border-radius:50%;background:var(--c);flex:none}
+  .hero-id h2{margin:7px 0 0;font-size:25px;line-height:1.05;font-weight:900;letter-spacing:-.03em}
+  .hero-meta{display:flex;flex-wrap:wrap;align-items:center;gap:5px 10px;margin-top:8px;font-size:11px;color:var(--textMuted)}
+  .hero-meta .mono{font-family:var(--mono);font-weight:700;color:var(--textMain)}
+  .hero-meta .dot{width:3px;height:3px;border-radius:50%;background:var(--textMuted);opacity:.6}
+  .hero-num{position:relative;z-index:2;display:flex;align-items:flex-end;justify-content:space-between;
+    gap:10px;margin-top:14px}
+  .num-badge{display:flex;align-items:baseline;gap:2px;font-family:var(--mono)}
+  .num-badge .hash{font-size:18px;font-weight:700;color:var(--textMuted)}
+  .num-badge .n{font-size:44px;font-weight:900;letter-spacing:-.06em;line-height:.9;color:#fff;
+    text-shadow:0 2px 22px color-mix(in srgb, var(--c) 55%, transparent)}
+  .form{display:flex;align-items:center;gap:4px}
+  .form small{display:block;font:700 8.5px var(--mono);letter-spacing:.13em;text-transform:uppercase;
+    color:var(--textMuted);margin-bottom:5px;text-align:right}
+  .chip{display:grid;place-items:center;min-width:27px;height:24px;padding:0 5px;border-radius:7px;
+    font:800 10px var(--mono);border:1px solid var(--border);background:rgba(6,7,10,.45);color:var(--textMuted)}
+  .chip.win{color:#111;background:var(--gold);border-color:var(--gold)}
+  .chip.podium{color:#E7EDF7;background:rgba(203,213,225,.14);border-color:rgba(203,213,225,.35)}
+  .chip.points{color:var(--telemetry);border-color:rgba(0,210,190,.28)}
+  .chip.dnf{color:var(--racingRedLight);border-color:rgba(255,68,56,.35);background:rgba(225,6,0,.10)}
+
+  .body{padding:16px 16px 26px}
+  .stat-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+  .stat{border:1px solid var(--border);border-radius:13px;background:var(--bgMain);padding:9px 8px;text-align:center}
+  .stat b{display:block;font:800 17px/1 var(--mono);letter-spacing:-.03em}
+  .stat span{display:block;margin-top:5px;font-size:8.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--textMuted)}
+  .stat.hi b{color:var(--telemetry)}
+  .stat.gold b{color:var(--gold)}
+  .stat-sub{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:11px;padding:9px 11px;border-radius:11px;
+    border:1px dashed var(--border);background:rgba(255,255,255,.015);font-size:10px;color:var(--textMuted)}
+  .stat-sub b{font-family:var(--mono);color:var(--textMain);font-weight:800}
+
+  .sec-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:19px 2px 8px}
+  .sec-head h3{margin:0;font-size:12px;font-weight:900;letter-spacing:.01em;display:flex;align-items:center;gap:7px}
+  .sec-head h3 svg{width:14px;height:14px;color:var(--telemetry)}
+  .sec-head span{font:700 9px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--textMuted)}
+
+  .seasons{border:1px solid var(--border);border-radius:14px;overflow:hidden;background:var(--bgMain)}
+  .season-head,.season-row{display:grid;grid-template-columns:60px 1fr 44px 62px;gap:8px;align-items:center;
+    padding:9px 11px;font-size:10.5px}
+  .season-head{background:var(--surfaceAlt);border-bottom:1px solid var(--border);
+    font:700 8.5px var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--textMuted)}
+  .season-head .r,.season-row .r{text-align:right}
+  .season-row{position:relative;border-top:1px solid rgba(255,255,255,.045);color:var(--textMuted)}
+  .season-row:first-of-type{border-top:0}
+  .season-row.cur{background:linear-gradient(90deg,rgba(225,6,0,.10),transparent 70%);
+    box-shadow:inset 3px 0 0 var(--racingRed)}
+  .season-row .yr{font:800 11px var(--mono);color:var(--textMain)}
+  .season-row .team{display:flex;align-items:center;gap:6px;min-width:0}
+  .season-row .team i{width:6px;height:6px;border-radius:50%;flex:none}
+  .season-row .team span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .season-row .pos{justify-self:end;font:800 10px var(--mono);color:var(--textMain);background:transparent;border:0;padding:0}
+  .season-row .pts{text-align:right;font:800 10.5px var(--mono);color:var(--telemetry)}
+  .season-row .pts small{display:block;font:600 8.5px var(--mono);color:var(--textMuted);margin-top:1px}
+  .cur-tag{display:inline-block;margin-left:5px;padding:1px 4px;border-radius:4px;font:800 7.5px var(--mono);
+    letter-spacing:.08em;text-transform:uppercase;color:var(--racingRedLight);background:rgba(225,6,0,.14);
+    border:1px solid rgba(225,6,0,.3);vertical-align:1px}
+  .cur-dot{display:inline-block;width:5px;height:5px;margin-left:5px;border-radius:50%;background:var(--racingRedLight);
+    box-shadow:0 0 7px rgba(255,68,56,.8);vertical-align:2px}
+  .wdc{display:inline-block;margin-left:4px;font-size:9px;line-height:1;vertical-align:1px;filter:saturate(1.2)}
+  .table-scroll{max-height:242px;overflow-y:auto;overscroll-behavior:contain}
+
+  .foot-note{margin-top:9px;font-size:9.5px;color:var(--textMuted);text-align:center}
+
+  @keyframes fade{from{opacity:0}to{opacity:1}}
+  @keyframes rise{from{transform:translateY(26px);opacity:.6}to{transform:translateY(0);opacity:1}}
+
+  @media (min-width:720px){
+    .wrap{padding:28px 24px 90px}
+    h1{font-size:30px}
+    .grid{grid-template-columns:repeat(auto-fill,minmax(222px,1fr));gap:13px}
+    .overlay{align-items:center;padding:24px}
+    .sheet{max-height:88dvh;border-radius:24px;border-bottom:1px solid var(--border);
+      box-shadow:0 30px 90px -20px rgba(0,0,0,.85)}
+    .grab{display:none}
+    .hero{padding:26px 24px 20px}
+    .body{padding:18px 20px 28px}
+  }
+  @media (max-width:560px){
+    .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+    .dcard{padding:11px 10px 10px;border-radius:15px}
+    .dcard::after{font-size:48px;top:-6px}
+    .avatar{width:42px;height:42px;font-size:11px}
+    .dname h3{font-size:12px}
+    .dname p{font-size:9.5px}
+    .dstats b{font-size:13.5px}
+    .dstats span{font-size:8px;letter-spacing:.07em}
+    .stat-grid{grid-template-columns:repeat(4,1fr);gap:6px}
+    .stat{padding:8px 4px}
+    .stat b{font-size:14.5px}
+    .stat span{font-size:7.5px;letter-spacing:.06em}
+    .season-head,.season-row{grid-template-columns:50px 1fr 34px 54px;gap:5px;padding:8px 9px}
+    .page-head .rounds{display:none}
+    .demo-pill{font-size:8px;padding:4px 7px;letter-spacing:.08em}
+    .tab{font-size:10px;gap:4px}
+    .count{display:none}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="crumb">
+    <div class="brand">
+      <span class="brand-mark">AG</span>
+      <span><small>APEX GRID</small><b>Pronostics F1</b></span>
+    </div>
+    <span class="demo-pill">Maquette · données de démo</span>
+  </div>
+
+  <div class="page-head">
+    <div>
+      <span class="eyebrow">Vue 04 · Saison 2026</span>
+      <h1>Pilotes</h1>
+      <p>22 pilotes · clique sur une carte pour ouvrir la fiche complète</p>
+    </div>
+    <span class="rounds">24 manches</span>
+  </div>
+
+  <div class="tabs" role="tablist" aria-label="Vues de la saison">
+    <button class="tab" role="tab" aria-selected="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+      Calendrier
+    </button>
+    <button class="tab active" role="tab" aria-selected="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><path d="M4 22v-7"/></svg>
+      Pilotes
+    </button>
+    <button class="tab" role="tab" aria-selected="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+      Constructeurs
+    </button>
+  </div>
+
+  <div class="toolbar">
+    <div class="search">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+      <input id="search" type="search" placeholder="Filtrer par pilote, code (VER) ou écurie…" aria-label="Rechercher un pilote" />
+    </div>
+    <span class="count" id="count">22</span>
+    <div class="seg" role="group" aria-label="Mode d'affichage">
+      <button id="mode-cards" class="active" title="Cartes" aria-label="Cartes" aria-pressed="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+      </button>
+      <button id="mode-list" title="Classement" aria-label="Classement" aria-pressed="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13M8 12h13M8 18h13"/><path d="M3 6h.01M3 12h.01M3 18h.01"/></svg>
+      </button>
+    </div>
+  </div>
+
+  <div class="grid" id="grid"></div>
+  <div class="list" id="list" hidden></div>
+  <div class="empty" id="empty" hidden>Aucun pilote ne correspond à cette recherche.</div>
+  <p class="foot-note">Maquette de proposition — les statistiques affichées sont fictives (saison 2026).</p>
+</div>
+
+<div class="overlay" id="overlay" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-name" id="sheet">
+    <div class="grab" aria-hidden="true"></div>
+    <button class="sheet-close" id="close" aria-label="Fermer la fiche pilote">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+    </button>
+    <div class="sheet-scroll" id="sheet-scroll"></div>
+  </div>
+</div>
+
+<script>
+const PHOTO = "https://media.formula1.com/d_driver_fallback_image.png/content/dam/fom-website/drivers/";
+const p = (path) => PHOTO + path + ".transform/1col/image.png";
+
+const ISO_BY_CODE = {ANT:"it",VER:"nl",RUS:"gb",NOR:"gb",HAM:"gb",LEC:"mc",PIA:"au",HAD:"fr",LAW:"nz",
+  GAS:"fr",LIN:"gb",COL:"ar",BEA:"gb",BOR:"br",HUL:"de",SAI:"es",OCO:"fr",ALO:"es",ALB:"th",
+  TSU:"jp",HIR:"jp",STR:"ca",BOT:"fi",PER:"mx",CAM:"br"};
+const flagHTML = (d) => `<img class="flag-img" src="https://flagcdn.com/w40/${ISO_BY_CODE[d.code] || "un"}.png" alt="${d.nat}" title="${d.nat}" loading="lazy" onerror="this.style.visibility='hidden'" />`;
+
+const TEAM_COLORS = {
+  "McLaren":"#FF8000","Red Bull Racing":"#3671C6","Mercedes":"#27F4D2","Ferrari":"#E8002D",
+  "Williams":"#64C4FF","Racing Bulls":"#6692FF","Aston Martin":"#229971","Alpine":"#0093CC",
+  "Haas F1 Team":"#B6BABD","Audi":"#F50537","Cadillac":"#B08D57",
+  "Toro Rosso":"#469BFF","AlphaTauri":"#4E7C9B","Sauber":"#52E252","Renault":"#FFF500",
+  "Racing Point":"#F596C8","Force India":"#F596C8","Alfa Romeo":"#C92D4B","Kick Sauber":"#52E252",
+  "RB F1 Team":"#6692FF","Alpine F1 Team":"#0093CC","Aston Martin Aramco":"#229971",
+  "Red Bull":"#3671C6","Cadillac F1 Team":"#B08D57","Haas":"#B6BABD"
+};
+
+const drivers = [
+  {id:"antonelli",num:12,code:"ANT",name:"Andrea Kimi Antonelli",team:"Mercedes",nat:"Italie",flag:"🇮🇹",pos:1,points:442,wins:10,podiums:14,poles:6,fl:4,starts:45,titles:1,start:2025,photo:p("K/ANDANT01_Kimi_Antonelli/andant01")},
+  {id:"verstappen",num:3,code:"VER",name:"Max Verstappen",team:"Red Bull Racing",nat:"Pays-Bas",flag:"🇳🇱",pos:2,points:341,wins:5,podiums:11,poles:4,fl:3,starts:227,titles:4,start:2015,photo:p("M/MAXVER01_Max_Verstappen/maxver01")},
+  {id:"russell",num:63,code:"RUS",name:"George Russell",team:"Mercedes",nat:"Royaume-Uni",flag:"🇬🇧",pos:3,points:294,wins:3,podiums:9,poles:3,fl:2,starts:166,titles:0,start:2019,photo:p("G/GEORUS01_George_Russell/georus01")},
+  {id:"norris",num:1,code:"NOR",name:"Lando Norris",team:"McLaren",nat:"Royaume-Uni",flag:"🇬🇧",pos:4,points:284,wins:3,podiums:10,poles:5,fl:2,starts:152,titles:1,start:2019,photo:p("L/LANNOR01_Lando_Norris/lannor01")},
+  {id:"hamilton",num:44,code:"HAM",name:"Lewis Hamilton",team:"Ferrari",nat:"Royaume-Uni",flag:"🇬🇧",pos:5,points:283,wins:1,podiums:7,poles:2,fl:1,starts:382,titles:7,start:2007,photo:p("L/LEWHAM01_Lewis_Hamilton/lewham01")},
+  {id:"leclerc",num:16,code:"LEC",name:"Charles Leclerc",team:"Ferrari",nat:"Monaco",flag:"🇲🇨",pos:6,points:262,wins:1,podiums:8,poles:4,fl:2,starts:172,titles:0,start:2018,photo:p("C/CHALEC01_Charles_Leclerc/chalec01")},
+  {id:"piastri",num:81,code:"PIA",name:"Oscar Piastri",team:"McLaren",nat:"Australie",flag:"🇦🇺",pos:7,points:200,wins:0,podiums:4,poles:1,fl:1,starts:68,titles:0,start:2023,photo:p("O/OSCPIA01_Oscar_Piastri/oscpia01")},
+  {id:"hadjar",num:6,code:"HAD",name:"Isack Hadjar",team:"Racing Bulls",nat:"France",flag:"🇫🇷",pos:8,points:130,wins:0,podiums:1,poles:0,fl:0,starts:46,titles:0,start:2025,photo:p("I/ISAHAD01_Isack_Hadjar/isahad01")},
+  {id:"lawson",num:30,code:"LAW",name:"Liam Lawson",team:"Racing Bulls",nat:"Nouvelle-Zélande",flag:"🇳🇿",pos:9,points:91,wins:0,podiums:0,poles:0,fl:0,starts:48,titles:0,start:2023,photo:p("L/LIALAW01_Liam_Lawson/lialaw01")},
+  {id:"gasly",num:10,code:"GAS",name:"Pierre Gasly",team:"Alpine",nat:"France",flag:"🇫🇷",pos:10,points:54,wins:1,podiums:3,poles:0,fl:1,starts:170,titles:0,start:2017,photo:p("P/PIEGAS01_Pierre_Gasly/piegas01")},
+  {id:"lindblad",num:41,code:"LIN",name:"Arvid Lindblad",team:"Racing Bulls",nat:"Royaume-Uni",flag:"🇬🇧",pos:11,points:38,wins:0,podiums:0,poles:0,fl:0,starts:24,titles:0,start:2026,photo:p("A/ARVLIN01_Arvid_Lindblad/arvlin01")},
+  {id:"colapinto",num:43,code:"COL",name:"Franco Colapinto",team:"Alpine",nat:"Argentine",flag:"🇦🇷",pos:12,points:35,wins:0,podiums:0,poles:0,fl:0,starts:47,titles:0,start:2024,photo:p("F/FRACOL01_Franco_Colapinto/fracol01")},
+  {id:"bearman",num:87,code:"BEA",name:"Oliver Bearman",team:"Haas F1 Team",nat:"Royaume-Uni",flag:"🇬🇧",pos:13,points:24,wins:0,podiums:0,poles:0,fl:0,starts:48,titles:0,start:2024,photo:p("O/OLIBEA01_Oliver_Bearman/olibea01")},
+  {id:"bortoleto",num:5,code:"BOR",name:"Gabriel Bortoleto",team:"Audi",nat:"Brésil",flag:"🇧🇷",pos:14,points:15,wins:0,podiums:0,poles:0,fl:0,starts:46,titles:0,start:2025,photo:p("G/GABBOR01_Gabriel_Bortoleto/gabbor01")},
+  {id:"hulkenberg",num:27,code:"HUL",name:"Nico Hülkenberg",team:"Audi",nat:"Allemagne",flag:"🇩🇪",pos:15,points:14,wins:0,podiums:1,poles:1,fl:0,starts:264,titles:0,start:2010,photo:p("N/NICHUL01_Nico_Hulkenberg/nichul01")},
+  {id:"sainz",num:55,code:"SAI",name:"Carlos Sainz",team:"Williams",nat:"Espagne",flag:"🇪🇸",pos:16,points:11,wins:4,podiums:27,poles:6,fl:3,starts:252,titles:0,start:2015,photo:p("C/CARSAI01_Carlos_Sainz/carsai01")},
+  {id:"ocon",num:31,code:"OCO",name:"Esteban Ocon",team:"Haas F1 Team",nat:"France",flag:"🇫🇷",pos:17,points:7,wins:1,podiums:4,poles:0,fl:1,starts:180,titles:0,start:2016,photo:p("E/ESTOCO01_Esteban_Ocon/estoco01")},
+  {id:"alonso",num:14,code:"ALO",name:"Fernando Alonso",team:"Aston Martin",nat:"Espagne",flag:"🇪🇸",pos:18,points:7,wins:32,podiums:106,poles:22,fl:26,starts:426,titles:2,start:2001,photo:p("F/FERALO01_Fernando_Alonso/feralo01")},
+  {id:"albon",num:23,code:"ALB",name:"Alexander Albon",team:"Williams",nat:"Thaïlande",flag:"🇹🇭",pos:19,points:5,wins:0,podiums:2,poles:0,fl:0,starts:126,titles:0,start:2019,photo:p("A/ALEALB01_Alexander_Albon/alealb01")},
+  {id:"tsunoda",num:22,code:"TSU",name:"Yuki Tsunoda",team:"Racing Bulls",nat:"Japon",flag:"🇯🇵",pos:20,points:1,wins:0,podiums:0,poles:0,fl:0,starts:110,titles:0,start:2021,photo:p("Y/YUKTSU01_Yuki_Tsunoda/yuktsu01")},
+  {id:"hirakawa",num:50,code:"HIR",name:"Ryo Hirakawa",team:"Haas F1 Team",nat:"Japon",flag:"🇯🇵",pos:21,points:1,wins:0,podiums:0,poles:0,fl:0,starts:28,titles:0,start:2025,photo:null},
+  {id:"stroll",num:18,code:"STR",name:"Lance Stroll",team:"Aston Martin",nat:"Canada",flag:"🇨🇦",pos:22,points:0,wins:0,podiums:3,poles:1,fl:0,starts:194,titles:0,start:2017,photo:p("L/LANSTR01_Lance_Stroll/lanstr01")},
+  {id:"bottas",num:77,code:"BOT",name:"Valtteri Bottas",team:"Cadillac",nat:"Finlande",flag:"🇫🇮",pos:23,points:0,wins:10,podiums:67,poles:20,fl:19,starts:260,titles:0,start:2013,photo:p("V/VALBOT01_Valtteri_Bottas/valbot01")},
+  {id:"perez",num:11,code:"PER",name:"Sergio Pérez",team:"Cadillac",nat:"Mexique",flag:"🇲🇽",pos:24,points:0,wins:6,podiums:39,poles:3,fl:12,starts:282,titles:0,start:2011,photo:p("S/SERPER01_Sergio_Perez/serper01")},
+  {id:"camara",num:51,code:"CAM",name:"Rafael Camara",team:"Haas F1 Team",nat:"Brésil",flag:"🇧🇷",pos:25,points:0,wins:0,podiums:0,poles:0,fl:0,starts:24,titles:0,start:2026,photo:null}
+];
+
+/* Historique complet connu pour quelques pilotes, généré pour les autres. */
+const HISTORY = {
+  hamilton:[
+    [2007,"McLaren",2,109,4],[2008,"McLaren",1,98,5],[2009,"McLaren",5,49,2],[2010,"McLaren",4,240,3],
+    [2011,"McLaren",5,227,3],[2012,"McLaren",4,190,4],[2013,"Mercedes",4,189,1],[2014,"Mercedes",1,384,11],
+    [2015,"Mercedes",1,381,10],[2016,"Mercedes",2,380,10],[2017,"Mercedes",1,363,9],[2018,"Mercedes",1,408,11],
+    [2019,"Mercedes",1,413,11],[2020,"Mercedes",1,347,11],[2021,"Mercedes",2,387.5,8],[2022,"Mercedes",6,240,0],
+    [2023,"Mercedes",3,234,0],[2024,"Mercedes",7,223,2],[2025,"Ferrari",5,190,1]
+  ],
+  verstappen:[
+    [2015,"Toro Rosso",12,49,0],[2016,"Red Bull Racing",5,204,1],[2017,"Red Bull Racing",6,168,2],
+    [2018,"Red Bull Racing",4,249,2],[2019,"Red Bull Racing",3,278,3],[2020,"Red Bull Racing",3,214,2],
+    [2021,"Red Bull Racing",1,395.5,10],[2022,"Red Bull Racing",1,454,15],[2023,"Red Bull Racing",1,575,19],
+    [2024,"Red Bull Racing",1,437,9],[2025,"Red Bull Racing",2,320,4]
+  ],
+  alonso:[
+    [2001,"Minardi",23,0,0],[2003,"Renault",6,55,1],[2004,"Renault",4,59,0],[2005,"Renault",1,133,7],
+    [2006,"Renault",1,134,7],[2007,"McLaren",3,109,4],[2008,"Renault",5,61,2],[2009,"Renault",9,26,0],
+    [2010,"Ferrari",2,252,5],[2011,"Ferrari",4,257,1],[2012,"Ferrari",2,278,3],[2013,"Ferrari",2,242,2],
+    [2014,"Ferrari",6,161,0],[2015,"McLaren",17,11,0],[2016,"McLaren",10,54,0],[2017,"McLaren",15,17,0],
+    [2018,"McLaren",11,50,0],[2019,"McLaren",9,54,0],[2020,"Renault",17,8,0],[2021,"Alpine",10,81,0],
+    [2022,"Alpine",9,81,0],[2023,"Aston Martin",4,206,0],[2024,"Aston Martin",9,70,0],[2025,"Aston Martin",12,40,0]
+  ],
+  sainz:[
+    [2015,"Toro Rosso",15,18,0],[2016,"Toro Rosso",12,46,0],[2017,"Toro Rosso",9,54,0],
+    [2018,"Renault",10,53,0],[2019,"McLaren",6,96,0],[2020,"McLaren",6,105,0],[2021,"Ferrari",5,164.5,0],
+    [2022,"Ferrari",5,246,1],[2023,"Ferrari",7,200,2],[2024,"Ferrari",5,290,2],[2025,"Williams",15,38,0]
+  ]
+};
+
+const TEAM_HISTORY = {
+  perez:[[2011,"Sauber"],[2012,"Sauber"],[2013,"McLaren"],[2014,"Force India"],[2015,"Force India"],[2016,"Force India"],[2017,"Force India"],[2018,"Force India"],[2019,"Racing Point"],[2020,"Racing Point"],[2021,"Red Bull Racing"],[2022,"Red Bull Racing"],[2023,"Red Bull Racing"],[2024,"Red Bull Racing"],[2025,"Cadillac"]],
+  bottas:[[2013,"Williams"],[2014,"Williams"],[2015,"Williams"],[2016,"Williams"],[2017,"Mercedes"],[2018,"Mercedes"],[2019,"Mercedes"],[2020,"Mercedes"],[2021,"Mercedes"],[2022,"Alfa Romeo"],[2023,"Alfa Romeo"],[2024,"Sauber"],[2025,"Cadillac"]],
+  hulkenberg:[[2010,"Williams"],[2012,"Force India"],[2013,"Sauber"],[2014,"Force India"],[2015,"Force India"],[2016,"Force India"],[2017,"Renault"],[2018,"Renault"],[2019,"Renault"],[2020,"Racing Point"],[2022,"Aston Martin"],[2023,"Haas F1 Team"],[2024,"Haas F1 Team"],[2025,"Kick Sauber"]],
+  gasly:[[2017,"Toro Rosso"],[2018,"Toro Rosso"],[2019,"Red Bull Racing"],[2020,"AlphaTauri"],[2021,"AlphaTauri"],[2022,"AlphaTauri"],[2023,"Alpine"],[2024,"Alpine"],[2025,"Alpine"]],
+  albon:[[2019,"Toro Rosso"],[2020,"Red Bull Racing"],[2022,"Williams"],[2023,"Williams"],[2024,"Williams"],[2025,"Williams"]],
+  leclerc:[[2018,"Sauber"],[2019,"Ferrari"],[2020,"Ferrari"],[2021,"Ferrari"],[2022,"Ferrari"],[2023,"Ferrari"],[2024,"Ferrari"],[2025,"Ferrari"]],
+  russell:[[2019,"Williams"],[2020,"Williams"],[2021,"Williams"],[2022,"Mercedes"],[2023,"Mercedes"],[2024,"Mercedes"],[2025,"Mercedes"]],
+  norris:[[2019,"McLaren"],[2020,"McLaren"],[2021,"McLaren"],[2022,"McLaren"],[2023,"McLaren"],[2024,"McLaren"],[2025,"McLaren"]],
+  piastri:[[2023,"McLaren"],[2024,"McLaren"],[2025,"McLaren"]],
+  ocon:[[2016,"Manor"],[2017,"Force India"],[2018,"Force India"],[2019,"Renault"],[2020,"Renault"],[2021,"Alpine"],[2022,"Alpine"],[2023,"Alpine"],[2024,"Alpine"],[2025,"Haas F1 Team"]],
+  stroll:[[2017,"Williams"],[2018,"Williams"],[2019,"Racing Point"],[2020,"Racing Point"],[2021,"Aston Martin"],[2022,"Aston Martin"],[2023,"Aston Martin"],[2024,"Aston Martin"],[2025,"Aston Martin"]],
+  tsunoda:[[2021,"AlphaTauri"],[2022,"AlphaTauri"],[2023,"AlphaTauri"],[2024,"RB F1 Team"],[2025,"Red Bull Racing"]],
+  bearman:[[2024,"Ferrari"],[2025,"Haas F1 Team"]],
+  bortoleto:[[2025,"Kick Sauber"]],
+  colapinto:[[2024,"Williams"],[2025,"Alpine"]],
+  lawson:[[2023,"AlphaTauri"],[2024,"RB F1 Team"],[2025,"Red Bull Racing"]],
+  hadjar:[[2025,"Racing Bulls"]],
+  antonelli:[[2025,"Mercedes"]]
+};
+
+const FORM_SEED = {ANT:["P1","P1","P2","P1","P3"],VER:["P2","P1","DNF","P2","P1"],RUS:["P3","P2","P1","P5","P2"],NOR:["P1","P4","P3","P1","DNF"],HAM:["P4","P3","P5","P2","P4"],LEC:["P5","DNF","P2","P3","P6"],PIA:["P7","P5","P4","P6","P3"],HAD:["P8","P6","P7","P5","P9"],LAW:["P9","P8","P10","P7","P8"],GAS:["P10","P9","P11","DNF","P10"],LIN:["P11","P12","P10","P9","P12"],COL:["P12","P10","DNF","P11","P11"],BEA:["P13","P11","P12","P10","P13"],BOR:["P14","P13","P15","P12","P14"],HUL:["P15","P14","P13","P15","DNF"],SAI:["P16","P15","P14","P13","P15"],OCO:["P17","P16","DNF","P14","P16"],ALO:["P18","P17","P16","P17","P15"],ALB:["P19","P18","P17","P16","P18"],TSU:["P20","P19","P18","P19","P17"],HIR:["P21","P20","P19","P20","P20"],STR:["DNF","P21","P20","DNF","P21"],BOT:["P22","P22","P21","P21","P22"],PER:["P23","DNF","P22","P22","P23"],CAM:["P24","P23","P24","P23","P24"]};
+
+const ROOT = document.documentElement;
+const fmt = (n) => new Intl.NumberFormat("fr-FR",{maximumFractionDigits:1}).format(n);
+const colorOf = (team) => TEAM_COLORS[team] || "#94A3B8";
+const posClass = (pos) => pos === 1 ? "p1" : pos === 2 ? "p2" : pos === 3 ? "p3" : "";
+const avatarHTML = (d, cls="") => `
+  <span class="avatar ${d.photo ? "" : "no-photo"} ${cls}" style="border-color:${colorOf(d.team)}">
+    ${d.photo ? `<img src="${d.photo}" alt="" loading="lazy" onerror="this.parentNode.classList.add('no-photo')" />` : ""}
+    <span class="code-fallback">${d.code}</span>
+  </span>`;
+
+function cardHTML(d){
+  const c = colorOf(d.team);
+  return `<button class="dcard" data-id="${d.id}" style="--c:${c}" data-num="${d.num}" aria-label="Ouvrir la fiche de ${d.name}">
+    <span class="dtop">
+      <span class="pos ${posClass(d.pos)}">P${d.pos}</span>
+      ${flagHTML(d)}
+    </span>
+    <span class="dmid">
+      ${avatarHTML(d)}
+      <span class="dname">
+        <span class="code">${d.code}</span>
+        <h3>${d.name}</h3>
+        <p>${d.team}</p>
+      </span>
+    </span>
+    <span class="dstats">
+      <span class="pts"><b>${fmt(d.points)}</b><span>points</span></span>
+      <span class="win"><b>${d.wins}</b><span>victoire${d.wins === 1 ? "" : "s"}</span></span>
+    </span>
+  </button>`;
+}
+
+function listHTML(d){
+  return `<button class="list-row" data-id="${d.id}" aria-label="Ouvrir la fiche de ${d.name}">
+    <span class="rank">${d.pos}</span>
+    ${avatarHTML(d)}
+    <span class="who"><b>${d.name}</b><small>${d.team} · ${flagHTML(d)} ${d.nat}</small></span>
+    <span class="val"><b>${fmt(d.points)}</b><small>${d.wins} vic.</small></span>
+  </button>`;
+}
+
+let mode = "cards";
+let query = "";
+
+function visible(){
+  const q = query.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
+  return drivers
+    .filter(d => !q || `${d.name} ${d.code} ${d.team} ${d.nat}`.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().includes(q))
+    .sort((a,b) => a.pos - b.pos);
+}
+
+function render(){
+  const rows = visible();
+  const grid = document.getElementById("grid");
+  const list = document.getElementById("list");
+  const empty = document.getElementById("empty");
+  document.getElementById("count").textContent = rows.length;
+  empty.hidden = rows.length !== 0;
+  grid.hidden = mode !== "cards" || rows.length === 0;
+  list.hidden = mode !== "list" || rows.length === 0;
+  grid.innerHTML = rows.map(cardHTML).join("");
+  list.innerHTML = rows.map(listHTML).join("");
+}
+
+function seasonsFor(d){
+  const known = HISTORY[d.id];
+  if (known) {
+    return [...known.map(([year,team,pos,points,wins]) => ({year,team,pos,points,wins,current:false})),
+      {year:2026,team:d.team,pos:d.pos,points:d.points,wins:d.wins,current:true}].reverse();
+  }
+  const teams = TEAM_HISTORY[d.id];
+  const rows = [];
+  let team = teams ? teams[0][1] : d.team;
+  for (let year = d.start; year <= 2026; year++){
+    if (year === 2026){
+      rows.push({year,team:d.team,pos:d.pos,points:d.points,wins:d.wins,current:true});
+      continue;
+    }
+    const t = teams?.find(([y]) => y === year);
+    if (t) team = t[1];
+    const seed = [...d.code].reduce((a,ch) => a + ch.charCodeAt(0), 0) + year * 7 + d.num;
+    const age = 2026 - year;
+    const pos = Math.max(1, Math.min(20, Math.round(7 + Math.sin(seed) * 6 + (age > 5 ? 2 : 0))));
+    const points = Math.max(0, Math.round((21 - pos) * (3.5 + (seed % 8))));
+    const wins = pos <= 3 ? (seed % 3) : 0;
+    rows.push({year,team,pos,points,wins,current:false});
+  }
+  return rows.reverse();
+}
+
+function open(id){
+  const d = drivers.find(x => x.id === id);
+  if (!d) return;
+  const c = colorOf(d.team);
+  const seasons = seasonsFor(d);
+  const form = FORM_SEED[d.code] || [];
+  const formHTML = form.map(f => {
+    const cls = f === "P1" ? "win" : f === "DNF" ? "dnf" : (f === "P2" || f === "P3") ? "podium" : "points";
+    return `<span class="chip ${cls}">${f}</span>`;
+  }).join("");
+
+  document.getElementById("sheet-scroll").innerHTML = `
+    <div class="hero" style="--c:${c}" data-num="${d.num}">
+      <div class="hero-top">
+        ${avatarHTML(d)}
+        <div class="hero-id">
+          <span class="team-chip"><i></i>${d.team}</span>
+          <h2 id="sheet-name">${d.name}</h2>
+          <div class="hero-meta">
+            <span class="mono">${d.code}</span>
+            <span class="dot"></span>
+            <span>${flagHTML(d)} ${d.nat}</span>
+            <span class="dot"></span>
+            <span class="mono">${d.starts} départs</span>
+          </div>
+        </div>
+      </div>
+      <div class="hero-num">
+        <div class="num-badge"><span class="hash">#</span><span class="n">${d.num}</span></div>
+        ${formHTML ? `<div class="form"><div><small>Forme récente</small><div style="display:flex;gap:4px">${formHTML}</div></div></div>` : ""}
+      </div>
+    </div>
+
+    <div class="body">
+      <div class="stat-grid">
+        <div class="stat gold"><b>P${d.pos}</b><span>Championnat</span></div>
+        <div class="stat hi"><b>${fmt(d.points)}</b><span>Points 2026</span></div>
+        <div class="stat"><b>${d.wins}</b><span>Victoires</span></div>
+        <div class="stat"><b>${d.podiums}</b><span>Podiums</span></div>
+      </div>
+      <div class="stat-sub">
+        <span><b>${d.poles}</b> poles</span>
+        <span><b>${d.fl}</b> meilleurs tours</span>
+        <span><b>${d.starts}</b> départs</span>
+        <span><b>${d.titles}</b> titre${d.titles > 1 ? "s" : ""}</span>
+      </div>
+
+      <div class="sec-head">
+        <h3>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 15l4-5 3 3 4-7"/></svg>
+          Stats par saison
+        </h3>
+        <span>${seasons.length} saison${seasons.length > 1 ? "s" : ""}</span>
+      </div>
+      <div class="seasons">
+        <div class="season-head"><span>Saison</span><span>Écurie</span><span class="r">Pos.</span><span class="r">Points</span></div>
+        <div class="table-scroll">
+          ${seasons.map(s => `
+            <div class="season-row ${s.current ? "cur" : ""}">
+              <span class="yr">${s.year}${s.pos === 1 ? '<span class="wdc" title="Champion du monde" aria-label="Champion du monde">🏆</span>' : ""}${s.current ? '<span class="cur-dot" title="Saison en cours"></span>' : ""}</span>
+              <span class="team"><i style="background:${colorOf(s.team)}"></i><span>${s.team}</span></span>
+              <span class="pos">P${s.pos}</span>
+              <span class="pts">${fmt(s.points)}<small>${s.wins} vic.</small></span>
+            </div>`).join("")}
+        </div>
+      </div>
+      <p class="foot-note">🏆 Titre mondial · Statistiques de démonstration — la fiche réelle sera branchée sur Jolpica / la base APEX GRID.</p>
+    </div>`;
+
+  const overlay = document.getElementById("overlay");
+  overlay.hidden = false;
+  document.body.style.overflow = "hidden";
+  document.getElementById("close").focus();
+}
+
+function close(){
+  document.getElementById("overlay").hidden = true;
+  document.body.style.overflow = "";
+}
+
+document.addEventListener("click", (event) => {
+  const trigger = event.target.closest("[data-id]");
+  if (trigger) open(trigger.dataset.id);
+});
+document.getElementById("close").addEventListener("click", close);
+document.getElementById("overlay").addEventListener("click", (event) => {
+  if (event.target.id === "overlay") close();
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") close();
+});
+document.getElementById("search").addEventListener("input", (event) => {
+  query = event.target.value;
+  render();
+});
+document.getElementById("mode-cards").addEventListener("click", () => setMode("cards"));
+document.getElementById("mode-list").addEventListener("click", () => setMode("list"));
+function setMode(next){
+  mode = next;
+  const cards = document.getElementById("mode-cards");
+  const list = document.getElementById("mode-list");
+  cards.classList.toggle("active", mode === "cards");
+  list.classList.toggle("active", mode === "list");
+  cards.setAttribute("aria-pressed", String(mode === "cards"));
+  list.setAttribute("aria-pressed", String(mode === "list"));
+  render();
+}
+render();
+const params = new URLSearchParams(location.search);
+if (params.get("open")) open(params.get("open"));
+</script>
+</body>
+</html>
+

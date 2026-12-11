@@ -5,9 +5,20 @@ import { useState } from "react";
 
 import { buildTeamLogoUrl } from "@/lib/team-media";
 
+/** `#RRGGBB` → `rgba()`, with a neutral fallback for unexpected values. */
+function rgba(hex: string, alpha: number): string {
+  const clean = hex.replace("#", "");
+  if (!/^[0-9a-f]{6}$/i.test(clean)) {
+    return `rgba(148, 163, 184, ${alpha})`;
+  }
+  const value = Number.parseInt(clean, 16);
+  return `rgba(${(value >> 16) & 255}, ${(value >> 8) & 255}, ${value & 255}, ${alpha})`;
+}
+
 /**
- * Official white constructor logo. Falls back to a team-coloured initials
- * badge when the season/team has no F1 media asset.
+ * Official white constructor logo, set on a tile tinted with the team livery
+ * colour so every constructor reads instantly in the dark UI. Falls back to a
+ * team-coloured initials badge when the season/team has no F1 media asset.
  */
 export function TeamLogo({
   teamName,
@@ -25,6 +36,25 @@ export function TeamLogo({
   const [failed, setFailed] = useState(false);
   const url = buildTeamLogoUrl(seasonYear, teamName);
 
+  const padding = Math.max(2, Math.round(size * 0.12));
+  const width = Math.round(size * 1.55);
+  const tileClassName = `grid shrink-0 place-items-center border ${className}`;
+  const tileStyle = {
+    width,
+    height: size,
+    borderRadius: Math.round(size * 0.3),
+    borderColor: rgba(teamColorHex, 0.7),
+    backgroundImage: `linear-gradient(145deg, ${rgba(
+      teamColorHex,
+      0.45,
+    )}, ${rgba(teamColorHex, 0.12)})`,
+    boxShadow: `inset 0 1px 0 rgba(255,255,255,0.06), 0 0 14px ${rgba(
+      teamColorHex,
+      0.12,
+    )}`,
+    padding,
+  };
+
   if (!url || failed) {
     const initials = teamName
       .split(/\s+/)
@@ -35,13 +65,8 @@ export function TeamLogo({
     return (
       <span
         aria-hidden="true"
-        className={`grid shrink-0 place-items-center rounded-md border bg-surface font-mono font-extrabold text-textMain ${className}`}
-        style={{
-          width: Math.round(size * 1.45),
-          height: size,
-          borderColor: teamColorHex,
-          fontSize: Math.max(8, Math.round(size * 0.3)),
-        }}
+        className={`${tileClassName} font-mono font-extrabold text-textMain`}
+        style={{ ...tileStyle, fontSize: Math.max(8, Math.round(size * 0.3)) }}
       >
         {initials}
       </span>
@@ -49,15 +74,20 @@ export function TeamLogo({
   }
 
   return (
-    <Image
-      src={url}
-      alt=""
-      aria-hidden="true"
-      width={96}
-      height={48}
-      onError={() => setFailed(true)}
-      className={`shrink-0 object-contain ${className}`}
-      style={{ height: size, width: "auto", maxWidth: Math.round(size * 1.8) }}
-    />
+    <span aria-hidden="true" className={tileClassName} style={tileStyle}>
+      <Image
+        src={url}
+        alt=""
+        width={96}
+        height={48}
+        onError={() => setFailed(true)}
+        className="object-contain"
+        style={{
+          height: size - padding * 2,
+          width: "auto",
+          maxWidth: "100%",
+        }}
+      />
+    </span>
   );
 }

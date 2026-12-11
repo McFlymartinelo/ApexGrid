@@ -3,11 +3,13 @@ import { and, eq, lte, max } from "drizzle-orm";
 import { getDb } from "../db";
 import {
   constructorStandings,
+  driverSeasonStats,
   driverStandings,
   drivers,
   grandsPrix,
   seasons,
 } from "../db/schema";
+import { constructorMeta } from "../f1-metadata";
 import { fetchJolpica } from "../jolpica/client";
 import {
   normalizeConstructorStandings,
@@ -171,6 +173,41 @@ export async function syncStandings(
           wins: entry.wins,
           updatedAt: new Date(),
         });
+
+        // Mirror the season-to-date line into the career cache used by the
+        // driver card, so the current season never needs a Jolpica round-trip.
+        const team = constructorMeta(
+          entry.constructorId,
+          entry.constructorName ?? "Indépendant",
+        );
+        await tx
+          .insert(driverSeasonStats)
+          .values({
+            driverExternalId: entry.driverExternalId,
+            seasonYear,
+            constructorId: entry.constructorId ?? null,
+            teamName: team.name,
+            teamColorHex: team.color,
+            position: entry.position,
+            points: entry.points,
+            wins: entry.wins,
+            updatedAt: new Date(),
+          })
+          .onConflictDoUpdate({
+            target: [
+              driverSeasonStats.driverExternalId,
+              driverSeasonStats.seasonYear,
+            ],
+            set: {
+              constructorId: entry.constructorId ?? null,
+              teamName: team.name,
+              teamColorHex: team.color,
+              position: entry.position,
+              points: entry.points,
+              wins: entry.wins,
+              updatedAt: new Date(),
+            },
+          });
         driverCount += 1;
       }
     }

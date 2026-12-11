@@ -18,7 +18,10 @@ import {
 } from "@/components/live/use-live-stream";
 import { LocalTime } from "@/components/grid/local-time";
 import type { LiveEventPayload } from "@/lib/live/events";
-import type { LiveLeaderboardSnapshot } from "@/lib/live/view";
+import type {
+  LiveDriverView,
+  LiveLeaderboardSnapshot,
+} from "@/lib/live/view";
 
 const CONNECTION_META: Record<
   LiveConnectionState,
@@ -67,6 +70,149 @@ function eventLabel(event: LiveEventPayload): string {
     case "PODIUM_OVERTAKE":
       return `${event.code} entre dans le top 3 (P${event.position})`;
   }
+}
+
+const TYRE_STYLES: Record<
+  NonNullable<LiveDriverView["tyreCompound"]>,
+  { short: string; className: string }
+> = {
+  SOFT: { short: "S", className: "border-rose-400 text-rose-300" },
+  MEDIUM: { short: "M", className: "border-amber-400 text-amber-300" },
+  HARD: { short: "H", className: "border-slate-200 text-slate-100" },
+  INTERMEDIATE: { short: "I", className: "border-emerald-400 text-emerald-300" },
+  WET: { short: "W", className: "border-sky-400 text-sky-300" },
+};
+
+function TyreBadge({
+  compound,
+  age,
+}: {
+  compound: NonNullable<LiveDriverView["tyreCompound"]>;
+  age: number | null;
+}) {
+  const style = TYRE_STYLES[compound];
+  return (
+    <span
+      className={`grid h-5 w-5 shrink-0 place-items-center rounded-full border-2 font-mono text-[8px] font-extrabold ${style.className}`}
+      title={`${compound}${age === null ? "" : ` · ${age} tours`}`}
+    >
+      {style.short}
+    </span>
+  );
+}
+
+function pointOnTrack(progress: number): { x: number; y: number } {
+  const angle = progress * Math.PI * 2 - Math.PI / 2;
+  return {
+    x: 180 + 145 * Math.cos(angle),
+    y: 60 + 36 * Math.sin(angle),
+  };
+}
+
+function TrackMap({
+  drivers,
+  safetyCarDeployed,
+}: {
+  drivers: LiveDriverView[];
+  safetyCarDeployed: boolean;
+}) {
+  const visible = drivers
+    .flatMap((driver) =>
+      driver.trackProgress === null
+        ? []
+        : [{ driver, progress: driver.trackProgress }],
+    )
+    .slice(0, 12);
+
+  if (visible.length === 0) return null;
+
+  return (
+    <section className="rounded-2xl border border-borderSubtle bg-surface p-4">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="font-mono text-[11px] font-bold uppercase tracking-[0.12em] text-textMain">
+          Carte · positions
+        </h2>
+        <span className="font-mono text-[10px] text-textMuted">
+          {visible.length} en piste
+        </span>
+      </div>
+      <div className="relative mt-2 h-28 overflow-hidden rounded-xl border border-borderSubtle bg-[#0A0D13]">
+        <svg
+          viewBox="0 0 360 120"
+          className="h-full w-full"
+          role="img"
+          aria-label="Positions estimées des voitures sur le circuit"
+        >
+          <ellipse
+            cx="180"
+            cy="60"
+            rx="145"
+            ry="36"
+            fill="none"
+            stroke="#232A3B"
+            strokeWidth="9"
+          />
+          <ellipse
+            cx="180"
+            cy="60"
+            rx="145"
+            ry="36"
+            fill="none"
+            stroke="#E10600"
+            strokeWidth="2"
+            opacity="0.55"
+          />
+          {visible.map(({ driver, progress }) => {
+            const point = pointOnTrack(progress);
+            return (
+              <circle
+                key={driver.driverNumber}
+                cx={point.x}
+                cy={point.y}
+                r="4.5"
+                fill={driver.teamColorHex}
+                stroke="#0B0D12"
+                strokeWidth="1.5"
+              >
+                <title>{`${driver.code} · P${driver.position ?? "—"}`}</title>
+              </circle>
+            );
+          })}
+          {safetyCarDeployed && (
+            <g>
+              <circle cx="180" cy="24" r="5" fill="#FBBF24" />
+              <text
+                x="180"
+                y="15"
+                textAnchor="middle"
+                fill="#FBBF24"
+                fontSize="7"
+                fontFamily="monospace"
+                fontWeight="700"
+              >
+                SC
+              </text>
+            </g>
+          )}
+        </svg>
+        <div className="absolute inset-x-2 bottom-1 flex flex-wrap gap-x-2 gap-y-0.5">
+          {visible.slice(0, 8).map(({ driver }) => (
+            <span
+              key={driver.driverNumber}
+              className="flex items-center gap-1 font-mono text-[7px] text-textMuted"
+            >
+              <span
+                className="h-1.5 w-1.5 rounded-full"
+                style={{ backgroundColor: driver.teamColorHex }}
+                aria-hidden="true"
+              />
+              {driver.code}
+            </span>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
 }
 
 export function LiveLeaderboard({
@@ -256,8 +402,14 @@ export function LiveLeaderboard({
                   <span className="min-w-0 flex-1 truncate text-textMuted">
                     {driver.fullName}
                   </span>
+                  {driver.tyreCompound && (
+                    <TyreBadge
+                      compound={driver.tyreCompound}
+                      age={driver.tyreAge}
+                    />
+                  )}
                   <span className="shrink-0 font-mono text-[10px] text-textMuted">
-                    {driver.lapsCompleted ?? "—"} tr.
+                    {driver.interval ?? `${driver.lapsCompleted ?? "—"} tr.`}
                   </span>
                 </li>
               ))}
@@ -280,6 +432,13 @@ export function LiveLeaderboard({
               </div>
             )}
           </section>
+
+          {activeDrivers.some((driver) => driver.trackProgress !== null) && (
+            <TrackMap
+              drivers={activeDrivers}
+              safetyCarDeployed={snapshot.safetyCarDeployed === true}
+            />
+          )}
 
           <section className="rounded-2xl border border-borderSubtle bg-surface p-4">
             <div className="flex items-center justify-between gap-2">

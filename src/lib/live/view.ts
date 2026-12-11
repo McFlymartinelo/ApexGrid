@@ -48,6 +48,13 @@ export type LiveDriverView = {
   lapsCompleted: number | null;
   bestLapSec: number | null;
   retired: boolean;
+  /** V3 — optional live enrichment (replay-safe). */
+  gapToLeader: string | null;
+  interval: string | null;
+  tyreCompound: "SOFT" | "MEDIUM" | "HARD" | "INTERMEDIATE" | "WET" | null;
+  tyreAge: number | null;
+  /** 0–1 position along the track, used by the mini-map. */
+  trackProgress: number | null;
 };
 
 export type LiveLeaderboardSnapshot = {
@@ -302,6 +309,11 @@ export async function getLiveLeaderboardView(input: {
         lapsCompleted: driver.lapsCompleted,
         bestLapSec: driver.bestLapSec,
         retired: driver.retired,
+        gapToLeader: driver.gapToLeader ?? null,
+        interval: driver.interval ?? null,
+        tyreCompound: driver.tyreCompound ?? null,
+        tyreAge: driver.tyreAge ?? null,
+        trackProgress: driver.trackProgress ?? null,
       };
     });
 

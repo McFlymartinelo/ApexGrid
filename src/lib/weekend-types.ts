@@ -1,5 +1,6 @@
 import type {
   BetKey,
+  ExtraSessionType,
   PaddockDnfBucket,
   SessionStatus,
   SessionType,
@@ -8,6 +9,11 @@ import type { ClassificationCategory } from "./classification";
 import type { DraftPicks } from "./grid-picks";
 import type { JokerActionError, JokerType, JokerUiState } from "./jokers";
 import type { PredictionWriteReason } from "./prediction-write";
+import type { PracticeResultRowJson } from "./practice-types";
+import type {
+  CircuitBriefingView,
+  SessionAnalysisView,
+} from "./race-intelligence/types";
 import type {
   DriverOdds,
   PotentialScore,
@@ -135,6 +141,8 @@ export type WeekendSessionView = {
   canEdit: boolean;
   /** V2 Lot A — Paddock questions, RACE only. */
   paddock: WeekendPaddockView | null;
+  /** V3 — post-race OpenF1/Jolpica analysis, null when not enriched yet. */
+  analysis: SessionAnalysisView | null;
 };
 
 export type WeekendGrandPrix = {
@@ -147,6 +155,25 @@ export type WeekendGrandPrix = {
   timezone: string;
   startsAtUtc: string;
   endsAtUtc: string;
+};
+
+/** Read-only weekend session: free practice or sprint shootout. */
+export type WeekendExtraSessionView = {
+  type: ExtraSessionType;
+  startsAtUtc: string;
+  endsAtUtc: string;
+  /** Classification, null until the session has run and been synced. */
+  result: WeekendPracticeResultView | null;
+};
+
+export type WeekendPracticeResultView = {
+  sessionKey: number;
+  fetchedAtUtc: string;
+  rows: WeekendPracticeRow[];
+};
+
+export type WeekendPracticeRow = PracticeResultRowJson & {
+  headshotUrl: string | null;
 };
 
 export type WeekendJokerView = {
@@ -181,11 +208,17 @@ export type WeekendView = {
   totalRounds: number;
   drivers: WeekendDriver[];
   sessions: WeekendSessionView[];
+  /** Free practices and sprint shootout, shown as information only. */
+  extraSessions: WeekendExtraSessionView[];
   selectedSessionType: SessionType;
   /** Seasonal jokers of the viewer, with their state for the current GP. */
   jokers: WeekendJokerView[];
   /** Streak applying to this weekend's race. */
   streak: WeekendStreakView | null;
+  /** V3 — circuit profile built from the last editions (may be null). */
+  briefing: CircuitBriefingView | null;
+  /** V3 — surfaces the briefing even when the selected session is not RACE. */
+  circuitInsights: CircuitInsightsView;
 };
 
 export type SavePredictionInput = {

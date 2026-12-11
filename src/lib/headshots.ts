@@ -1,16 +1,20 @@
 /**
  * Driver headshot resolution.
  *
- * OpenF1 exposes `headshot_url`, but some entries point at a tiny generic
- * silhouette (e.g. a rookie without an official portrait). We therefore prefer
- * the official F1 media portrait — the full-body `front.webp` asset cropped on
- * the face by Cloudinary — and keep the OpenF1 URL only as a fallback.
+ * We prefer the OpenF1/F1 `1col` portrait (the wider bust used by the design
+ * mockup). Some OpenF1 entries point at a tiny generic silhouette (e.g. a
+ * rookie without an official portrait), so an unusable OpenF1 URL falls back to
+ * the official F1 `front.webp` asset cropped to a head-and-shoulders frame.
  */
 
 import { teamMediaSlug } from "./team-media";
 
 const F1_MEDIA_BASE = "https://media.formula1.com/image/upload";
-const F1_FACE_TRANSFORM = "c_thumb,w_200,h_200,g_face/q_auto";
+/**
+ * Head-and-shoulders crop (a bit wider than a face-only thumbnail) so the
+ * portraits keep the shoulders and race suit visible, as in the design mockup.
+ */
+const F1_FACE_TRANSFORM = "c_fill,w_400,h_400,g_north/q_auto";
 
 /** Real portraits are a few KB; the generic silhouette is ~700 bytes. */
 const MIN_USABLE_BYTES = 1_500;
@@ -116,15 +120,17 @@ async function resolveOne(
     (openF1Url ? assetSlugFromUrl(openF1Url) : null) ??
     deriveAssetSlug(candidate.fullName);
 
+  // Prefer the wider `1col` bust used by the mockup when it is a real image
+  // (the generic silhouette is well under MIN_USABLE_BYTES).
+  if (openF1Url && (await isUsableImage(openF1Url, options.fetchImpl))) {
+    return openF1Url;
+  }
+
   const officialUrl = assetSlug
     ? buildF1FaceUrl(options.seasonYear, candidate.teamName, assetSlug)
     : null;
   if (officialUrl && (await isUsableImage(officialUrl, options.fetchImpl))) {
     return officialUrl;
-  }
-
-  if (openF1Url && (await isUsableImage(openF1Url, options.fetchImpl))) {
-    return openF1Url;
   }
 
   return null;

@@ -11,13 +11,12 @@ import {
 import type {
   CalendarView,
   ConstructorStandingView,
-  DriverStandingView,
 } from "@/lib/calendar-types";
 
-import { DriverAvatar } from "@/components/ui/driver-avatar";
 import { TeamLogo } from "@/components/ui/team-logo";
 
 import { CalendarTimeline } from "./calendar-timeline";
+import { DriverCards } from "./driver-cards";
 
 type SeasonTab = "calendar" | "drivers" | "constructors";
 
@@ -53,70 +52,6 @@ function StandingsEmpty({
       <p className="mx-auto mt-1 max-w-sm text-[11px] leading-relaxed text-textMuted">
         {description}
       </p>
-    </section>
-  );
-}
-
-function DriverStandings({ rows }: { rows: DriverStandingView[] }) {
-  if (rows.length === 0) {
-    return (
-      <StandingsEmpty
-        title="Classement pilotes indisponible"
-        description="La synchronisation Jolpica alimentera ce classement après la première manche."
-      />
-    );
-  }
-
-  return (
-    <section className="overflow-hidden rounded-2xl border border-borderSubtle bg-surface">
-      <div className="flex items-center justify-between gap-2 border-b border-borderSubtle px-4 py-3">
-        <h2 className="flex items-center gap-2 text-sm font-extrabold text-textMain">
-          <Trophy className="h-4 w-4 text-amber-300" aria-hidden="true" />
-          Championnat pilotes
-        </h2>
-        <span className="font-mono text-[11px] text-textMuted">
-          {rows.length} pilotes
-        </span>
-      </div>
-      <ul className="divide-y divide-borderSubtle">
-        {rows.map((entry) => (
-          <li
-            key={entry.driverExternalId}
-            className="flex items-center gap-3 px-3.5 py-2.5"
-          >
-            <span className="w-6 shrink-0 text-right font-mono text-xs font-black text-textMuted">
-              {entry.position}
-            </span>
-            <DriverAvatar
-              code={entry.code}
-              headshotUrl={entry.headshotUrl}
-              teamColorHex={entry.teamColorHex}
-              size={32}
-            />
-            <span className="min-w-0 flex-1">
-              <span className="flex items-baseline gap-1.5">
-                <strong className="font-mono text-xs font-black text-textMain">
-                  {entry.code}
-                </strong>
-                <span className="truncate text-[11px] text-textMuted">
-                  {entry.fullName}
-                </span>
-              </span>
-              <span className="mt-0.5 block truncate text-[11px] text-textMuted">
-                {entry.teamName}
-              </span>
-            </span>
-            <span className="shrink-0 text-right">
-              <span className="block font-mono text-xs font-extrabold text-telemetry">
-                {formatPoints(entry.points)}
-              </span>
-              <span className="mt-0.5 block font-mono text-[11px] text-textMuted">
-                {entry.wins} victoire{entry.wins === 1 ? "" : "s"}
-              </span>
-            </span>
-          </li>
-        ))}
-      </ul>
     </section>
   );
 }
@@ -226,16 +161,15 @@ export function SeasonView({ view }: { view: CalendarView }) {
       {tab === "calendar" && <CalendarTimeline view={view} />}
 
       {tab === "drivers" && (
-        <div className="space-y-3">
-          <p className="rounded-xl border border-borderSubtle bg-surface px-3.5 py-2 text-[11px] text-textMuted">
-            Classement officiel après{" "}
-            {view.standings.round !== null
-              ? `la manche ${view.standings.round}`
-              : "la dernière manche"}
-            .
-          </p>
-          <DriverStandings rows={view.standings.drivers} />
-        </div>
+        <DriverCards
+          drivers={view.standings.drivers}
+          seasonYear={view.seasonYear}
+          round={view.standings.round}
+          seasonComplete={
+            view.standings.round !== null &&
+            view.standings.round >= view.totalRounds
+          }
+        />
       )}
 
       {tab === "constructors" && (

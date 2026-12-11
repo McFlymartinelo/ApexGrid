@@ -44,8 +44,8 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-async function throttle(): Promise<void> {
-  const wait = lastRequestAt + MIN_REQUEST_INTERVAL_MS - Date.now();
+async function throttle(minIntervalMs: number): Promise<void> {
+  const wait = lastRequestAt + minIntervalMs - Date.now();
   if (wait > 0) await sleep(wait);
   lastRequestAt = Date.now();
 }
@@ -70,7 +70,7 @@ function withDefaultLimit(path: string): string {
 export async function fetchJolpica<T>(
   path: string,
   schema: z.ZodType<T>,
-  options: { force?: boolean } = {},
+  options: { force?: boolean; minIntervalMs?: number } = {},
 ): Promise<T> {
   const url = `${BASE_URL.replace(/\/$/, "")}/${withDefaultLimit(
     path.replace(/^\//, ""),
@@ -86,7 +86,7 @@ export async function fetchJolpica<T>(
   let lastError: unknown;
 
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
-    await throttle();
+    await throttle(options.minIntervalMs ?? MIN_REQUEST_INTERVAL_MS);
     const controller = new AbortController();
     const timeout = setTimeout(
       () => controller.abort(),

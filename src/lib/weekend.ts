@@ -42,6 +42,7 @@ import { computeStreakBefore } from "./streak-service";
 import { streakMultiplierPct } from "./streak";
 import { lateSwapCloseAt } from "./late-swap";
 import { parseStoredResultPayload, type StoredResultPayload } from "./results/types";
+import { getCircuitBriefing, getSessionAnalysis } from "./race-intelligence/service";
 import {
   buildPaddockDistribution,
   canRevealPaddock,
@@ -52,11 +53,14 @@ import type {
   PaddockDistributionView,
   SessionScoreView,
   WeekendDriver,
+  WeekendExtraSessionView,
   WeekendJokerView,
   WeekendOfficialResultView,
+  WeekendPracticeRow,
   WeekendSessionView,
   WeekendView,
 } from "./weekend-types";
+import { parseExtraSessionsJson } from "./practice-types";
 
 const SESSION_ORDER: Record<SessionType, number> = {
   QUALIFYING: 0,
@@ -66,6 +70,35 @@ const SESSION_ORDER: Record<SessionType, number> = {
 
 function toIso(date: Date): string {
   return date.toISOString();
+}
+
+/**
+ * Reads the stored free-practice/shootout schedule and results. Invalid
+ * entries are dropped so a malformed JSON payload never breaks the page.
+ */
+export function parseWeekendExtraSessions(
+  value: unknown,
+  headshotByNumber: ReadonlyMap<number, string | null> = new Map(),
+): WeekendExtraSessionView[] {
+  return parseExtraSessionsJson(value).map((session) => ({
+    type: session.type,
+    startsAtUtc: session.startsAtUtc,
+    endsAtUtc: session.endsAtUtc,
+    result: session.result
+      ? {
+          ...session.result,
+          rows: session.result.rows.map(
+            (row): WeekendPracticeRow => ({
+              ...row,
+              headshotUrl:
+                row.driverNumber === null
+                  ? null
+                  : (headshotByNumber.get(row.driverNumber) ?? null),
+            }),
+          ),
+        }
+      : null,
+  }));
 }
 
 export function buildWeekendOfficialResultView(
@@ -331,6 +364,13 @@ export async function getWeekendView(
     isActive: driver.isActive,
   }));
 
+  const headshotByNumber = new Map<number, string | null>();
+  for (const driver of driverRows) {
+    if (driver.number !== null) {
+      headshotByNumber.set(driver.number, driver.headshotUrl);
+    }
+  }
+
   const oddsRows = await db
     .select({
       sessionId: driverOdds.sessionId,
@@ -446,6 +486,14 @@ export async function getWeekendView(
     sortedSessions.find((row) => row.type === "RACE")?.type ??
     sortedSessions[0]!.type;
 
+  // V3 — one enriched-session read per page load, never per session.
+  const [briefing, analysis] = await Promise.all([
+    getCircuitBriefing(grandPrix.circuitExternalId),
+    getSessionAnalysis(
+      sortedSessions.find((row) => row.type === selectedSessionType)!.id,
+    ),
+  ]);
+
   const sessionViews: WeekendSessionView[] = sortedSessions.map((row) => {
     const liveEnabled = row.openf1SessionKey !== null;
     const effectiveStatus = getEffectiveStatus(
@@ -556,6 +604,7 @@ export async function getWeekendView(
               insights: circuitInsightsView,
             }
           : null,
+      analysis: row.type === selectedSessionType ? analysis : null,
     };
   });
 
@@ -655,8 +704,14 @@ export async function getWeekendView(
     totalRounds: gpRows.length,
     drivers: weekendDrivers,
     sessions: sessionViews,
+    extraSessions: parseWeekendExtraSessions(
+      grandPrix.extraSessionsJson,
+      headshotByNumber,
+    ),
     selectedSessionType,
     jokers,
     streak,
+    briefing,
+    circuitInsights: circuitInsightsView,
   };
 }

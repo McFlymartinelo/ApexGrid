@@ -134,6 +134,33 @@ export const SESSION_LABELS: Record<SessionType, string> = {
   RACE: "Course Principale",
 };
 
+/**
+ * Sessions that are part of the weekend but never open for predictions:
+ * free practices and the sprint shootout. They are displayed as read-only
+ * information in the weekend schedule.
+ */
+export const EXTRA_SESSION_TYPES = [
+  "FP1",
+  "FP2",
+  "FP3",
+  "SPRINT_QUALIFYING",
+] as const;
+export type ExtraSessionType = (typeof EXTRA_SESSION_TYPES)[number];
+
+export const EXTRA_SESSION_LABELS: Record<ExtraSessionType, string> = {
+  FP1: "Essais libres 1",
+  FP2: "Essais libres 2",
+  FP3: "Essais libres 3",
+  SPRINT_QUALIFYING: "Qualifications sprint",
+};
+
+export const EXTRA_SESSION_SHORT_LABELS: Record<ExtraSessionType, string> = {
+  FP1: "EL1",
+  FP2: "EL2",
+  FP3: "EL3",
+  SPRINT_QUALIFYING: "QS",
+};
+
 /** User-facing lock rule and pole reference (§2.2). */
 export const SESSION_RULES: Record<
   SessionType,

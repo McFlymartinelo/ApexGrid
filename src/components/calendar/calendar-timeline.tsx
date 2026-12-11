@@ -13,9 +13,10 @@ import { Countdown } from "@/components/grid/countdown";
 import { LocalTime } from "@/components/grid/local-time";
 import { STATUS_DOT_CLASSES, StatusBadge } from "@/components/grid/status-badge";
 import { DriverAvatar } from "@/components/ui/driver-avatar";
+import { CountryFlag } from "@/components/ui/country-flag";
 import type { CalendarGrandPrixView, CalendarView } from "@/lib/calendar-types";
 import { circuitMediaFor } from "@/lib/circuit-media";
-import { countryFlag } from "@/lib/country-flags";
+import { countryIso } from "@/lib/country-flags";
 
 import { CircuitMap } from "./circuit-map";
 
@@ -115,9 +116,11 @@ function GrandPrixCard({
 
         <div className="absolute inset-x-0 bottom-0 p-3">
           <p className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.12em] text-textMuted">
-            <span className="text-sm leading-none" aria-hidden="true">
-              {countryFlag(grandPrix.country)}
-            </span>
+            <CountryFlag
+              iso={countryIso(grandPrix.country)}
+              label={grandPrix.country}
+              size={18}
+            />
             {grandPrix.country} · Manche {grandPrix.round}
           </p>
           <h3 className="mt-0.5 text-base font-extrabold text-white sm:text-lg">

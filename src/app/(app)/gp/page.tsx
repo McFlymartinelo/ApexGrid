@@ -20,15 +20,24 @@ import { BreakdownPanel } from "@/components/grid/breakdown-panel";
 import { betMetaFor, oddForBet } from "@/components/grid/bet-meta";
 import { Countdown } from "@/components/grid/countdown";
 import { LocalTime } from "@/components/grid/local-time";
+import { PracticeSessionPanel } from "@/components/grid/practice-session-panel";
 import { SessionResultReveal } from "@/components/grid/session-result-reveal";
 import { StatusBadge } from "@/components/grid/status-badge";
 import { WeekendSessionRail } from "@/components/grid/weekend-session-rail";
+import { CircuitBriefing } from "@/components/race-intelligence/circuit-briefing";
+import { SessionAnalysis } from "@/components/race-intelligence/session-analysis";
 import { DriverAvatar } from "@/components/ui/driver-avatar";
+import { CountryFlag } from "@/components/ui/country-flag";
 import { PageHeader } from "@/components/ui/page-header";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { circuitMediaFor } from "@/lib/circuit-media";
-import { countryFlag } from "@/lib/country-flags";
-import { SESSION_RULES, type SessionStatus } from "@/lib/domain";
+import { countryIso } from "@/lib/country-flags";
+import {
+  EXTRA_SESSION_TYPES,
+  SESSION_RULES,
+  type ExtraSessionType,
+  type SessionStatus,
+} from "@/lib/domain";
 import { devToolsEnabled } from "@/lib/flags";
 import { PODIUM_SLOTS, POINTS_SLOTS } from "@/lib/grid-picks";
 import { signedDelta } from "@/lib/results/adjustments";
@@ -39,7 +48,11 @@ export const metadata: Metadata = { title: "Week-end GP" };
 export const dynamic = "force-dynamic";
 
 type PageProps = {
-  searchParams: Promise<{ session?: string | string[]; gp?: string | string[] }>;
+  searchParams: Promise<{
+    session?: string | string[];
+    gp?: string | string[];
+    practice?: string | string[];
+  }>;
 };
 
 function HeroStat({ label, children }: { label: string; children: ReactNode }) {
@@ -100,6 +113,9 @@ export default async function GrandPrixPage({ searchParams }: PageProps) {
     ? params.session[0]
     : params.session;
   const requestedGp = Array.isArray(params.gp) ? params.gp[0] : params.gp;
+  const requestedPractice = Array.isArray(params.practice)
+    ? params.practice[0]
+    : params.practice;
 
   const view = await getWeekendView(
     user.id,
@@ -137,6 +153,16 @@ export default async function GrandPrixPage({ searchParams }: PageProps) {
     view.sessions[0]!;
   const raceSession =
     view.sessions.find((item) => item.type === "RACE") ?? session;
+
+  const selectedPractice =
+    requestedPractice &&
+    (EXTRA_SESSION_TYPES as readonly string[]).includes(requestedPractice)
+      ? (requestedPractice as ExtraSessionType)
+      : null;
+  const practiceSession = selectedPractice
+    ? (view.extraSessions.find((item) => item.type === selectedPractice) ??
+      null)
+    : null;
 
   const gpQuery = `gp=${view.grandPrix.id}`;
 
@@ -228,9 +254,11 @@ export default async function GrandPrixPage({ searchParams }: PageProps) {
 
           <div className="absolute inset-x-0 bottom-0 p-4">
             <p className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.12em] text-textMuted">
-              <span className="text-sm leading-none" aria-hidden="true">
-                {countryFlag(view.grandPrix.country)}
-              </span>
+              <CountryFlag
+                iso={countryIso(view.grandPrix.country)}
+                label={view.grandPrix.country}
+                size={18}
+              />
               {view.grandPrix.country} · Manche {view.grandPrix.round} /{" "}
               {view.totalRounds}
             </p>
@@ -298,11 +326,20 @@ export default async function GrandPrixPage({ searchParams }: PageProps) {
       )}
 
       <div className="space-y-3">
+        <CircuitBriefing
+          briefing={view.briefing}
+          insights={view.circuitInsights}
+        />
+
         <WeekendSessionRail
           sessions={view.sessions}
+          extraSessions={view.extraSessions}
           selectedType={session.type}
+          selectedPractice={selectedPractice}
           grandPrixId={view.grandPrix.id}
         />
+
+        {practiceSession && <PracticeSessionPanel extra={practiceSession} />}
 
         {/* Session state: countdown before the lock, result status after. */}
         <section className="rounded-2xl border border-borderSubtle bg-surface p-4">
@@ -494,6 +531,10 @@ export default async function GrandPrixPage({ searchParams }: PageProps) {
               </details>
             )}
           </section>
+        )}
+
+        {session.analysis && (
+          <SessionAnalysis analysis={session.analysis} />
         )}
 
         {/* Grid summary: podium picks with portraits, then the rest compactly. */}
