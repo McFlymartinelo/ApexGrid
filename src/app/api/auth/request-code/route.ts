@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 
 import { createSendOtp } from "@/lib/auth/brevo";
+import { EMAIL_MAX_LENGTH } from "@/lib/auth/constants";
 import { createDrizzleRateLimiter } from "@/lib/auth/rate-limit";
 import { createAuthRepository } from "@/lib/auth/repository";
 import { otpSecret } from "@/lib/auth/secrets";
@@ -11,12 +12,13 @@ import {
   ensureSameOrigin,
   handleApiError,
   invalidInput,
+  noStoreJson,
   parseBody,
 } from "@/lib/http/api";
-import { getClientIp } from "@/lib/http/client-ip";
+import { getClientIp, trustedProxyHeaders } from "@/lib/http/client-ip";
 
 const bodySchema = z.object({
-  email: z.string().trim().toLowerCase().email(),
+  email: z.string().trim().toLowerCase().email().max(EMAIL_MAX_LENGTH),
 });
 
 export async function POST(request: Request): Promise<NextResponse> {
@@ -36,11 +38,14 @@ export async function POST(request: Request): Promise<NextResponse> {
         now: new Date(),
         otpSecret: otpSecret(),
       },
-      { email: body.email, ip: getClientIp(request.headers) },
+      {
+        email: body.email,
+        ip: getClientIp(request.headers, trustedProxyHeaders()),
+      },
     );
 
     // Identical response whether the account exists or not.
-    return NextResponse.json({ ok: true }, { status: 202 });
+    return noStoreJson({ ok: true }, { status: 202 });
   } catch (error) {
     return handleApiError(error);
   }

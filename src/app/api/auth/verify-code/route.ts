@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
+import { EMAIL_MAX_LENGTH } from "@/lib/auth/constants";
 import { createDrizzleRateLimiter } from "@/lib/auth/rate-limit";
 import { createAuthRepository } from "@/lib/auth/repository";
 import {
@@ -16,13 +17,14 @@ import {
   ensureSameOrigin,
   handleApiError,
   invalidInput,
+  noStoreJson,
   parseBody,
 } from "@/lib/http/api";
-import { getClientIp } from "@/lib/http/client-ip";
+import { getClientIp, trustedProxyHeaders } from "@/lib/http/client-ip";
 import { serverEnv } from "@/lib/env";
 
 const bodySchema = z.object({
-  email: z.string().trim().toLowerCase().email(),
+  email: z.string().trim().toLowerCase().email().max(EMAIL_MAX_LENGTH),
   code: z.string().regex(/^\d{6}$/),
 });
 
@@ -43,7 +45,11 @@ export async function POST(request: Request): Promise<NextResponse> {
         now,
         otpSecret: otpSecret(),
       },
-      { email: body.email, code: body.code, ip: getClientIp(request.headers) },
+      {
+        email: body.email,
+        code: body.code,
+        ip: getClientIp(request.headers, trustedProxyHeaders()),
+      },
     );
 
     const secret = sessionSecret();
@@ -54,7 +60,7 @@ export async function POST(request: Request): Promise<NextResponse> {
         secret,
         now,
       });
-      const response = NextResponse.json({ status: "session" });
+      const response = noStoreJson({ status: "session" });
       response.cookies.set(
         SESSION_COOKIE_NAME,
         token,
@@ -68,7 +74,7 @@ export async function POST(request: Request): Promise<NextResponse> {
       secret,
       now,
     });
-    return NextResponse.json({ status: "signup", ticket });
+    return noStoreJson({ status: "signup", ticket });
   } catch (error) {
     return handleApiError(error);
   }

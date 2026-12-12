@@ -146,6 +146,7 @@ Variables indispensables dans `.env` :
 | Variable | Rôle |
 |---|---|
 | `APP_URL` | origine HTTPS publique, sans slash final (cookie `Secure`, CSRF, manifest) |
+| `TRUST_PROXY_HEADERS` | `1` uniquement si un proxy de confiance écrase `X-Forwarded-For` ; sinon seul `CF-Connecting-IP` est utilisé (défaut `0` en prod) |
 | `DATABASE_URL` | remplacée par Compose vers le service `db` |
 | `SESSION_SECRET` | ≥ 32 octets, signature des sessions JWT |
 | `OTP_HMAC_SECRET` | ≥ 32 octets, HMAC des codes OTP (valeur différente) |
@@ -191,6 +192,61 @@ docker compose exec app node dist/practice.cjs --round=23 --force  # rafraîchir
 Compter ≈ 40 s par Grand Prix (limite OpenF1 de 3 req/s). Redispatcher
 `worker` après un déploiement suffit aussi : il rattrape les manques tout seul.
 
+### Simuler un week-end de démonstration
+
+Pour faire tester un GP complet à des amis hors week-end réel (saison terminée
+ou entre deux manches), `demo:weekend` crée un faux Grand Prix `demo:weekend`
+avec Qualifications, Sprint et Course ouvertes, les cotes de tous les pilotes
+actifs et le duel Paddock. Il ne touche pas au calendrier Jolpica : le worker
+ignore ses résultats et la synchronisation quotidienne ne le supprime pas.
+
+```bash
+docker compose exec app node dist/weekend-demo.cjs            # créer / réinitialiser
+docker compose exec app node dist/weekend-demo.cjs --lock     # verrouiller, révéler les grilles
+docker compose exec app node dist/weekend-demo.cjs --result   # résultat plausible + scores PROVISIONAL
+docker compose exec app node dist/weekend-demo.cjs --final    # figer en FINAL
+docker compose exec app node dist/weekend-demo.cjs --cleanup  # supprimer le week-end de démo
+```
+
+Le script affiche le lien direct `/gp?gp=<id>&session=RACE` à partager. Sans
+`?gp=`, la page choisit le prochain GP du calendrier : en pleine saison, il faut
+donc partager le lien affiché. La commande sans option supprime et recrée le
+week-end (les grilles précédentes sont perdues). `--lock`, `--result` et
+`--final` avancent le week-end sans attendre l'horloge : les amis déposent leurs
+grilles, puis tu déroules les étapes depuis le serveur. En local,
+`npm run demo:weekend` fonctionne de la même façon. Le script n'expose aucune
+route HTTP et ne touche qu'au GP `demo:weekend` : il faut simplement un accès au
+conteneur.
+
+### Mini saison de démonstration
+
+Pour faire jouer un mini championnat de 3 manches à plusieurs (saison `2099`,
+jamais activée), `demo:season` copie les pilotes et classements de la saison
+active, ajoute les jokers des comptes existants et publie toutes les cotes.
+Les liens affichés ouvrent chaque manche directement avec `?gp=` et la vue
+d'ensemble avec `/calendar?season=2099` ; le calendrier réel et le worker ne
+sont pas modifiés.
+
+```bash
+npm run demo:season                            # créer / réinitialiser les 3 manches
+npm run demo:season -- --lock                  # verrouiller, révéler les grilles
+npm run demo:season -- --lock --round=2        # une seule manche
+npm run demo:season -- --result --round=2      # résultat plausible + scores PROVISIONAL
+npm run demo:season -- --final                 # figer en FINAL
+npm run demo:season -- --cleanup               # supprimer la mini saison
+```
+
+En production :
+
+```bash
+docker compose exec app node dist/season-demo.cjs
+docker compose exec app node dist/season-demo.cjs --result --round=1
+```
+
+La commande sans option supprime et recrée la mini saison (les grilles
+précédentes sont perdues). Recréer la mini saison réinitialise aussi les
+jokers de ses participants.
+
 **Reverse proxy** : terminer TLS devant `app`, transmettre `Host` et
 `X-Forwarded-Proto`, et ne pas publier le port PostgreSQL en production
 (retirer `ports` du service `db`). Le service worker, l'installation PWA et
@@ -233,6 +289,9 @@ navigateur, puis recharger.
 | `npm run db:seed` | Seed de développement (`--reset` pour recréer) |
 | `npm run db:sync` | Synchronise le calendrier et les pilotes Jolpica |
 | `npm run db:studio` | Drizzle Studio |
+| `npm run demo:live-replay` | Rejoue une course live de démonstration (dev) |
+| `npm run demo:weekend` | Crée / pilote un week-end de démonstration (prod incluse) |
+| `npm run demo:season` | Crée / pilote la mini saison de démonstration (prod incluse) |
 | `npm run build:runtime` | Bundle migrate + worker (utilisé par Docker) |
 
 ## Arborescence

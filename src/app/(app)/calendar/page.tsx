@@ -11,7 +11,7 @@ export const metadata: Metadata = { title: "Saison" };
 export const dynamic = "force-dynamic";
 
 type PageProps = {
-  searchParams: Promise<{ driver?: string | string[] }>;
+  searchParams: Promise<{ driver?: string | string[]; season?: string | string[] }>;
 };
 
 export default async function CalendarPage({ searchParams }: PageProps) {
@@ -22,9 +22,18 @@ export default async function CalendarPage({ searchParams }: PageProps) {
   const requestedDriver = Array.isArray(params.driver)
     ? params.driver[0]
     : params.driver;
+  const requestedSeason = Array.isArray(params.season)
+    ? params.season[0]
+    : params.season;
 
   const [view, appearance] = await Promise.all([
-    getCalendarView(user.id),
+    getCalendarView(
+      user.id,
+      new Date(),
+      requestedSeason && /^\d{4}$/.test(requestedSeason)
+        ? Number(requestedSeason)
+        : undefined,
+    ),
     getProfileAppearance(user.id),
   ]);
 

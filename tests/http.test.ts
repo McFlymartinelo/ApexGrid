@@ -5,7 +5,8 @@ import {
   getRetryAfterSeconds,
   getWindowStart,
 } from "@/lib/auth/rate-limit";
-import { getClientIp } from "@/lib/http/client-ip";
+import { invalidInput, noStoreJson } from "@/lib/http/api";
+import { getClientIp, trustedProxyHeaders } from "@/lib/http/client-ip";
 import {
   isAllowedOrigin,
   isRequestOriginAllowed,
@@ -94,11 +95,43 @@ describe("getClientIp", () => {
     expect(getClientIp(forwarded)).toBe("203.0.113.12");
   });
 
-  it("falls back to unknown", () => {
+  it("ignores spoofable headers unless the proxy is trusted", () => {
+    const headers = new Headers({
+      "x-real-ip": "203.0.113.11",
+      "x-forwarded-for": "203.0.113.12",
+      "cf-connecting-ip": "203.0.113.10",
+    });
+    expect(getClientIp(headers, false)).toBe("203.0.113.10");
+    expect(
+      getClientIp(new Headers({ "x-real-ip": "203.0.113.11" }), false),
+    ).toBe("unknown");
+  });
+
+  it("falls back to unknown for missing or invalid values", () => {
     expect(getClientIp(new Headers())).toBe("unknown");
     expect(
       getClientIp(new Headers({ "cf-connecting-ip": "x".repeat(100) })),
     ).toBe("unknown");
+    expect(getClientIp(new Headers({ "x-real-ip": "not-an-ip" }))).toBe(
+      "unknown",
+    );
+  });
+
+  it("defaults proxy trust to the deployment environment", () => {
+    expect(trustedProxyHeaders({ NODE_ENV: "development" })).toBe(true);
+    expect(trustedProxyHeaders({ NODE_ENV: "production" })).toBe(false);
+    expect(
+      trustedProxyHeaders({ NODE_ENV: "production", TRUST_PROXY_HEADERS: "1" }),
+    ).toBe(true);
+  });
+});
+
+describe("no-store JSON responses", () => {
+  it("marks auth and error responses as non-cacheable", () => {
+    expect(noStoreJson({ ok: true }).headers.get("Cache-Control")).toBe(
+      "no-store",
+    );
+    expect(invalidInput().headers.get("Cache-Control")).toBe("no-store");
   });
 });
 

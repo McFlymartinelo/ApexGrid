@@ -63,20 +63,37 @@ function toIso(date: Date): string {
 export async function getCalendarView(
   viewerId: string,
   now: Date = new Date(),
+  seasonYear?: number,
 ): Promise<CalendarView | null> {
   const db = getDb();
 
-  const [activeSeason] = await db
-    .select()
-    .from(seasons)
-    .where(eq(seasons.isActive, true))
-    .limit(1);
+  let season: typeof seasons.$inferSelect | undefined;
 
-  const season =
-    activeSeason ??
-    (
-      await db.select().from(seasons).orderBy(desc(seasons.year)).limit(1)
+  // `?season=2099` opens the demo championship; unknown years fall back to
+  // the active season.
+  if (seasonYear !== undefined) {
+    season = (
+      await db
+        .select()
+        .from(seasons)
+        .where(eq(seasons.year, seasonYear))
+        .limit(1)
     )[0];
+  }
+
+  if (!season) {
+    const [activeSeason] = await db
+      .select()
+      .from(seasons)
+      .where(eq(seasons.isActive, true))
+      .limit(1);
+
+    season =
+      activeSeason ??
+      (
+        await db.select().from(seasons).orderBy(desc(seasons.year)).limit(1)
+      )[0];
+  }
 
   if (!season) return null;
 

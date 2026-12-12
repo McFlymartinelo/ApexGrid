@@ -14,3 +14,6 @@ export const SIGNUP_AUDIENCE = "signup";
 
 export const DISPLAY_NAME_MIN_LENGTH = 2;
 export const DISPLAY_NAME_MAX_LENGTH = 32;
+
+/** RFC 5321 upper bound, also keeps OTP rate-limit keys bounded. */
+export const EMAIL_MAX_LENGTH = 254;

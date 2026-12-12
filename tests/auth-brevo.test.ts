@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { createSendOtp } from "@/lib/auth/brevo";
+import { createSendOtp, maskEmail } from "@/lib/auth/brevo";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -74,6 +74,8 @@ describe("createSendOtp — Brevo (§5)", () => {
 
     expect(info).toHaveBeenCalledTimes(1);
     expect(info.mock.calls[0]?.[0]).toContain("123456");
+    expect(info.mock.calls[0]?.[0]).not.toContain("florian@example.com");
+    expect(maskEmail("florian@example.com")).toBe("f***@example.com");
   });
 
   it("rejects a missing sender email when a key is configured", () => {

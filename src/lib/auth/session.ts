@@ -1,6 +1,7 @@
 import { SignJWT, jwtVerify } from "jose";
 
 import {
+  EMAIL_MAX_LENGTH,
   SESSION_AUDIENCE,
   SESSION_COOKIE_NAME,
   SESSION_ISSUER,
@@ -94,7 +95,11 @@ export async function verifySignupTicket(
       audience: SIGNUP_AUDIENCE,
       currentDate: now,
     });
-    if (typeof payload.email !== "string" || payload.email.length === 0) {
+    if (
+      typeof payload.email !== "string" ||
+      payload.email.length === 0 ||
+      payload.email.length > EMAIL_MAX_LENGTH
+    ) {
       return null;
     }
     return { email: payload.email };

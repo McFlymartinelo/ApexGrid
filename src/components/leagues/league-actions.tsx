@@ -38,6 +38,7 @@ export function LeagueActions() {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [code, setCode] = useState("");
+  const [showCreateForm, setShowCreateForm] = useState(false);
   const [busy, setBusy] = useState<"create" | "join" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<ToastMessage | null>(null);
@@ -48,6 +49,9 @@ export function LeagueActions() {
       if (busy) return;
       setOpen(false);
       setError(null);
+      setName("");
+      setCode("");
+      setShowCreateForm(false);
     };
   }, [busy]);
 
@@ -125,6 +129,9 @@ export function LeagueActions() {
         onClick={() => {
           setOpen(true);
           setError(null);
+          setName("");
+          setCode("");
+          setShowCreateForm(false);
         }}
         className="flex min-h-touch shrink-0 items-center gap-1.5 rounded-xl bg-racingRed px-3.5 text-xs font-extrabold text-white shadow-lg shadow-racingRed/20 transition hover:bg-[#c00500]"
       >
@@ -162,43 +169,8 @@ export function LeagueActions() {
             </div>
 
             <form
-              onSubmit={handleCreate}
-              className="mt-4 space-y-2.5 rounded-2xl border border-borderSubtle bg-bgMain p-3.5"
-            >
-              <label
-                htmlFor="league-name"
-                className="flex items-center gap-2 text-xs font-bold text-textMain"
-              >
-                <Users className="h-4 w-4 text-telemetry" aria-hidden="true" />
-                Créer une ligue
-              </label>
-              <input
-                id="league-name"
-                type="text"
-                autoFocus
-                required
-                minLength={2}
-                maxLength={48}
-                value={name}
-                onChange={(event) => setName(event.target.value)}
-                placeholder="Ex : Paddock Yvelines"
-                className="min-h-touch w-full rounded-xl border border-borderSubtle bg-surface px-3 text-xs text-textMain placeholder:text-textMuted focus:border-racingRed focus:outline-none"
-              />
-              <button
-                type="submit"
-                disabled={busy !== null || name.trim().length < 2}
-                className="flex min-h-touch w-full items-center justify-center gap-2 rounded-xl bg-racingRed text-xs font-extrabold text-white transition hover:bg-[#c00500] disabled:opacity-50"
-              >
-                {busy === "create" && (
-                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                )}
-                Créer la ligue
-              </button>
-            </form>
-
-            <form
               onSubmit={handleJoin}
-              className="mt-3 space-y-2.5 rounded-2xl border border-borderSubtle bg-bgMain p-3.5"
+              className="mt-4 space-y-2.5 rounded-2xl border border-borderSubtle bg-bgMain p-3.5"
             >
               <label
                 htmlFor="league-code"
@@ -212,6 +184,7 @@ export function LeagueActions() {
                 type="text"
                 maxLength={8}
                 autoComplete="off"
+                autoFocus
                 value={code}
                 onChange={(event) => setCode(normalizeCode(event.target.value))}
                 placeholder="Ex : TRP26F1A"
@@ -228,6 +201,69 @@ export function LeagueActions() {
                 Rejoindre la ligue
               </button>
             </form>
+
+            <div className="mt-3 space-y-2.5 rounded-2xl border border-borderSubtle bg-bgMain p-3.5">
+              {showCreateForm ? (
+                <form onSubmit={handleCreate} className="space-y-2.5">
+                  <label
+                    htmlFor="league-name"
+                    className="flex items-center gap-2 text-xs font-bold text-textMain"
+                  >
+                    <Users className="h-4 w-4 text-telemetry" aria-hidden="true" />
+                    Nom de la nouvelle ligue
+                  </label>
+                  <input
+                    id="league-name"
+                    type="text"
+                    autoFocus
+                    required
+                    minLength={2}
+                    maxLength={48}
+                    value={name}
+                    onChange={(event) => setName(event.target.value)}
+                    placeholder="Ex : Paddock Yvelines"
+                    className="min-h-touch w-full rounded-xl border border-borderSubtle bg-surface px-3 text-xs text-textMain placeholder:text-textMuted focus:border-racingRed focus:outline-none"
+                  />
+                  <div className="flex gap-2">
+                    <button
+                      type="submit"
+                      disabled={busy !== null || name.trim().length < 2}
+                      className="flex min-h-touch flex-1 items-center justify-center gap-2 rounded-xl bg-racingRed text-xs font-extrabold text-white transition hover:bg-[#c00500] disabled:opacity-50"
+                    >
+                      {busy === "create" && (
+                        <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                      )}
+                      Créer la ligue
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowCreateForm(false);
+                        setName("");
+                        setError(null);
+                      }}
+                      disabled={busy !== null}
+                      className="min-h-touch rounded-xl border border-borderSubtle bg-surface px-3 text-xs font-bold text-textMuted transition hover:text-textMain disabled:opacity-50"
+                    >
+                      Annuler
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setError(null);
+                    setShowCreateForm(true);
+                  }}
+                  disabled={busy !== null}
+                  className="flex min-h-touch w-full items-center justify-center gap-2 rounded-xl bg-racingRed text-xs font-extrabold text-white transition hover:bg-[#c00500] disabled:opacity-50"
+                >
+                  <Plus className="h-4 w-4" aria-hidden="true" />
+                  Créer une ligue
+                </button>
+              )}
+            </div>
 
             {error && (
               <div

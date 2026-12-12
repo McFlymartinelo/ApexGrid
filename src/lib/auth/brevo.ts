@@ -3,6 +3,13 @@ import { OTP_MAX_ATTEMPTS, OTP_TTL_SECONDS } from "./constants";
 
 const OTP_TTL_MINUTES = Math.round(OTP_TTL_SECONDS / 60);
 
+/** Development logs show enough to identify the account, never the full address. */
+export function maskEmail(email: string): string {
+  const at = email.indexOf("@");
+  if (at <= 0) return "***";
+  return `${email.slice(0, 1)}***@${email.slice(at + 1)}`;
+}
+
 type BrevoConfig = {
   apiKey: string;
   senderEmail: string;
@@ -88,7 +95,7 @@ export function createSendOtp(env: NodeJS.ProcessEnv = process.env): SendOtp {
     }
     return async ({ email, code }) => {
       // Dev-only: allows local testing without an e-mail provider.
-      console.info(`[auth][dev] OTP for ${email}: ${code}`);
+      console.info(`[auth][dev] OTP for ${maskEmail(email)}: ${code}`);
     };
   }
 

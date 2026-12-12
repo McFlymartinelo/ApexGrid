@@ -17,9 +17,10 @@ import {
   ensureSameOrigin,
   handleApiError,
   invalidInput,
+  noStoreJson,
   parseBody,
 } from "@/lib/http/api";
-import { getClientIp } from "@/lib/http/client-ip";
+import { getClientIp, trustedProxyHeaders } from "@/lib/http/client-ip";
 
 const bodySchema = z.object({
   ticket: z.string().min(20).max(4096),
@@ -51,7 +52,7 @@ export async function POST(request: Request): Promise<NextResponse> {
       {
         email: ticket.email,
         displayName: body.displayName,
-        ip: getClientIp(request.headers),
+        ip: getClientIp(request.headers, trustedProxyHeaders()),
       },
     );
 
@@ -60,7 +61,7 @@ export async function POST(request: Request): Promise<NextResponse> {
       secret,
       now,
     });
-    const response = NextResponse.json({ status: "session" });
+    const response = noStoreJson({ status: "session" });
     response.cookies.set(
       SESSION_COOKIE_NAME,
       token,

@@ -223,17 +223,41 @@ export async function getWeekendView(
 ): Promise<WeekendView | null> {
   const db = getDb();
 
-  const [activeSeason] = await db
-    .select()
-    .from(seasons)
-    .where(eq(seasons.isActive, true))
-    .limit(1);
+  let season: typeof seasons.$inferSelect | undefined;
 
-  const season =
-    activeSeason ??
-    (
-      await db.select().from(seasons).orderBy(desc(seasons.year)).limit(1)
-    )[0];
+  // An explicit ?gp= can point at a demo season: use that Grand Prix's own
+  // season so shared links keep working even though it is not the active one.
+  if (grandPrixId) {
+    const [requestedGp] = await db
+      .select({ seasonId: grandsPrix.seasonId })
+      .from(grandsPrix)
+      .where(eq(grandsPrix.id, grandPrixId))
+      .limit(1);
+
+    if (requestedGp) {
+      season = (
+        await db
+          .select()
+          .from(seasons)
+          .where(eq(seasons.id, requestedGp.seasonId))
+          .limit(1)
+      )[0];
+    }
+  }
+
+  if (!season) {
+    const [activeSeason] = await db
+      .select()
+      .from(seasons)
+      .where(eq(seasons.isActive, true))
+      .limit(1);
+
+    season =
+      activeSeason ??
+      (
+        await db.select().from(seasons).orderBy(desc(seasons.year)).limit(1)
+      )[0];
+  }
 
   if (!season) return null;
 

@@ -5,12 +5,22 @@ import { AuthError } from "../auth/types";
 import { serverEnv } from "../env";
 import { isRequestOriginAllowed } from "./origin";
 
+/**
+ * Authentication responses carry codes, tickets and session cookies: they
+ * must never be stored by a browser or an intermediary cache.
+ */
+export function noStoreJson(body: unknown, init?: ResponseInit): NextResponse {
+  const headers = new Headers(init?.headers);
+  headers.set("Cache-Control", "no-store");
+  return NextResponse.json(body, { ...init, headers });
+}
+
 export function invalidInput(): NextResponse {
-  return NextResponse.json({ error: "INVALID_INPUT" }, { status: 400 });
+  return noStoreJson({ error: "INVALID_INPUT" }, { status: 400 });
 }
 
 export function forbiddenOrigin(): NextResponse {
-  return NextResponse.json({ error: "FORBIDDEN_ORIGIN" }, { status: 403 });
+  return noStoreJson({ error: "FORBIDDEN_ORIGIN" }, { status: 403 });
 }
 
 /**
@@ -38,7 +48,7 @@ export function handleApiError(error: unknown): NextResponse {
     if (error.retryAfterSeconds !== undefined) {
       headers.set("Retry-After", String(error.retryAfterSeconds));
     }
-    return NextResponse.json(
+    return noStoreJson(
       {
         error: error.code,
         ...(error.retryAfterSeconds !== undefined
@@ -53,5 +63,5 @@ export function handleApiError(error: unknown): NextResponse {
     "[auth] unexpected route error:",
     error instanceof Error ? error.message : "unknown",
   );
-  return NextResponse.json({ error: "INTERNAL" }, { status: 500 });
+  return noStoreJson({ error: "INTERNAL" }, { status: 500 });
 }
