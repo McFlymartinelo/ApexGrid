@@ -192,6 +192,28 @@ docker compose exec app node dist/practice.cjs --round=23 --force  # rafraîchir
 Compter ≈ 40 s par Grand Prix (limite OpenF1 de 3 req/s). Redispatcher
 `worker` après un déploiement suffit aussi : il rattrape les manques tout seul.
 
+### Tester toute l'app avec un GP complet (local)
+
+`demo:gp` joue un Grand Prix fictif de bout en bout sur la base locale, avec
+les vrais services de l'app : essais, Sprint, qualifications, échange tardif,
+course en direct (58 tours, Safety Car, abandons), résultat provisoire, pénalité
+après course et scores définitifs. Sept bots remplissent une ligue `GP de test`
+que tous les comptes de la base locale rejoignent.
+
+```bash
+npm run dev                          # dans un premier terminal
+npm run demo:gp                      # pas à pas : Entrée pour l'étape suivante
+npm run demo:gp -- --auto            # d'une traite, joue aussi pour tes comptes
+npm run demo:gp -- --cleanup         # supprime le GP, la ligue et les bots
+```
+
+Chaque étape est vérifiée (verrouillage, grilles masquées puis révélées, direct
+identique au résultat, badges, jokers, défis, pages de l'app) et le script sort
+en erreur si un contrôle échoue. Options : `--seed=42` rejoue le même week-end,
+`--speed=4` accélère le direct, `--url=` change l'adresse de l'app. Les points
+du GP de test comptent dans la saison active jusqu'au `--cleanup`. Le script
+refuse toute base distante ; en production, utiliser `demo:weekend`.
+
 ### Simuler un week-end de démonstration
 
 Pour faire tester un GP complet à des amis hors week-end réel (saison terminée
