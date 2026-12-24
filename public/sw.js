@@ -176,7 +176,10 @@ self.addEventListener("push", (event) => {
     icon: "/icons/icon-192.png",
     badge: "/icons/badge-96.png",
     tag: data.tag || "apex-grid",
+    lang: "fr",
     data: { url: data.url || "/gp" },
+    // Opens the same page as a tap on the notification.
+    actions: data.action ? [{ action: "open", title: data.action }] : [],
   };
 
   event.waitUntil(self.registration.showNotification(title, options));

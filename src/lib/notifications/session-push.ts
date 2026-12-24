@@ -2,6 +2,7 @@ import {
   SESSION_LABELS,
   type SessionType,
 } from "../domain";
+import { countryFlag } from "../country-flags";
 import type { PushPayload } from "../push/service";
 
 /** Pure timing and wording of the weekend pushes: no database, no network. */
@@ -70,6 +71,7 @@ export type SessionRef = {
   type: SessionType;
   grandPrixId: string;
   grandPrixName: string;
+  grandPrixCountry: string;
   startsAtUtc: Date;
   lockAtUtc: Date;
   /** When the pole pick freezes, see `poleLockAt`. */
@@ -127,7 +129,15 @@ function sessionUrl(
 }
 
 function joinLabels(todos: readonly Todo[]): string {
-  return todos.map((todo) => todo.label).join(" et ");
+  return todos.map((todo) => todo.label).join(" + ");
+}
+
+/** "🇳🇱 GP des Pays-Bas": short enough for a phone notification. */
+function grandPrixLabel(
+  session: Pick<SessionRef, "grandPrixName" | "grandPrixCountry">,
+): string {
+  const name = session.grandPrixName.replace(/^Grand Prix\b/, "GP");
+  return `${countryFlag(session.grandPrixCountry)} ${name}`.trim();
 }
 
 /** `todos`: sorted by `missingPicks`, never empty. */
@@ -146,14 +156,17 @@ export function buildMorningPush(
   }
   const deadlines = [...byDeadline.values()].map((group) => {
     const local = localParts(group[0]!.deadline, timeZone);
-    return `${joinLabels(group)} avant ${local.day === day ? "" : "demain "}${local.time}`;
+    return `${local.day === day ? "" : "Demain "}${local.time} · ${joinLabels(group)}`;
   });
 
   return {
-    title: "Fais tes pronos",
-    body: `${first.session.grandPrixName} — ${deadlines.join(", ")}.`,
+    title: "🏁 Fais tes pronos",
+    body: [`${grandPrixLabel(first.session)}, à valider avant :`, ...deadlines].join(
+      "\n",
+    ),
     url: sessionUrl("/grid", first.session),
     tag: `morning:${day}`,
+    action: "Faire ma grille",
   };
 }
 
@@ -207,29 +220,31 @@ export function buildStartPush(input: {
       session.lockAtUtc.getTime() === startsAt,
   );
 
-  let detail = `Départ à ${time}.`;
+  let detail = "";
   if (missing.length > 0) {
-    detail = `À valider avant ${time} : ${joinLabels(missing)}.`;
+    detail = `\n✏️ À valider : ${joinLabels(missing)}`;
   } else if (ownGridCloses) {
-    detail = `Ta grille est validée, modifiable jusqu'à ${time}.`;
+    detail = "\n✅ Grille validée, modifiable jusqu'au départ";
   }
 
   return {
-    title: `${event.label} dans ${minutes >= 55 ? "1 h" : `${Math.max(1, minutes)} min`}`,
-    body: `${event.session.grandPrixName} — ${detail}`,
+    title: `⏱️ ${event.label} dans ${minutes >= 55 ? "1 h" : `${Math.max(1, minutes)} min`}`,
+    body: `${grandPrixLabel(event.session)}, départ à ${time}${detail}`,
     url: missing[0]
       ? sessionUrl("/grid", missing[0].session)
       : sessionUrl("/gp", event.session),
     tag: `start:${event.ref}`,
+    action: missing.length > 0 ? "Faire ma grille" : "Voir la séance",
   };
 }
 
 /** No points in the text: the result stays a surprise until the app opens. */
 export function buildScoreReadyPush(session: SessionRef): PushPayload {
   return {
-    title: "Ton score est arrivé",
-    body: `${session.grandPrixName} — ${SESSION_LABELS[session.type]} : viens voir ton résultat.`,
+    title: "🏆 Ton score est arrivé",
+    body: `${grandPrixLabel(session)}\n${SESSION_LABELS[session.type]} : viens voir ton résultat`,
     url: sessionUrl("/gp", session),
     tag: `score:${session.id}`,
+    action: "Voir mon score",
   };
 }

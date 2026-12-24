@@ -12,6 +12,8 @@ export type PushPayload = {
   body: string;
   url: string;
   tag?: string;
+  /** Button label on Android and desktop; iOS only shows the text. */
+  action?: string;
 };
 
 let configured = false;

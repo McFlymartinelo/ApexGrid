@@ -60,6 +60,7 @@ const sessionColumns = {
   oddsPublishedAt: sessions.oddsPublishedAt,
   grandPrixId: grandsPrix.id,
   grandPrixName: grandsPrix.name,
+  grandPrixCountry: grandsPrix.country,
   seasonId: grandsPrix.seasonId,
   extraSessionsJson: grandsPrix.extraSessionsJson,
 };
@@ -93,6 +94,7 @@ async function upcomingSessions(now: Date): Promise<UpcomingSession[]> {
       type: row.type,
       grandPrixId: row.grandPrixId,
       grandPrixName: row.grandPrixName,
+      grandPrixCountry: row.grandPrixCountry,
       seasonId: row.seasonId,
       startsAtUtc: row.startsAtUtc,
       lockAtUtc: row.lockAtUtc,
@@ -263,6 +265,7 @@ export async function runReminderJob(
       lockAtUtc: sessions.lockAtUtc,
       grandPrixId: grandsPrix.id,
       grandPrixName: grandsPrix.name,
+      grandPrixCountry: grandsPrix.country,
       userId: sessionScores.userId,
     })
     .from(sessionScores)
