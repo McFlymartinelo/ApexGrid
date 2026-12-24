@@ -2,7 +2,7 @@ import "dotenv/config";
 
 import { createInterface, type Interface } from "node:readline/promises";
 
-import { and, asc, eq, inArray, like, lt, max, ne } from "drizzle-orm";
+import { and, asc, eq, inArray, like, lt } from "drizzle-orm";
 
 import { createSessionToken } from "../src/lib/auth/session";
 import { SESSION_COOKIE_NAME } from "../src/lib/auth/constants";
@@ -16,21 +16,16 @@ import { buildOfficialSessionResult } from "../src/lib/classification";
 import { closeDb, getDb } from "../src/lib/db";
 import {
   driverOdds,
-  driverStandings,
-  drivers,
   gameChallenges,
   grandsPrix,
   leagueAwards,
   leagueMembers,
   leagues,
   liveSessionScores,
-  notificationLog,
   paddockDuels,
   paddockPicks,
   predictions,
   scoreAdjustments,
-  seasons,
-  sessionResults,
   sessionScores,
   sessions,
   users,
@@ -46,15 +41,12 @@ import { activateJoker } from "../src/lib/jokers-service";
 import type { JokerType } from "../src/lib/jokers";
 import { applyLateSwap } from "../src/lib/late-swap-service";
 import { getLeaguesView } from "../src/lib/leagues";
-import { ingestLiveSnapshot } from "../src/lib/live/service";
 import { generateDefaultOdds } from "../src/lib/odds";
 import { ensurePaddockDuelForSession } from "../src/lib/paddock-service";
-import type { ExtraSessionJson } from "../src/lib/practice-types";
 import {
   validatePredictionWrite,
   type PredictionWriteReason,
 } from "../src/lib/prediction-write";
-import { upsertBlock } from "../src/lib/race-intelligence/service";
 import {
   finalizeSession,
   recalculateSessionScores,
@@ -64,17 +56,21 @@ import type { StoredResultPayload } from "../src/lib/results/types";
 import { computeRevealAtUtc } from "../src/lib/session-status";
 import { getWeekendView } from "../src/lib/weekend";
 import {
+  deleteDemoGrandPrix,
+  loadEntrants,
+  playLaps,
+  practiceJson,
+  requireActiveSeason,
+  storeRaceAnalysis,
+  unfinishedRealRaces,
+  type Entrant,
+} from "./lib/demo-db";
+import {
   createRandom,
-  penalizeWinner,
-  simulateRace,
-  simulateTimedSession,
-  simulateWeather,
-  toLiveSnapshot,
-  toQualifyingPayload,
-  toRacePayload,
+  simulateWeekend,
   type RaceSimulation,
-  type SimDriver,
   type TimedDriver,
+  type WeekendSimulation,
 } from "./lib/race-simulator";
 
 /**
@@ -98,8 +94,6 @@ const LEAGUE_CODE = "GPTEST97";
 const BOT_DOMAIN = "gp-demo.invalid";
 /** Any value enables the live status; far above real OpenF1 keys. */
 const LIVE_KEYS = { SPRINT: 990_000_001, RACE: 990_000_002 } as const;
-const RACE_LAPS = 58;
-const SPRINT_LAPS = 19;
 const MINUTE = 60_000;
 
 const BOTS = {
@@ -113,14 +107,6 @@ const BOTS = {
 } as const;
 type BotKey = keyof typeof BOTS;
 
-type Entrant = SimDriver & {
-  id: string;
-  code: string;
-  fullName: string;
-  teamName: string;
-  teamColorHex: string;
-};
-
 type Player = { id: string; displayName: string; email: string };
 
 type Weekend = {
@@ -133,20 +119,7 @@ type Weekend = {
   humans: Player[];
 };
 
-type Script = {
-  qualifying: TimedDriver[];
-  sprintQualifying: TimedDriver[];
-  practice: TimedDriver[];
-  sprint: RaceSimulation;
-  race: RaceSimulation;
-  payloads: {
-    QUALIFYING: StoredResultPayload;
-    SPRINT: StoredResultPayload;
-    /** Provisional race result, before the penalty. */
-    RACE: StoredResultPayload;
-    RACE_FINAL: StoredResultPayload;
-  };
-};
+type Script = WeekendSimulation<Entrant>;
 
 /* -------------------------------------------------------------------------- */
 /* Command line                                                               */
@@ -213,172 +186,15 @@ function title(text: string): void {
 
 async function cleanup(): Promise<boolean> {
   const db = getDb();
-  const gps = await db
-    .select({ id: grandsPrix.id })
-    .from(grandsPrix)
-    .where(eq(grandsPrix.externalId, GP_EXTERNAL_ID));
-
-  if (gps.length > 0) {
-    // Same seed → same hashes: a leftover row would mute the next push.
-    const hashes = await db
-      .select({ hash: sessionResults.resultsHash })
-      .from(sessionResults)
-      .innerJoin(sessions, eq(sessions.id, sessionResults.sessionId))
-      .where(
-        inArray(
-          sessions.grandPrixId,
-          gps.map((gp) => gp.id),
-        ),
-      );
-    if (hashes.length > 0) {
-      await db.delete(notificationLog).where(
-        and(
-          eq(notificationLog.kind, "SCORE_CHANGE"),
-          inArray(
-            notificationLog.ref,
-            hashes.map((row) => row.hash),
-          ),
-        ),
-      );
-    }
-    // Cascades: sessions, odds, grids, scores, live, badges and used jokers
-    // (recreated unused by the app on demand).
-    await db
-      .delete(grandsPrix)
-      .where(eq(grandsPrix.externalId, GP_EXTERNAL_ID));
-  }
-
+  const removed = await deleteDemoGrandPrix(GP_EXTERNAL_ID);
   await db.delete(leagues).where(eq(leagues.inviteCode, LEAGUE_CODE));
   await db.delete(users).where(like(users.email, `%@${BOT_DOMAIN}`));
-  return gps.length > 0;
+  return removed;
 }
 
 /* -------------------------------------------------------------------------- */
 /* Setup                                                                      */
 /* -------------------------------------------------------------------------- */
-
-/** Championship order, two cars per team, numbered drivers only. */
-async function loadEntrants(seasonId: string): Promise<Entrant[]> {
-  const db = getDb();
-  const [latest] = await db
-    .select({ round: max(driverStandings.round) })
-    .from(driverStandings)
-    .where(eq(driverStandings.seasonId, seasonId));
-
-  const rows = await db
-    .select({
-      id: drivers.id,
-      externalId: drivers.externalId,
-      number: drivers.number,
-      code: drivers.code,
-      fullName: drivers.fullName,
-      teamName: drivers.teamName,
-      teamColorHex: drivers.teamColorHex,
-      position: driverStandings.position,
-    })
-    .from(drivers)
-    .leftJoin(
-      driverStandings,
-      and(
-        eq(driverStandings.driverId, drivers.id),
-        eq(driverStandings.round, latest?.round ?? 0),
-      ),
-    )
-    .where(and(eq(drivers.seasonId, seasonId), eq(drivers.isActive, true)))
-    .orderBy(asc(driverStandings.position), asc(drivers.fullName));
-
-  const carsByTeam = new Map<string, number>();
-  const entrants: Entrant[] = [];
-  for (const { position: _position, number, ...driver } of rows) {
-    const cars = carsByTeam.get(driver.teamName) ?? 0;
-    if (number === null || cars >= 2) continue;
-    carsByTeam.set(driver.teamName, cars + 1);
-    entrants.push({ ...driver, number });
-  }
-  if (entrants.length < 14) {
-    throw new Error(
-      `Seulement ${entrants.length} pilotes utilisables. Lance d'abord « npm run db:sync ».`,
-    );
-  }
-  return entrants;
-}
-
-function writeScript(entrants: readonly Entrant[], seed: number): Script {
-  const random = createRandom(seed);
-  const practice = simulateTimedSession(entrants, random);
-  const sprintQualifying = simulateTimedSession(entrants, random);
-  const qualifying = simulateTimedSession(entrants, random);
-  const sprint = simulateRace({
-    type: "SPRINT",
-    grid: sprintQualifying,
-    paceOrder: entrants,
-    totalLaps: SPRINT_LAPS,
-    retirements: 1,
-    safetyCar: false,
-    random,
-  });
-  const race = simulateRace({
-    type: "RACE",
-    grid: qualifying,
-    paceOrder: entrants,
-    totalLaps: RACE_LAPS,
-    retirements: 3,
-    safetyCar: true,
-    random,
-  });
-  const racePayload = toRacePayload(race, qualifying[0]!.driver.externalId);
-
-  return {
-    qualifying,
-    sprintQualifying,
-    practice,
-    sprint,
-    race,
-    payloads: {
-      QUALIFYING: toQualifyingPayload(qualifying),
-      SPRINT: toRacePayload(sprint, sprintQualifying[0]!.driver.externalId),
-      RACE: racePayload,
-      RACE_FINAL: penalizeWinner(racePayload),
-    },
-  };
-}
-
-function practiceJson(
-  type: ExtraSessionJson["type"],
-  order: readonly TimedDriver[],
-  entrants: readonly Entrant[],
-  startsAt: Date,
-): ExtraSessionJson {
-  const byNumber = new Map(entrants.map((driver) => [driver.number, driver]));
-  const best = order[0]!.lapSec;
-  return {
-    type,
-    startsAtUtc: startsAt.toISOString(),
-    endsAtUtc: new Date(startsAt.getTime() + 60 * MINUTE).toISOString(),
-    result: {
-      sessionKey: LIVE_KEYS.RACE,
-      fetchedAtUtc: new Date().toISOString(),
-      rows: order.map(({ driver, lapSec }, index) => {
-        const meta = byNumber.get(driver.number)!;
-        return {
-          position: index + 1,
-          driverNumber: driver.number,
-          code: meta.code,
-          fullName: meta.fullName,
-          teamName: meta.teamName,
-          teamColorHex: meta.teamColorHex,
-          bestLapSeconds: lapSec,
-          gapSeconds: Math.round((lapSec - best) * 1000) / 1000,
-          laps: 18 + (driver.number % 8),
-          compounds: [
-            { compound: "MEDIUM" as const, laps: 12 },
-            { compound: "SOFT" as const, laps: 6 },
-          ],
-        };
-      }),
-    },
-  };
-}
 
 async function createWeekend(
   entrants: Entrant[],
@@ -411,12 +227,19 @@ async function createWeekend(
       startsAtUtc: at(-180),
       endsAtUtc: at(50 * 60),
       extraSessionsJson: [
-        practiceJson("FP1", script.practice, entrants, at(-180)),
+        practiceJson(
+          "FP1",
+          script.practice,
+          entrants,
+          at(-180),
+          LIVE_KEYS.RACE,
+        ),
         practiceJson(
           "SPRINT_QUALIFYING",
           script.sprintQualifying,
           entrants,
           at(-90),
+          LIVE_KEYS.RACE,
         ),
       ],
     })
@@ -896,7 +719,7 @@ async function playLive(
   weekend: Weekend,
   type: "SPRINT" | "RACE",
   race: RaceSimulation,
-  delayMs: number,
+  lapMs: number,
 ): Promise<void> {
   const db = getDb();
   const sessionId = weekend.sessionIds[type];
@@ -911,69 +734,17 @@ async function playLive(
     })
     .where(eq(sessions.id, sessionId));
 
-  const codes = new Map(
-    weekend.entrants.map((driver) => [driver.number, driver.code]),
-  );
-  let degraded = 0;
-  let retired = 0;
-  for (const state of race.laps) {
-    const result = await ingestLiveSnapshot({
-      sessionId,
-      snapshot: toLiveSnapshot(race, state.lap),
-    });
-    if (!result.ok) degraded += 1;
-
-    const out = state.cars.filter((car) => car.retired);
-    const events = [
-      state.safetyCarOnTrack ? "🟡 SC" : "",
-      out.length > retired
-        ? `❌ ${out.slice(retired).map((car) => codes.get(car.driver.number)).join(", ")}`
-        : "",
-    ].join(" ");
-    retired = out.length;
-    if (state.lap === 1 || state.lap % 5 === 0 || state.lap === race.laps.length || events.trim()) {
-      const top = state.cars
-        .slice(0, 5)
-        .map((car) => codes.get(car.driver.number))
-        .join(" ");
-      console.log(
-        `   T${String(state.lap).padStart(2)}/${race.laps.length}  ${top}  ${events}`,
-      );
-    }
-    if (delayMs > 0) {
-      await new Promise((resolve) => setTimeout(resolve, delayMs));
-    }
-  }
+  const refused = await playLaps({
+    sessionId,
+    race,
+    entrants: weekend.entrants,
+    lapMs,
+  });
   check(
     `${race.laps.length} tours de direct ingérés`,
-    degraded === 0,
-    `${degraded} refusé(s)`,
+    refused === 0,
+    `${refused} refusé(s)`,
   );
-}
-
-async function storeRaceAnalysis(
-  weekend: Weekend,
-  type: "SPRINT" | "RACE",
-  race: RaceSimulation,
-  random: () => number,
-): Promise<void> {
-  const blocks = [
-    ["WEATHER", simulateWeather(random)],
-    ["STINTS", race.stints],
-    ["PIT", race.pitStops],
-    ["LAPS", race.lapRows],
-    ["GRID", race.grid],
-    ["RACE_CONTROL", race.raceControl],
-    ["OVERTAKES", race.overtakes],
-  ] as const;
-  for (const [block, payload] of blocks) {
-    await upsertBlock({
-      sessionId: weekend.sessionIds[type],
-      block,
-      payload,
-      source: "DERIVED",
-    });
-  }
 }
 
 /** Ends the session and publishes a result, exactly like the admin page. */
@@ -1097,22 +868,10 @@ async function pause(prompt: Interface | null, message: string): Promise<void> {
 }
 
 async function warnAboutOlderRaces(seasonId: string): Promise<void> {
-  const rows = await getDb()
-    .select({ name: grandsPrix.name })
-    .from(sessions)
-    .innerJoin(grandsPrix, eq(grandsPrix.id, sessions.grandPrixId))
-    .where(
-      and(
-        eq(grandsPrix.seasonId, seasonId),
-        eq(sessions.type, "RACE"),
-        ne(sessions.status, "FINAL"),
-        ne(grandsPrix.externalId, GP_EXTERNAL_ID),
-        lt(sessions.startsAtUtc, new Date(Date.now() + 48 * 60 * MINUTE)),
-      ),
-    );
-  if (rows.length > 0) {
+  const races = await unfinishedRealRaces(seasonId, GP_EXTERNAL_ID);
+  if (races.length > 0) {
     console.log(
-      `   ⚠ Course(s) réelle(s) pas encore FINAL : ${rows.map((row) => row.name).join(", ")}.\n` +
+      `   ⚠ Course(s) réelle(s) pas encore FINAL : ${races.join(", ")}.\n` +
         "     La page Jeux affichera les défis de celle-ci, pas ceux du GP de test.",
     );
   }
@@ -1122,22 +881,19 @@ async function run(prompt: Interface | null): Promise<void> {
   const db = getDb();
   const seed = Math.floor(numberOption("seed", (Date.now() % 100_000) + 1));
   const speed = numberOption("speed", 1);
-  const lapDelay = AUTO ? 0 : 2_000 / speed;
+  const lapMs = AUTO ? 0 : 2_000 / speed;
   const random = createRandom(seed + 1);
 
-  const [season] = await db
-    .select()
-    .from(seasons)
-    .where(eq(seasons.isActive, true))
-    .limit(1);
-  if (!season) {
-    throw new Error("Aucune saison active : lance db:seed puis db:sync.");
-  }
+  const season = await requireActiveSeason();
 
   title(`1. Ouverture du week-end (seed ${seed})`);
   if (await cleanup()) console.log("   GP de test précédent supprimé.");
   const entrants = await loadEntrants(season.id);
-  const script = writeScript(entrants, seed);
+  // The bots are written for three retirements and a Safety Car.
+  const script = simulateWeekend(entrants, String(seed), {
+    retirements: 3,
+    safetyCar: true,
+  });
   const weekend = await createWeekend(entrants, season.id, script);
   await fillBots(weekend, script, random);
   await checkGridVisibility(weekend, "RACE", "masquées");
@@ -1171,8 +927,8 @@ async function run(prompt: Interface | null): Promise<void> {
   await lockSession(weekend, "SPRINT", 0);
   await checkGridVisibility(weekend, "SPRINT", "révélées");
   if (prompt) console.log(`   Direct : ${leagueLink}&segment=live`);
-  await playLive(weekend, "SPRINT", script.sprint, lapDelay);
-  await storeRaceAnalysis(weekend, "SPRINT", script.sprint, random);
+  await playLive(weekend, "SPRINT", script.sprint, lapMs);
+  await storeRaceAnalysis(weekend.sessionIds.SPRINT, script.sprint, random);
   await publishResult(weekend, "SPRINT", script.payloads.SPRINT);
 
   await pause(
@@ -1210,7 +966,7 @@ async function run(prompt: Interface | null): Promise<void> {
 
   title("4. Course en direct");
   if (prompt) console.log(`   Direct : ${leagueLink}&segment=live`);
-  await playLive(weekend, "RACE", script.race, lapDelay);
+  await playLive(weekend, "RACE", script.race, lapMs);
   await checkGridVisibility(weekend, "RACE", "révélées");
   const liveRows = await db
     .select()
@@ -1219,7 +975,7 @@ async function run(prompt: Interface | null): Promise<void> {
   await checkPages(weekend, "RACE");
 
   title("5. Résultat provisoire");
-  await storeRaceAnalysis(weekend, "RACE", script.race, random);
+  await storeRaceAnalysis(weekend.sessionIds.RACE, script.race, random);
   await publishResult(weekend, "RACE", script.payloads.RACE);
   const provisional = await scoresOf(weekend.sessionIds.RACE);
   const drift = liveRows.filter(

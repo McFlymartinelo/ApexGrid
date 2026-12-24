@@ -5,6 +5,7 @@ import {
   penalizeWinner,
   simulateRace,
   simulateTimedSession,
+  simulateWeekend,
   toLiveSnapshot,
   toRacePayload,
   type SimDriver,
@@ -92,5 +93,34 @@ describe("race simulator", () => {
       buildOfficialSessionResult(payload).podium;
     const [first, second, third] = podium(before);
     expect(podium(after)).toEqual([second, first, third]);
+  });
+
+  it("rebuilds the same weekend from its seed only", () => {
+    const first = simulateWeekend(drivers, "gp-a");
+    expect(simulateWeekend(drivers, "gp-a")).toEqual(first);
+    expect(simulateWeekend(drivers, "gp-b").payloads).not.toEqual(
+      first.payloads,
+    );
+    // The race events never leak into the sessions played before it.
+    const fixed = simulateWeekend(drivers, "gp-a", {
+      retirements: 3,
+      safetyCar: true,
+    });
+    expect(fixed.payloads.SPRINT).toEqual(first.payloads.SPRINT);
+    expect(fixed.payloads.QUALIFYING).toEqual(first.payloads.QUALIFYING);
+  });
+
+  it("draws varied race events and always classifies ten cars", () => {
+    const smallest = drivers.slice(0, 15);
+    const retirements = new Set<number>();
+    const safetyCars = new Set<boolean>();
+    for (let seed = 1; seed <= 60; seed += 1) {
+      const { race: result } = simulateWeekend(smallest, `gp-${seed}`);
+      expect(result.finishers.length).toBeGreaterThanOrEqual(10);
+      retirements.add(result.retired.length);
+      safetyCars.add(result.safetyCarDeployed);
+    }
+    expect([...retirements].sort()).toEqual([1, 2, 3, 4, 5]);
+    expect(safetyCars.size).toBe(2);
   });
 });
