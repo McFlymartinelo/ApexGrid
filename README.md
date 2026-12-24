@@ -218,27 +218,39 @@ refuse toute base distante ; en production, utiliser `demo:weekend`.
 
 Pour faire tester un GP complet à des amis hors week-end réel (saison terminée
 ou entre deux manches), `demo:weekend` crée un faux Grand Prix `demo:weekend`
-avec Qualifications, Sprint et Course ouvertes, les cotes de tous les pilotes
-actifs et le duel Paddock. Il ne touche pas au calendrier Jolpica : le worker
-ignore ses résultats et la synchronisation quotidienne ne le supprime pas.
+au format Sprint, avec les cotes et le duel Paddock. Chaque commande joue
+ensuite une séance, quand tout le monde est prêt :
 
 ```bash
-docker compose exec app node dist/weekend-demo.cjs            # créer / réinitialiser
-docker compose exec app node dist/weekend-demo.cjs --lock     # verrouiller, révéler les grilles
-docker compose exec app node dist/weekend-demo.cjs --result   # résultat plausible + scores PROVISIONAL
-docker compose exec app node dist/weekend-demo.cjs --final    # figer en FINAL
-docker compose exec app node dist/weekend-demo.cjs --cleanup  # supprimer le week-end de démo
+docker compose exec app node dist/weekend-demo.cjs               # créer / réinitialiser
+docker compose exec app node dist/weekend-demo.cjs --sprint      # Sprint en direct (5 min) + résultat
+docker compose exec app node dist/weekend-demo.cjs --qualifying  # Qualifications, Course verrouillée
+docker compose exec app node dist/weekend-demo.cjs --race        # Course en direct (10 min) + résultat
+docker compose exec app node dist/weekend-demo.cjs --penalty     # vainqueur pénalisé, scores corrigés
+docker compose exec app node dist/weekend-demo.cjs --final       # figer en FINAL
+docker compose exec app node dist/weekend-demo.cjs --cleanup     # supprimer le week-end de démo
 ```
 
-Le script affiche le lien direct `/gp?gp=<id>&session=RACE` à partager. Sans
-`?gp=`, la page choisit le prochain GP du calendrier : en pleine saison, il faut
-donc partager le lien affiché. La commande sans option supprime et recrée le
-week-end (les grilles précédentes sont perdues). `--lock`, `--result` et
-`--final` avancent le week-end sans attendre l'horloge : les amis déposent leurs
-grilles, puis tu déroules les étapes depuis le serveur. En local,
-`npm run demo:weekend` fonctionne de la même façon. Le script n'expose aucune
-route HTTP et ne touche qu'au GP `demo:weekend` : il faut simplement un accès au
-conteneur.
+- Les amis créent leur compte, rejoignent la ligue, puis ouvrent le lien
+  `/gp?gp=<id>&session=RACE` affiché par le script. Le direct se suit dans
+  `/leagues?segment=live`.
+- Sans intervention, le Sprint se verrouille 23 h après la création, les
+  Qualifications et la Course après 28 h. Les commandes peuvent avancer ces
+  heures ; seul le verrouillage est automatique, jamais le résultat.
+- Entre `--qualifying` et `--race`, l'échange tardif est ouvert.
+- `--minutes=N` change la durée du direct. Si `--sprint` ou `--race` est
+  coupée, la relancer reprend au tour suivant.
+- Les résultats sont tirés au sort à partir de l'identifiant du GP : ils
+  changent à chaque création.
+- `--lock` puis `--result` déroulent tout d'un coup, sans direct.
+
+La commande sans option supprime et recrée le week-end : les grilles sont
+perdues. Le GP est visible par tous les comptes et ses points comptent dans la
+saison active jusqu'au `--cleanup`. En pleine saison, les pages Ligues et Jeux
+suivent le vrai GP à venir : le direct de la démo n'y apparaît pas, et le script
+le signale. Le calendrier Jolpica n'est pas touché, le worker ignore ce GP et le
+script n'expose aucune route HTTP. En local, `npm run demo:weekend -- --sprint`
+fonctionne de la même façon.
 
 ### Mini saison de démonstration
 

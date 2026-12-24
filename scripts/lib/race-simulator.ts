@@ -14,7 +14,7 @@ import type {
 import type { StoredResultPayload } from "../../src/lib/results/types";
 
 /**
- * Pure, seeded race simulator used by `npm run demo:gp`. The same seed and the
+ * Pure, seeded race simulator used by `demo:gp` and `demo:weekend`. The same seed and the
  * same entry list always produce the same weekend. No I/O here.
  */
 
@@ -478,4 +478,94 @@ export function simulateWeather(random: Random): WeatherSample[] {
     rainfall: 0,
     windKph: round3(9 + noise(random) * 3),
   }));
+}
+
+/* -------------------------------------------------------------------------- */
+/* Whole weekend                                                              */
+/* -------------------------------------------------------------------------- */
+
+const RACE_LAPS = 58;
+const SPRINT_LAPS = 19;
+
+/** FNV-1a: turns any text (a seed, a Grand Prix id) into a generator seed. */
+function hashText(text: string): number {
+  let hash = 0x811c9dc5;
+  for (let index = 0; index < text.length; index += 1) {
+    hash = Math.imul(hash ^ text.charCodeAt(index), 0x01000193);
+  }
+  return hash >>> 0;
+}
+
+export type WeekendSimulation<T extends SimDriver = SimDriver> = {
+  entrants: T[];
+  practice: TimedDriver[];
+  sprintQualifying: TimedDriver[];
+  qualifying: TimedDriver[];
+  sprint: RaceSimulation;
+  race: RaceSimulation;
+  payloads: {
+    QUALIFYING: StoredResultPayload;
+    SPRINT: StoredResultPayload;
+    /** Provisional race result, before the penalty. */
+    RACE: StoredResultPayload;
+    RACE_FINAL: StoredResultPayload;
+  };
+};
+
+/**
+ * Every session draws from its own generator, so separate commands can each
+ * rebuild the same weekend from its seed. `entrants` is the expected order,
+ * fastest first. `raceEvents` fixes the Paddock answers; otherwise they are
+ * drawn too, so players cannot guess them.
+ */
+export function simulateWeekend<T extends SimDriver>(
+  entrants: readonly T[],
+  seed: string,
+  raceEvents?: { retirements: number; safetyCar: boolean },
+): WeekendSimulation<T> {
+  const randomFor = (part: string) => createRandom(hashText(`${seed}:${part}`));
+  const practice = simulateTimedSession(entrants, randomFor("practice"));
+  const sprintQualifying = simulateTimedSession(
+    entrants,
+    randomFor("sprint-qualifying"),
+  );
+  const qualifying = simulateTimedSession(entrants, randomFor("qualifying"));
+  const sprint = simulateRace({
+    type: "SPRINT",
+    grid: sprintQualifying,
+    paceOrder: entrants,
+    totalLaps: SPRINT_LAPS,
+    retirements: 1,
+    safetyCar: false,
+    random: randomFor("sprint"),
+  });
+  const draw = randomFor("events");
+  const events = raceEvents ?? {
+    retirements: 1 + Math.floor(draw() * 5),
+    safetyCar: draw() < 0.6,
+  };
+  const race = simulateRace({
+    type: "RACE",
+    grid: qualifying,
+    paceOrder: entrants,
+    totalLaps: RACE_LAPS,
+    ...events,
+    random: randomFor("race"),
+  });
+  const racePayload = toRacePayload(race, qualifying[0]!.driver.externalId);
+
+  return {
+    entrants: [...entrants],
+    practice,
+    sprintQualifying,
+    qualifying,
+    sprint,
+    race,
+    payloads: {
+      QUALIFYING: toQualifyingPayload(qualifying),
+      SPRINT: toRacePayload(sprint, sprintQualifying[0]!.driver.externalId),
+      RACE: racePayload,
+      RACE_FINAL: penalizeWinner(racePayload),
+    },
+  };
 }

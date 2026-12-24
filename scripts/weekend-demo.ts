@@ -1,23 +1,27 @@
 import "dotenv/config";
 
-import { and, asc, eq, max } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 
-import type { NormalizedResultRow } from "../src/lib/classification";
 import { closeDb, getDb } from "../src/lib/db";
 import {
   driverOdds,
-  driverStandings,
   drivers,
   grandsPrix,
+  liveState,
   paddockDuels,
-  seasons,
   sessions,
 } from "../src/lib/db/schema";
-import type { SessionType } from "../src/lib/domain";
-import { generateDefaultOdds } from "../src/lib/odds";
+import { SESSION_LABELS, type SessionType } from "../src/lib/domain";
+import {
+  closeAdvisoryLockClient,
+  withAdvisoryLock,
+} from "../src/lib/jobs/advisory-lock";
+import { parseLiveStatePayload } from "../src/lib/live/types";
+import { generateDefaultOdds, parseOddToCents } from "../src/lib/odds";
 import { ensurePaddockDuelForSession } from "../src/lib/paddock-service";
 import {
   finalizeSession,
+  getLatestStoredResult,
   recalculateSessionScores,
   storeSessionResult,
 } from "../src/lib/results/service";
@@ -26,25 +30,37 @@ import {
   type StoredResultPayload,
 } from "../src/lib/results/types";
 import { computeRevealAtUtc } from "../src/lib/session-status";
+import {
+  assertEnoughEntrants,
+  deleteDemoGrandPrix,
+  loadEntrants,
+  playLaps,
+  requireActiveSeason,
+  storeRaceAnalysis,
+  unfinishedRealRaces,
+  type Entrant,
+} from "./lib/demo-db";
+import {
+  createRandom,
+  simulateWeekend,
+  type WeekendSimulation,
+} from "./lib/race-simulator";
 
 /**
- * Production-safe demo weekend. Creates a fake Grand Prix (Qualifying,
- * Sprint, Race) that never collides with the real calendar, publishes the
- * odds, and can then be locked, scored with a plausible result, finalized or
- * removed. The GP external id does not start with `jolpica:` so the results
- * worker never tries to fetch it, and it is not a `seed-%` id so the daily
- * calendar sync leaves it alone.
+ * Production-safe demo weekend, to play a whole Grand Prix with friends. It
+ * creates a fake Grand Prix that never collides with the real calendar, then
+ * each command plays one session: Sprint, Qualifying, race, penalty, final.
  *
- * Usage:
- *   npm run demo:weekend            # (re)create and open the weekend
- *   npm run demo:weekend -- --lock  # close the predictions
- *   npm run demo:weekend -- --result # lock + write results + score
- *   npm run demo:weekend -- --final # freeze the scores
- *   npm run demo:weekend -- --cleanup
+ * The GP external id does not start with `jolpica:` so the results worker
+ * never tries to fetch it, and it is not a `seed-%` id so the daily calendar
+ * sync leaves it alone.
  *
- * In Docker:
- *   docker compose exec app node dist/weekend-demo.cjs
- *   docker compose exec app node dist/weekend-demo.cjs --lock
+ * Every command is a separate process. The results are drawn from the Grand
+ * Prix id and the published odds, so each command rebuilds the same weekend
+ * without storing the results anywhere before they are public.
+ *
+ * See `--help` for the commands. In Docker:
+ *   docker compose exec app node dist/weekend-demo.cjs --sprint
  */
 
 const DEMO_EXTERNAL_ID = "demo:weekend";
@@ -53,193 +69,164 @@ const DEMO_NAME = "Grand Prix de démonstration";
 const DEMO_CIRCUIT = "Circuit de démonstration";
 const DEMO_COUNTRY = "France";
 const DEMO_TIMEZONE = "Europe/Paris";
+/** Any value enables the live status; far above real OpenF1 keys. */
+const LIVE_KEYS = { SPRINT: 990_000_011, RACE: 990_000_012 } as const;
+/** Default length of the live sessions, in minutes. */
+const LIVE_MINUTES = { SPRINT: 5, RACE: 10 } as const;
+/** PostgreSQL advisory lock: two commands never play the weekend at once. */
+const DEMO_LOCK = 1099;
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
 
-type DemoDriver = {
-  id: string;
-  externalId: string;
-  fullName: string;
-  teamName: string;
-};
+const COMMANDS = [
+  "--sprint",
+  "--qualifying",
+  "--race",
+  "--penalty",
+  "--final",
+  "--lock",
+  "--result",
+  "--cleanup",
+  "--help",
+] as const;
+type Command = (typeof COMMANDS)[number];
 
+type SessionRow = typeof sessions.$inferSelect;
 type DemoWeekend = {
   id: string;
   seasonId: string;
-  name: string;
+  sessions: Record<SessionType, SessionRow>;
 };
 
 function appUrl(): string {
   return (process.env.APP_URL ?? "http://localhost:3000").replace(/\/+$/, "");
 }
 
-function printLinks(weekend: DemoWeekend): void {
-  console.log(`  Week-end : ${appUrl()}/gp?gp=${weekend.id}&session=RACE`);
-  console.log(`  Grilles  : ${appUrl()}/grid?gp=${weekend.id}&session=RACE`);
+function log(message: string): void {
+  console.log(`[demo:weekend] ${message}`);
 }
 
-async function activeSeason() {
+function printLinks(gpId: string, type: SessionType = "RACE"): void {
+  console.log(`  Week-end : ${appUrl()}/gp?gp=${gpId}&session=${type}`);
+  console.log(`  Grilles  : ${appUrl()}/grid?gp=${gpId}&session=${type}`);
+}
+
+/* -------------------------------------------------------------------------- */
+/* Loading                                                                    */
+/* -------------------------------------------------------------------------- */
+
+async function requireDemoWeekend(): Promise<DemoWeekend> {
   const db = getDb();
-  const [season] = await db
-    .select()
-    .from(seasons)
-    .where(eq(seasons.isActive, true))
+  const [gp] = await db
+    .select({ id: grandsPrix.id, seasonId: grandsPrix.seasonId })
+    .from(grandsPrix)
+    .where(eq(grandsPrix.externalId, DEMO_EXTERNAL_ID))
     .limit(1);
-  if (!season) {
+  if (!gp) {
     throw new Error(
-      "Aucune saison active. Lance d'abord `npm run db:seed` puis `npm run db:sync`.",
+      "Aucun week-end de démonstration en base. Lance d'abord la commande sans option.",
     );
   }
-  return season;
+  const rows = await db
+    .select()
+    .from(sessions)
+    .where(eq(sessions.grandPrixId, gp.id));
+  return {
+    ...gp,
+    sessions: Object.fromEntries(
+      rows.map((row) => [row.type, row]),
+    ) as DemoWeekend["sessions"],
+  };
 }
 
 /**
- * Drivers in championship order when standings exist, otherwise by name. The
- * same order drives the demo result so the fastest drivers usually win.
+ * The entry list is read back from the published odds, not from the standings:
+ * a daily sync between two commands must not change the weekend.
  */
-async function loadOrderedDrivers(seasonId: string): Promise<DemoDriver[]> {
-  const db = getDb();
-  const active = await db
+async function loadSimulation(
+  weekend: DemoWeekend,
+): Promise<WeekendSimulation<Entrant>> {
+  const rows = await getDb()
     .select({
       id: drivers.id,
       externalId: drivers.externalId,
+      number: drivers.number,
+      code: drivers.code,
       fullName: drivers.fullName,
       teamName: drivers.teamName,
+      teamColorHex: drivers.teamColorHex,
+      podiumOdd: driverOdds.podiumOdd,
     })
-    .from(drivers)
-    .where(and(eq(drivers.seasonId, seasonId), eq(drivers.isActive, true)))
-    .orderBy(asc(drivers.fullName));
+    .from(driverOdds)
+    .innerJoin(drivers, eq(drivers.id, driverOdds.driverId))
+    .where(eq(driverOdds.sessionId, weekend.sessions.RACE.id));
 
-  if (active.length === 0) {
+  const entrants = rows
+    .flatMap(({ number, podiumOdd, ...driver }) =>
+      number === null
+        ? []
+        : [{ ...driver, number, odd: parseOddToCents(podiumOdd) }],
+    )
+    .sort((a, b) => a.odd - b.odd || a.number - b.number)
+    .map(({ odd: _odd, ...driver }): Entrant => driver);
+  assertEnoughEntrants(entrants);
+  return simulateWeekend(entrants, weekend.id);
+}
+
+async function hasResult(session: SessionRow): Promise<boolean> {
+  return (await getLatestStoredResult(session.id)) !== null;
+}
+
+/** Commands follow the weekend: each one needs the previous result. */
+async function assertPlayable(
+  weekend: DemoWeekend,
+  type: SessionType,
+  previous?: { type: SessionType; command: Command },
+): Promise<void> {
+  if (await hasResult(weekend.sessions[type])) {
+    throw new Error(`${SESSION_LABELS[type]} : séance déjà jouée.`);
+  }
+  if (previous && !(await hasResult(weekend.sessions[previous.type]))) {
     throw new Error(
-      "Aucun pilote actif pour la saison. Lance `npm run db:sync` d'abord.",
+      `Joue d'abord ${SESSION_LABELS[previous.type]} avec ${previous.command}.`,
     );
   }
+}
 
-  const [latest] = await db
-    .select({ round: max(driverStandings.round) })
-    .from(driverStandings)
-    .where(eq(driverStandings.seasonId, seasonId));
+/* -------------------------------------------------------------------------- */
+/* Creation                                                                   */
+/* -------------------------------------------------------------------------- */
 
-  const positions = new Map<string, number>();
-  if (typeof latest?.round === "number") {
-    const standings = await db
-      .select({
-        externalId: drivers.externalId,
-        position: driverStandings.position,
-      })
-      .from(driverStandings)
-      .innerJoin(drivers, eq(drivers.id, driverStandings.driverId))
-      .where(
-        and(
-          eq(driverStandings.seasonId, seasonId),
-          eq(driverStandings.round, latest.round),
-        ),
-      );
-    for (const row of standings) {
-      positions.set(row.externalId, row.position);
-    }
-  }
-
-  return [...active].sort((a, b) => {
-    const positionA = positions.get(a.externalId) ?? 999;
-    const positionB = positions.get(b.externalId) ?? 999;
-    return (
-      positionA - positionB || a.fullName.localeCompare(b.fullName, "fr")
+function teammatePair(list: readonly Entrant[]) {
+  for (const first of list) {
+    const second = list.find(
+      (driver) =>
+        driver.id !== first.id && driver.teamName === first.teamName,
     );
-  });
-}
-
-async function findDemoWeekend(): Promise<DemoWeekend | null> {
-  const db = getDb();
-  const [row] = await db
-    .select({
-      id: grandsPrix.id,
-      seasonId: grandsPrix.seasonId,
-      name: grandsPrix.name,
-    })
-    .from(grandsPrix)
-    .where(eq(grandsPrix.externalId, DEMO_EXTERNAL_ID))
-    .orderBy(asc(grandsPrix.round))
-    .limit(1);
-  return row ?? null;
-}
-
-async function requireDemoWeekend(): Promise<DemoWeekend> {
-  const weekend = await findDemoWeekend();
-  if (!weekend) {
-    throw new Error(
-      "Aucun week-end de démonstration en base. Lance d'abord `npm run demo:weekend`.",
-    );
-  }
-  return weekend;
-}
-
-function teammatePair(list: readonly DemoDriver[]) {
-  const byTeam = new Map<string, DemoDriver[]>();
-  for (const driver of list) {
-    const group = byTeam.get(driver.teamName);
-    if (group) group.push(driver);
-    else byTeam.set(driver.teamName, [driver]);
-  }
-  for (const [teamName, group] of byTeam) {
-    const first = group[0];
-    const second = group[1];
-    if (first && second) return { first, second, teamName };
+    if (second) return { first, second, teamName: first.teamName };
   }
   return null;
 }
 
 async function createDemoWeekend(): Promise<void> {
   const db = getDb();
-  const season = await activeSeason();
-  const ordered = await loadOrderedDrivers(season.id);
+  const season = await requireActiveSeason();
+  const entrants = await loadEntrants(season.id);
 
-  if (ordered.length < 3) {
-    throw new Error(
-      `Seulement ${ordered.length} pilote(s) actif(s) : impossible de créer un podium.`,
-    );
-  }
-
-  // Re-running the command is the supported reset: cascades remove sessions,
-  // predictions, odds, results and scores of the previous demo.
-  await db
-    .delete(grandsPrix)
-    .where(eq(grandsPrix.externalId, DEMO_EXTERNAL_ID));
+  // Re-running the command is the supported reset.
+  await deleteDemoGrandPrix(DEMO_EXTERNAL_ID);
 
   const now = new Date();
-  const at = (minutes: number) => new Date(now.getTime() + minutes * 60_000);
+  const at = (hours: number) => new Date(now.getTime() + hours * HOUR);
 
-  // A real weekend shape, far enough away that testers can fill their grids
-  // before the automatic lock (~1 day for Qualifying, ~2 days for the Race).
-  // The --lock/--result commands advance it on demand, without waiting for
-  // the clock.
-  const plan: readonly {
-    type: SessionType;
-    startsAtUtc: Date;
-    endsAtUtc: Date;
-    lockAtUtc: Date;
-  }[] = [
-    {
-      type: "QUALIFYING",
-      startsAtUtc: at(24 * 60),
-      endsAtUtc: at(25 * 60),
-      lockAtUtc: at(23 * 60),
-    },
-    {
-      type: "SPRINT",
-      startsAtUtc: at(26 * 60),
-      endsAtUtc: at(27 * 60),
-      lockAtUtc: at(25 * 60),
-    },
-    {
-      type: "RACE",
-      startsAtUtc: at(48 * 60),
-      endsAtUtc: at(50 * 60),
-      lockAtUtc: at(47 * 60),
-    },
-  ];
-
-  const sessionStarts = plan.map((session) => session.startsAtUtc);
-  const sessionEnds = plan.map((session) => session.endsAtUtc);
+  // Real 2026 sprint format: the Sprint comes first, and the race predictions
+  // lock when Qualifying starts, which opens the late-swap window. The
+  // commands move the clock forward on demand.
+  const plan = [
+    { type: "SPRINT", start: 24, end: 25, lock: 23 },
+    { type: "QUALIFYING", start: 28, end: 29, lock: 28 },
+    { type: "RACE", start: 48, end: 50, lock: 28 },
+  ] as const;
 
   const [grandPrix] = await db
     .insert(grandsPrix)
@@ -252,8 +239,8 @@ async function createDemoWeekend(): Promise<void> {
       circuitExternalId: null,
       country: DEMO_COUNTRY,
       timezone: DEMO_TIMEZONE,
-      startsAtUtc: sessionStarts[0]!,
-      endsAtUtc: sessionEnds[sessionEnds.length - 1]!,
+      startsAtUtc: at(24),
+      endsAtUtc: at(50),
     })
     .returning({ id: grandsPrix.id });
   if (!grandPrix) throw new Error("Création du Grand Prix impossible.");
@@ -261,69 +248,62 @@ async function createDemoWeekend(): Promise<void> {
   const sessionRows = await db
     .insert(sessions)
     .values(
-      plan.map((session) => ({
-        grandPrixId: grandPrix.id,
-        type: session.type,
-        startsAtUtc: session.startsAtUtc,
-        endsAtUtc: session.endsAtUtc,
-        lockAtUtc: session.lockAtUtc,
-        revealAtUtc: computeRevealAtUtc(session),
-        // LOCKED + no odds is the only state where the Paddock duel can be
-        // generated, exactly like the admin flow.
-        status: "LOCKED" as const,
-      })),
+      plan.map((item) => {
+        const timing = {
+          type: item.type,
+          startsAtUtc: at(item.start),
+          endsAtUtc: at(item.end),
+          lockAtUtc: at(item.lock),
+        };
+        return {
+          ...timing,
+          grandPrixId: grandPrix.id,
+          revealAtUtc: computeRevealAtUtc(timing),
+          // LOCKED + no odds is the only state where the Paddock duel can be
+          // generated, exactly like the admin flow.
+          status: "LOCKED" as const,
+        };
+      }),
     )
     .returning({ id: sessions.id, type: sessions.type });
 
-  const generated = generateDefaultOdds(
-    ordered.map((driver, index) => ({
+  const odds = generateDefaultOdds(
+    entrants.map((driver, index) => ({
       driverExternalId: driver.externalId,
       position: index + 1,
     })),
   );
-  const oddsByExternal = new Map(
-    generated.map((entry) => [entry.driverExternalId, entry]),
+  const idByExternal = new Map(
+    entrants.map((driver) => [driver.externalId, driver.id]),
   );
-
   await db.insert(driverOdds).values(
     sessionRows.flatMap((session) =>
-      ordered.map((driver) => {
-        const odds = oddsByExternal.get(driver.externalId);
-        if (!odds) {
-          throw new Error(`Cotes manquantes pour ${driver.externalId}.`);
-        }
-        return {
-          sessionId: session.id,
-          driverId: driver.id,
-          podiumOdd: odds.podiumOdd,
-          poleOdd: odds.poleOdd,
-          fastestLapOdd: odds.fastestLapOdd,
-          dnfOdd: odds.dnfOdd,
-        };
-      }),
+      odds.map(({ driverExternalId, ...values }) => ({
+        ...values,
+        sessionId: session.id,
+        driverId: idByExternal.get(driverExternalId)!,
+      })),
     ),
   );
 
-  const raceSession = sessionRows.find((session) => session.type === "RACE");
-  if (raceSession) {
-    const duel = await ensurePaddockDuelForSession(raceSession.id);
-    if (!duel.created && duel.reason !== "EXISTS") {
-      const pair = teammatePair(ordered);
-      if (pair) {
-        await db
-          .insert(paddockDuels)
-          .values({
-            sessionId: raceSession.id,
-            driverAId: pair.first.id,
-            driverBId: pair.second.id,
-            teamName: pair.teamName,
-          })
-          .onConflictDoNothing();
-      } else {
-        console.warn(
-          "[demo:weekend] duel Paddock impossible (pas d'équipiers actifs).",
-        );
-      }
+  const raceId = sessionRows.find((session) => session.type === "RACE")!.id;
+  const duel = await ensurePaddockDuelForSession(raceId);
+  if (!duel.created && duel.reason !== "EXISTS") {
+    const pair = teammatePair(entrants);
+    if (pair) {
+      await db
+        .insert(paddockDuels)
+        .values({
+          sessionId: raceId,
+          driverAId: pair.first.id,
+          driverBId: pair.second.id,
+          teamName: pair.teamName,
+        })
+        .onConflictDoNothing();
+    } else {
+      console.warn(
+        "[demo:weekend] duel Paddock impossible (pas d'équipiers actifs).",
+      );
     }
   }
 
@@ -332,245 +312,407 @@ async function createDemoWeekend(): Promise<void> {
     .set({ status: "OPEN", oddsPublishedAt: now })
     .where(eq(sessions.grandPrixId, grandPrix.id));
 
-  const weekend = { id: grandPrix.id, seasonId: season.id, name: DEMO_NAME };
-
+  log(`${DEMO_NAME} créé pour la saison ${season.year} (round ${DEMO_ROUND}).`);
+  printLinks(grandPrix.id);
+  console.log("  Sprint, Qualifications et Course sont OPEN, cotes publiées.");
   console.log(
-    `[demo:weekend] ${DEMO_NAME} créé pour la saison ${season.year} (round ${DEMO_ROUND}).`,
+    "  Verrouillage automatique : Sprint dans 23 h, Qualifications et Course dans 28 h.",
   );
-  printLinks(weekend);
-  console.log("  Statut : Qualifications, Sprint et Course sont OPEN, cotes publiées.");
-  console.log("  Étapes : --lock, puis --result, puis --final ; --cleanup pour supprimer.");
   console.log(
-    "  En Docker : docker compose exec app node dist/weekend-demo.cjs --lock",
+    "  Étapes : --sprint, --qualifying, --race, --penalty, --final ; --cleanup pour supprimer.",
+  );
+  const older = await unfinishedRealRaces(season.id, DEMO_EXTERNAL_ID);
+  if (older.length > 0) {
+    console.log(
+      `  ⚠ Course(s) réelle(s) pas encore FINAL : ${older.join(", ")}.\n` +
+        "    La page Jeux affichera leurs défis, pas ceux de la démo.",
+    );
+  }
+  const [upcoming] = await db
+    .select({ name: grandsPrix.name, endsAtUtc: grandsPrix.endsAtUtc })
+    .from(grandsPrix)
+    .where(eq(grandsPrix.seasonId, season.id))
+    .orderBy(asc(grandsPrix.round))
+    .then((rows) => rows.filter((row) => row.endsAtUtc >= now));
+  if (upcoming && upcoming.name !== DEMO_NAME) {
+    console.log(
+      `  ⚠ La page Ligues suit ${upcoming.name} : le direct de la démo n'y sera pas visible.`,
+    );
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* Playing one session at a time                                              */
+/* -------------------------------------------------------------------------- */
+
+async function publish(
+  session: SessionRow,
+  payload: StoredResultPayload,
+): Promise<void> {
+  const label = SESSION_LABELS[session.type];
+  await storeSessionResult({
+    sessionId: session.id,
+    payload,
+    source: "MANUAL",
+  });
+  const outcome = await recalculateSessionScores(session.id);
+  if (!outcome.ok) {
+    throw new Error(
+      `${label} : scores refusés (${outcome.reason}) ${outcome.message ?? ""}`,
+    );
+  }
+  log(
+    `${label} : ${outcome.scored} score(s) PROVISIONAL, ${outcome.adjustments} correction(s), ${outcome.notified} notification(s).`,
   );
 }
 
-/** Locks every demo session that is still open, and reveals the grids. */
-async function lockDemoWeekend(weekend: DemoWeekend): Promise<number> {
+async function storeAnalysis(
+  weekend: DemoWeekend,
+  simulation: WeekendSimulation<Entrant>,
+  type: "SPRINT" | "RACE",
+): Promise<void> {
+  await storeRaceAnalysis(
+    weekend.sessions[type].id,
+    type === "RACE" ? simulation.race : simulation.sprint,
+    createRandom(type === "RACE" ? 1 : 2),
+  );
+}
+
+function earliest(a: Date, b: Date): Date {
+  return a < b ? a : b;
+}
+
+/**
+ * Plays the Sprint or the race live, then publishes its provisional result.
+ * An interrupted command can be run again: it resumes on the next lap.
+ */
+async function liveCommand(
+  type: "SPRINT" | "RACE",
+  minutes: number,
+): Promise<void> {
   const db = getDb();
+  const weekend = await requireDemoWeekend();
+  await assertPlayable(
+    weekend,
+    type,
+    type === "RACE"
+      ? { type: "QUALIFYING", command: "--qualifying" }
+      : undefined,
+  );
+  const simulation = await loadSimulation(weekend);
+  const race = type === "RACE" ? simulation.race : simulation.sprint;
+  const session = weekend.sessions[type];
   const now = new Date();
-  const openRows = await db
-    .select()
-    .from(sessions)
-    .where(
-      and(
-        eq(sessions.grandPrixId, weekend.id),
-        eq(sessions.status, "OPEN"),
-      ),
+
+  const [saved] = await db
+    .select({ payload: liveState.payloadJson })
+    .from(liveState)
+    .where(eq(liveState.sessionId, session.id));
+  const lapsDone = Math.max(
+    0,
+    ...(parseLiveStatePayload(saved?.payload)?.drivers ?? []).map(
+      (driver) => driver.lapsCompleted ?? 0,
+    ),
+  );
+
+  const startsAtUtc = lapsDone > 0 ? session.startsAtUtc : now;
+  await db
+    .update(sessions)
+    .set({
+      status: "LIVE",
+      openf1SessionKey: LIVE_KEYS[type],
+      lockAtUtc: earliest(session.lockAtUtc, startsAtUtc),
+      revealAtUtc: startsAtUtc,
+      startsAtUtc,
+      endsAtUtc: new Date(now.getTime() + minutes * MINUTE + HOUR),
+    })
+    .where(eq(sessions.id, session.id));
+
+  log(
+    lapsDone > 0
+      ? `${SESSION_LABELS[type]} : reprise après le tour ${lapsDone}/${race.laps.length}.`
+      : `${SESSION_LABELS[type]} : départ, ${race.laps.length} tours en ${minutes} min environ.`,
+  );
+  console.log(
+    `  Direct   : ${appUrl()}/leagues?session=${type}&segment=live`,
+  );
+  console.log("  Si la commande est coupée, relance-la : la course reprend.");
+
+  const refused = await playLaps({
+    sessionId: session.id,
+    race,
+    entrants: simulation.entrants,
+    lapMs: (minutes * MINUTE) / race.laps.length,
+    fromLap: lapsDone + 1,
+  });
+  if (refused > 0) {
+    console.warn(`[demo:weekend] ${refused} tour(s) refusé(s) par le direct.`);
+  }
+
+  await storeAnalysis(weekend, simulation, type);
+  await publish(session, simulation.payloads[type]);
+  printLinks(weekend.id, type);
+}
+
+/** Publishes Qualifying, locks the race and leaves the late-swap window open. */
+async function qualifyingCommand(): Promise<void> {
+  const db = getDb();
+  const weekend = await requireDemoWeekend();
+  await assertPlayable(weekend, "QUALIFYING", {
+    type: "SPRINT",
+    command: "--sprint",
+  });
+  const simulation = await loadSimulation(weekend);
+  const { QUALIFYING: qualifying, RACE: race } = weekend.sessions;
+  const now = new Date();
+  const lockAtUtc = earliest(qualifying.lockAtUtc, now);
+
+  await db
+    .update(sessions)
+    .set({
+      status: "LOCKED",
+      lockAtUtc,
+      revealAtUtc: lockAtUtc,
+      startsAtUtc: now,
+      endsAtUtc: new Date(now.getTime() + HOUR),
+    })
+    .where(eq(sessions.id, qualifying.id));
+
+  // Keep the planned start when it leaves time for a late swap.
+  const raceStart =
+    race.startsAtUtc.getTime() - now.getTime() > HOUR
+      ? race.startsAtUtc
+      : new Date(now.getTime() + 24 * HOUR);
+  const raceLock = earliest(race.lockAtUtc, now);
+  await db
+    .update(sessions)
+    .set({
+      status: "LOCKED",
+      lockAtUtc: raceLock,
+      startsAtUtc: raceStart,
+      endsAtUtc: new Date(raceStart.getTime() + 2 * HOUR),
+      revealAtUtc: computeRevealAtUtc({
+        type: "RACE",
+        startsAtUtc: raceStart,
+        lockAtUtc: raceLock,
+      }),
+    })
+    .where(eq(sessions.id, race.id));
+
+  await publish(qualifying, simulation.payloads.QUALIFYING);
+  log(
+    "Course verrouillée. L'échange tardif est ouvert jusqu'au départ, que tu donnes avec --race.",
+  );
+  printLinks(weekend.id);
+}
+
+/** Post-race decision: the winner drops behind the runner-up. */
+async function penaltyCommand(): Promise<void> {
+  const weekend = await requireDemoWeekend();
+  const race = weekend.sessions.RACE;
+  const latest = await getLatestStoredResult(race.id);
+  if (!latest) throw new Error("Joue d'abord la course avec --race.");
+  if (race.status === "FINAL") {
+    throw new Error("La course est FINAL : la pénalité vient avant --final.");
+  }
+  const { payloads, entrants } = await loadSimulation(weekend);
+  if (latest.resultsHash === hashResultPayload(payloads.RACE_FINAL)) {
+    throw new Error("Pénalité déjà appliquée.");
+  }
+  if (latest.resultsHash !== hashResultPayload(payloads.RACE)) {
+    throw new Error(
+      "Le résultat de la course a été corrigé à la main : pénalité non appliquée.",
     );
+  }
 
-  for (const session of openRows) {
+  await publish(race, payloads.RACE_FINAL);
+  const nameAt = (position: number) => {
+    const id = payloads.RACE_FINAL.rows.find(
+      (row) => row.position === position,
+    )?.driverExternalId;
+    return entrants.find((driver) => driver.externalId === id)?.fullName;
+  };
+  log(`${nameAt(2)} pénalisé, victoire pour ${nameAt(1)}.`);
+  printLinks(weekend.id);
+}
+
+async function finalCommand(): Promise<void> {
+  const weekend = await requireDemoWeekend();
+  const types = ["SPRINT", "QUALIFYING", "RACE"] as const;
+  for (const type of types) {
+    if (!(await hasResult(weekend.sessions[type]))) {
+      throw new Error(
+        `${SESSION_LABELS[type]} : pas encore de résultat, rien n'est figé.`,
+      );
+    }
+  }
+  for (const type of types) {
+    await finalizeSession(weekend.sessions[type].id);
+    log(`${SESSION_LABELS[type]} : FINAL.`);
+  }
+  printLinks(weekend.id);
+}
+
+/* -------------------------------------------------------------------------- */
+/* Shortcuts, all sessions at once                                            */
+/* -------------------------------------------------------------------------- */
+
+/** Locks every demo session that is still open, and reveals the grids. */
+async function lockOpenSessions(weekend: DemoWeekend): Promise<number> {
+  const now = new Date();
+  const open = Object.values(weekend.sessions).filter(
+    (session) => session.status === "OPEN",
+  );
+  for (const session of open) {
     const startsAtUtc =
-      session.startsAtUtc.getTime() > now.getTime()
+      session.startsAtUtc > now
         ? session.startsAtUtc
-        : new Date(now.getTime() + 60 * 60_000);
-    const endsAtUtc =
-      session.endsAtUtc.getTime() > startsAtUtc.getTime()
-        ? session.endsAtUtc
-        : new Date(startsAtUtc.getTime() + 60 * 60_000);
-
-    await db
+        : new Date(now.getTime() + HOUR);
+    await getDb()
       .update(sessions)
       .set({
         status: "LOCKED",
         lockAtUtc: now,
         revealAtUtc: now,
         startsAtUtc,
-        endsAtUtc,
+        endsAtUtc:
+          session.endsAtUtc > startsAtUtc
+            ? session.endsAtUtc
+            : new Date(startsAtUtc.getTime() + HOUR),
       })
-      .where(eq(sessions.id, session.id));
+      .where(and(eq(sessions.id, session.id), eq(sessions.status, "OPEN")));
   }
-
-  return openRows.length;
+  return open.length;
 }
 
 async function lockCommand(): Promise<void> {
   const weekend = await requireDemoWeekend();
-  const locked = await lockDemoWeekend(weekend);
-  console.log(
+  const locked = await lockOpenSessions(weekend);
+  log(
     locked > 0
-      ? `[demo:weekend] ${locked} séance(s) verrouillée(s), grilles révélées.`
-      : "[demo:weekend] aucune séance OPEN à verrouiller.",
+      ? `${locked} séance(s) verrouillée(s), grilles révélées.`
+      : "aucune séance OPEN à verrouiller.",
   );
-  printLinks(weekend);
+  printLinks(weekend.id);
 }
 
-/**
- * A plausible, deterministic result: championship order, a fastest lap for
- * the runner-up, one DNF in the Sprint and two in the Race. The payload is a
- * full classification so P4–P10 and the Paddock questions score correctly.
- */
-function buildDemoResult(
-  sessionType: SessionType,
-  ordered: readonly DemoDriver[],
-): StoredResultPayload {
-  const dnfCount =
-    sessionType === "QUALIFYING" ? 0 : sessionType === "SPRINT" ? 1 : 2;
-  const finisherCount = Math.max(3, ordered.length - dnfCount);
-  const finishers = ordered.slice(0, finisherCount);
-  const dnfDrivers = ordered.slice(finisherCount);
-  const first = finishers[0];
-  const second = finishers[1];
-  if (!first) {
-    throw new Error("Pas assez de pilotes pour un résultat de démonstration.");
-  }
-  // The fastest lap goes to the runner-up when it exists.
-  const fastestLap = second ?? first;
-
-  const rows: NormalizedResultRow[] = finishers.map((driver, index) => ({
-    driverExternalId: driver.externalId,
-    position: index + 1,
-    status: "Finished",
-    fastestLapRank:
-      sessionType === "RACE" && driver.externalId === fastestLap.externalId
-        ? 1
-        : null,
-    lapsCompleted: sessionType === "RACE" ? 57 : null,
-  }));
-
-  for (const driver of dnfDrivers) {
-    rows.push({
-      driverExternalId: driver.externalId,
-      position: null,
-      status: "Retired",
-      fastestLapRank: null,
-      lapsCompleted: sessionType === "RACE" ? 12 : null,
-    });
-  }
-
-  return {
-    sessionType,
-    rows,
-    poleDriverExternalId: first.externalId,
-    fastestLapDataAvailable: sessionType === "RACE",
-    events:
-      sessionType === "RACE"
-        ? ({ safetyCarDeployed: true, source: "MANUAL" } as const)
-        : null,
-  };
-}
-
+/** Publishes every missing result at once, without the live. */
 async function resultCommand(): Promise<void> {
-  const db = getDb();
   const weekend = await requireDemoWeekend();
-  const locked = await lockDemoWeekend(weekend);
-  if (locked > 0) {
-    console.log(`[demo:weekend] ${locked} séance(s) verrouillée(s) avant scoring.`);
-  }
+  const simulation = await loadSimulation(weekend);
+  const locked = await lockOpenSessions(weekend);
+  if (locked > 0) log(`${locked} séance(s) verrouillée(s) avant scoring.`);
 
-  const ordered = await loadOrderedDrivers(weekend.seasonId);
-  const rows = await db
-    .select()
-    .from(sessions)
-    .where(eq(sessions.grandPrixId, weekend.id))
-    .orderBy(asc(sessions.startsAtUtc));
-
-  for (const session of rows) {
-    if (session.status === "FINAL") {
-      console.warn(
-        `[demo:weekend] ${session.type} est déjà FINAL : résultat ignoré.`,
-      );
+  for (const type of ["SPRINT", "QUALIFYING", "RACE"] as const) {
+    const session = weekend.sessions[type];
+    if (await hasResult(session)) {
+      log(`${SESSION_LABELS[type]} : déjà jouée, résultat conservé.`);
       continue;
     }
-
-    const payload = buildDemoResult(session.type, ordered);
-    await storeSessionResult({
-      sessionId: session.id,
-      payload,
-      source: "MANUAL",
-      hash: hashResultPayload(payload),
-    });
-
-    const outcome = await recalculateSessionScores(session.id);
-    if (!outcome.ok) {
-      const suffix = outcome.message ? ` (${outcome.message})` : "";
-      if (outcome.reason === "INCOMPLETE") {
-        console.warn(
-          `[demo:weekend] ${session.type} : scores incomplets${suffix}.`,
-        );
-      } else {
-        console.warn(
-          `[demo:weekend] ${session.type} : scoring refusé (${outcome.reason})${suffix}.`,
-        );
-      }
-      continue;
-    }
-
-    console.log(
-      `[demo:weekend] ${session.type} : ${outcome.scored} score(s) PROVISIONAL.`,
-    );
+    if (type !== "QUALIFYING") await storeAnalysis(weekend, simulation, type);
+    await publish(session, simulation.payloads[type]);
   }
-
-  printLinks(weekend);
+  printLinks(weekend.id);
 }
 
-async function finalCommand(): Promise<void> {
-  const db = getDb();
-  const weekend = await requireDemoWeekend();
-  const rows = await db
-    .select({ id: sessions.id, type: sessions.type })
-    .from(sessions)
-    .where(eq(sessions.grandPrixId, weekend.id))
-    .orderBy(asc(sessions.startsAtUtc));
-
-  for (const session of rows) {
-    await finalizeSession(session.id);
-    console.log(`[demo:weekend] ${session.type} : FINAL.`);
-  }
-  printLinks(weekend);
-}
-
-async function cleanupCommand(): Promise<void> {
-  const db = getDb();
-  const removed = await db
-    .delete(grandsPrix)
-    .where(eq(grandsPrix.externalId, DEMO_EXTERNAL_ID))
-    .returning({ id: grandsPrix.id });
-  console.log(
-    removed.length > 0
-      ? `[demo:weekend] ${removed.length} week-end(s) de démonstration supprimé(s).`
-      : "[demo:weekend] aucun week-end de démonstration à supprimer.",
-  );
-}
+/* -------------------------------------------------------------------------- */
 
 function printHelp(): void {
-  console.log(`Simulation d'un week-end de GP (données de démonstration).
+  console.log(`Week-end de GP fictif, à jouer à plusieurs.
 
-  npm run demo:weekend              crée (ou recrée) le week-end et ouvre les 3 séances
-  npm run demo:weekend -- --lock    verrouille les séances et révèle les grilles
-  npm run demo:weekend -- --result  verrouille puis saisit un résultat plausible et score
-  npm run demo:weekend -- --final   passe les séances en FINAL
-  npm run demo:weekend -- --cleanup supprime le week-end de démonstration
+  (sans option)   crée le week-end, ou le recrée en effaçant les grilles
+  --sprint        Sprint en direct, puis résultat provisoire
+  --qualifying    résultat des Qualifications ; verrouille la Course et ouvre
+                  l'échange tardif
+  --race          Course en direct, puis résultat provisoire
+  --penalty       pénalise le vainqueur et recalcule les scores
+  --final         fige les 3 séances en FINAL
+  --cleanup       supprime le week-end et ses points
 
-En Docker, remplacer « npm run demo:weekend » par
-  docker compose exec app node dist/weekend-demo.cjs`);
+  --minutes=N     durée du direct (Sprint ${LIVE_MINUTES.SPRINT}, Course ${LIVE_MINUTES.RACE} par défaut)
+
+Raccourcis, sans direct :
+  --lock          verrouille les 3 séances et révèle les grilles
+  --result        publie d'un coup tous les résultats manquants
+
+En local : npm run demo:weekend -- --sprint
+En Docker : docker compose exec app node dist/weekend-demo.cjs --sprint`);
+}
+
+function parseArguments(args: readonly string[]): {
+  command: Command | undefined;
+  minutes: number | undefined;
+} {
+  const minutesArg = args.find((arg) => arg.startsWith("--minutes="));
+  const commands = args.filter((arg) => arg !== minutesArg);
+  const unknown = commands.find(
+    (arg) => !(COMMANDS as readonly string[]).includes(arg),
+  );
+  if (unknown) throw new Error(`Option inconnue : ${unknown} (voir --help).`);
+  if (commands.length > 1) {
+    throw new Error("Une seule étape à la fois (voir --help).");
+  }
+  const command = commands[0] as Command | undefined;
+
+  if (!minutesArg) return { command, minutes: undefined };
+  // Without this, a forgotten step would silently reset the weekend.
+  if (command !== "--sprint" && command !== "--race") {
+    throw new Error("--minutes s'utilise avec --sprint ou --race.");
+  }
+  const minutes = Number(minutesArg.slice("--minutes=".length));
+  if (!(minutes > 0 && minutes <= 180)) {
+    throw new Error("--minutes attend un nombre entre 0 et 180.");
+  }
+  return { command, minutes };
+}
+
+async function runCommand(
+  command: Command | undefined,
+  minutes: number | undefined,
+): Promise<void> {
+  switch (command) {
+    case undefined:
+      return createDemoWeekend();
+    case "--sprint":
+      return liveCommand("SPRINT", minutes ?? LIVE_MINUTES.SPRINT);
+    case "--qualifying":
+      return qualifyingCommand();
+    case "--race":
+      return liveCommand("RACE", minutes ?? LIVE_MINUTES.RACE);
+    case "--penalty":
+      return penaltyCommand();
+    case "--final":
+      return finalCommand();
+    case "--lock":
+      return lockCommand();
+    case "--result":
+      return resultCommand();
+    case "--cleanup":
+      return log(
+        (await deleteDemoGrandPrix(DEMO_EXTERNAL_ID))
+          ? "week-end de démonstration supprimé."
+          : "aucun week-end de démonstration à supprimer.",
+      );
+  }
 }
 
 async function main(): Promise<void> {
-  const command = process.argv.slice(2).find((arg) => arg.startsWith("--"));
+  const { command, minutes } = parseArguments(process.argv.slice(2));
+  if (command === "--help") return printHelp();
 
-  switch (command) {
-    case undefined:
-      await createDemoWeekend();
-      break;
-    case "--lock":
-      await lockCommand();
-      break;
-    case "--result":
-      await resultCommand();
-      break;
-    case "--final":
-      await finalCommand();
-      break;
-    case "--cleanup":
-      await cleanupCommand();
-      break;
-    case "--help":
-      printHelp();
-      break;
-    default:
-      printHelp();
-      throw new Error(`Option inconnue : ${command}`);
+  // The helper logs and swallows errors: keep ours to set the exit code.
+  let failure: unknown;
+  const done = await withAdvisoryLock(DEMO_LOCK, "demo:weekend", async () => {
+    try {
+      await runCommand(command, minutes);
+    } catch (error) {
+      failure = error;
+    }
+    return true;
+  });
+  if (failure) throw failure;
+  if (!done) {
+    throw new Error("Une autre étape est en cours : attends qu'elle finisse.");
   }
 }
 
@@ -583,5 +725,6 @@ main()
     process.exitCode = 1;
   })
   .finally(async () => {
+    await closeAdvisoryLockClient();
     await closeDb();
   });
