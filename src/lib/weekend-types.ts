@@ -205,6 +205,8 @@ export type WeekendStreakView = {
 export type WeekendView = {
   grandPrix: WeekendGrandPrix;
   seasonYear: number;
+  /** Fingerprint of the data, see `getSeasonVersion`. */
+  version: string;
   totalRounds: number;
   drivers: WeekendDriver[];
   sessions: WeekendSessionView[];

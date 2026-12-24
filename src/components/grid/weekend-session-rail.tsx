@@ -5,10 +5,11 @@ import { STATUS_DOT_CLASSES } from "@/components/grid/status-badge";
 import {
   EXTRA_SESSION_LABELS,
   EXTRA_SESSION_SHORT_LABELS,
-  SESSION_LABELS,
+  SESSION_SHORT_LABELS,
   type ExtraSessionType,
   type SessionType,
 } from "@/lib/domain";
+import { SESSION_STATUS_LABELS } from "@/lib/session-messages";
 import type {
   WeekendExtraSessionView,
   WeekendSessionView,
@@ -102,20 +103,19 @@ export function WeekendSessionRail({
               )}
               <span className="flex items-center justify-between gap-1">
                 <span
-                  className={`font-mono text-[10px] font-bold uppercase tracking-[0.1em] ${
-                    active ? "text-racingRedLight" : "text-textMuted"
+                  className={`truncate text-xs font-extrabold ${
+                    active ? "text-racingRedLight" : "text-textMain"
                   }`}
                 >
-                  {session.type}
+                  {SESSION_SHORT_LABELS[session.type]}
                 </span>
                 <span
                   aria-hidden="true"
-                  title={`Statut ${session.status}`}
                   className={`h-1.5 w-1.5 shrink-0 rounded-full ${STATUS_DOT_CLASSES[session.status]}`}
                 />
               </span>
-              <span className="mt-1 block truncate text-xs font-extrabold text-textMain">
-                {SESSION_LABELS[session.type]}
+              <span className="mt-1 block truncate text-[11px] text-textMuted">
+                {SESSION_STATUS_LABELS[session.status]}
               </span>
               <LocalTime
                 iso={session.startsAtUtc}

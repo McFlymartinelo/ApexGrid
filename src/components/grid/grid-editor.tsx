@@ -24,6 +24,7 @@ import {
 import { positionResultLabel } from "@/lib/grid-result";
 import { parseOddToCents } from "@/lib/odds";
 import { computePotentialScore } from "@/lib/scoring";
+import { closedGridMessage } from "@/lib/session-messages";
 import type {
   SavePredictionError,
   WeekendSessionView,
@@ -44,20 +45,20 @@ import { StreakBanner } from "./streak-banner";
 
 const SAVE_ERRORS: Record<SavePredictionError, string> = {
   UNAUTHENTICATED: "Ta session a expiré. Reconnecte-toi pour enregistrer.",
-  INVALID_INPUT: "La grille envoyée est invalide.",
+  INVALID_INPUT: "Cette grille n'est pas valide. Vérifie tes choix.",
   SESSION_NOT_FOUND: "Cette séance est introuvable.",
-  STATUS_NOT_OPEN: "La séance n'est plus ouverte aux pronostics.",
+  STATUS_NOT_OPEN: "Trop tard, les pronostics sont fermés pour cette séance.",
   LOCK_TIME_REACHED:
-    "Le verrouillage est atteint : la grille n'a pas été enregistrée.",
+    "Trop tard, les pronostics viennent de fermer. Ta grille n'a pas été enregistrée.",
   ODDS_NOT_PUBLISHED: "Les cotes de cette séance ne sont pas encore publiées.",
-  INVALID_BETS: "Un pari envoyé n'est pas disponible pour cette séance.",
+  INVALID_BETS: "Un de tes pronostics n'est pas disponible pour cette séance.",
   MISSING_PICKS:
     "Complète toutes les positions avant d'enregistrer (P1 à P10 en course/sprint, P1 à P3 en qualifications).",
   DUPLICATE_PODIUM:
     "Un pilote ne peut occuper qu'une seule place de la grille.",
   UNKNOWN_DRIVER: "Un pilote sélectionné n'est plus disponible cette saison.",
   MISSING_ODDS: "Une cote manque pour un pilote sélectionné.",
-  INTERNAL: "Erreur serveur. Réessaie dans un instant.",
+  INTERNAL: "Un problème est survenu. Réessaie dans un instant.",
 };
 
 export function GridEditor({
@@ -72,7 +73,7 @@ export function GridEditor({
   const wide = useMediaQuery("(min-width: 1280px)");
   const initialPicks = session.prediction ?? EMPTY_PICKS;
 
-  const [picks, setPicks] = useState<DraftPicks>(initialPicks);
+  const [draft, setPicks] = useState<DraftPicks>(initialPicks);
   const [savedPicks, setSavedPicks] = useState<DraftPicks>(initialPicks);
   const [pickerBet, setPickerBet] = useState<BetKey | null>(null);
   const [saving, setSaving] = useState(false);
@@ -89,6 +90,8 @@ export function GridEditor({
     now !== null && now >= new Date(session.lockAtUtc).getTime();
   const editable = session.canEdit && !lockReached;
   const scored = session.score !== null;
+  // Once closed, only the stored grid counts: an unsaved draft is not shown.
+  const picks = editable ? draft : initialPicks;
 
   const oddsByDriver = useMemo(
     () =>
@@ -119,7 +122,7 @@ export function GridEditor({
   );
 
   const gridComplete = hasCompleteGrid(session.type, picks);
-  const dirty = JSON.stringify(picks) !== JSON.stringify(savedPicks);
+  const dirty = JSON.stringify(draft) !== JSON.stringify(savedPicks);
   const otherBets = session.availableBets.filter(
     (bet) => bet === "pole" || bet === "fastest_lap" || bet === "dnf",
   );
@@ -163,6 +166,13 @@ export function GridEditor({
           ? `cote ${odd}`
           : "sans cote",
     };
+  });
+  const closed = closedGridMessage({
+    status: session.status === "OPEN" ? "LOCKED" : session.status,
+    oddsPublished: session.oddsPublished,
+    hasPrediction: session.prediction !== null,
+    hasResult: session.officialResult !== null,
+    unsavedChanges: dirty,
   });
   const exactPlaces = gridSlots.filter((slot) => slot.tone === "exact").length;
 
@@ -209,7 +219,7 @@ export function GridEditor({
       setToast({
         id: Date.now(),
         tone: "success",
-        text: "Grille enregistrée. Le gain max est recalculé côté serveur.",
+        text: "Grille enregistrée. Tu peux la modifier jusqu'à la fermeture.",
       });
       router.refresh();
       return;
@@ -246,13 +256,11 @@ export function GridEditor({
       </Link>
 
       {!editable && (
-        <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 text-[11px] leading-relaxed text-amber-200">
-          <strong className="font-bold">Lecture seule.</strong>{" "}
-          {!session.oddsPublished
-            ? "Les cotes ne sont pas encore publiées."
-            : session.status !== "OPEN"
-              ? `Statut ${session.status} : toute écriture est refusée par le serveur (409).`
-              : "Le verrouillage vient d'être atteint. Recharge la page pour actualiser."}
+        <div
+          role="status"
+          className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 text-[13px] leading-relaxed text-amber-200"
+        >
+          <strong className="font-bold">{closed.title}</strong> {closed.text}
         </div>
       )}
 

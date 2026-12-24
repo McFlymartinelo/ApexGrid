@@ -27,13 +27,13 @@ const PADDOCK_ERRORS: Record<
   INVALID_INPUT: "Choix invalide.",
   SESSION_NOT_FOUND: "Cette course est introuvable.",
   RATE_LIMITED: "Trop de changements. Réessaie dans une minute.",
-  STATUS_NOT_OPEN: "La séance n'est plus ouverte.",
-  LOCK_TIME_REACHED: "Le verrouillage est atteint.",
+  STATUS_NOT_OPEN: "Trop tard, les réponses sont fermées.",
+  LOCK_TIME_REACHED: "Trop tard, les réponses viennent de fermer.",
   ODDS_NOT_PUBLISHED: "Les cotes ne sont pas encore publiées.",
   NOT_RACE: "Les Paris Paddock ne concernent que la course.",
   NO_DUEL: "Aucun duel n'est défini pour cette course.",
   INVALID_DUEL_DRIVER: "Ce pilote ne fait pas partie du duel.",
-  INTERNAL: "Erreur serveur. Réessaie dans un instant.",
+  INTERNAL: "Un problème est survenu. Réessaie dans un instant.",
 };
 
 function selectedClass(selected: boolean): string {
@@ -143,7 +143,7 @@ export function PaddockSection({
 
       {!canEdit && (
         <p className="rounded-lg border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-[11px] leading-relaxed text-amber-200">
-          Lecture seule : le serveur refuse toute écriture après le verrouillage.
+          Les réponses sont fermées pour cette course.
         </p>
       )}
 

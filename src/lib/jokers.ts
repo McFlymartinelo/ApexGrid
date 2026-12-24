@@ -236,7 +236,7 @@ export const JOKER_ERROR_MESSAGES: Record<JokerActionError, string> = {
   INVALID_SESSION_TYPE: "Ce joker n'est pas disponible sur cette séance.",
   JOKER_ALREADY_USED: "Ce joker a déjà été utilisé cette saison.",
   OTHER_JOKER_ON_SESSION: "Un seul joker par séance et par joueur.",
-  WINDOW_CLOSED: "La séance est verrouillée : le joker ne peut plus être posé.",
+  WINDOW_CLOSED: "Les pronostics sont fermés, le joker ne peut plus être posé.",
   NOT_ACTIVE: "Ce joker n'est pas actif sur cette séance.",
-  NOT_CANCELABLE: "Le verrouillage est atteint : l'annulation est impossible.",
+  NOT_CANCELABLE: "Les pronostics sont fermés, tu ne peux plus annuler ce joker.",
 };

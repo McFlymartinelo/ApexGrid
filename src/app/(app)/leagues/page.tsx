@@ -9,6 +9,7 @@ import { LeagueActions } from "@/components/leagues/league-actions";
 import { LiveLeaderboard } from "@/components/leagues/live-leaderboard";
 import { MemberGridCard } from "@/components/leagues/member-grid-card";
 import { TeamsPanel } from "@/components/leagues/teams-panel";
+import { SeasonRefresh } from "@/components/live/season-refresh";
 import { LeagueRaceReplay } from "@/components/results/league-race-replay";
 import { SessionPills } from "@/components/grid/session-pills";
 import { StatusBadge } from "@/components/grid/status-badge";
@@ -70,8 +71,7 @@ export default async function LeaguesPage({ searchParams }: PageProps) {
             Aucune saison active
           </h2>
           <p className="mt-1 text-[11px] leading-relaxed text-textMuted">
-            Lance <code className="font-mono">npm run db:seed</code> en
-            développement pour créer la saison de test.
+            Les ligues ouvriront avec la prochaine saison.
           </p>
         </section>
       </>
@@ -117,6 +117,7 @@ export default async function LeaguesPage({ searchParams }: PageProps) {
 
   return (
     <>
+      <SeasonRefresh seasonYear={view.seasonYear} version={view.version} />
       <PageHeader
         eyebrow="Vue 03 · Entre amis"
         title="Ligues"
@@ -207,18 +208,21 @@ export default async function LeaguesPage({ searchParams }: PageProps) {
         </Link>
       )}
 
-      {segment === "ranking" && (
-        <>
-      {view.race && (
+      {/* The live hands over to the result where the player is watching. */}
+      {view.race &&
+        (segment === "ranking" || (segment === "live" && !view.live)) && (
         <LeagueRaceReplay
           key={`${view.race.leagueId}:${view.race.sessionId}`}
           race={view.race}
         />
       )}
 
+      {segment === "ranking" && (
+        <>
+
       <section className="overflow-hidden rounded-2xl border border-borderSubtle bg-surface">
         <div className="flex items-center justify-between gap-2 border-b border-borderSubtle bg-bgMain/80 px-4 py-2.5 font-mono text-[11px] uppercase text-textMuted">
-          <span>Classement · dernier FINAL, puis A→Z</span>
+          <span>Classement</span>
           <span>Points saison</span>
         </div>
         <div className="divide-y divide-borderSubtle">
@@ -263,7 +267,7 @@ export default async function LeaguesPage({ searchParams }: PageProps) {
                     )}
                   </span>
                   <span className="mt-0.5 block font-mono text-[11px] text-textMuted">
-                    Dernier FINAL : {member.lastFinalPoints} pts
+                    Dernière séance : {member.lastFinalPoints} pts
                     {member.provisional && " · provisoire"}
                   </span>
                 </div>
@@ -276,8 +280,7 @@ export default async function LeaguesPage({ searchParams }: PageProps) {
         </div>
         {view.hasProvisionalScores && (
           <p className="border-t border-borderSubtle bg-bgMain/60 px-4 py-2 text-[11px] text-amber-300/80">
-            Des points provisoires sont inclus. Ils seront confirmés au passage
-            en FINAL.
+            Certains points sont provisoires et peuvent encore changer.
           </p>
         )}
       </section>
@@ -299,8 +302,10 @@ export default async function LeaguesPage({ searchParams }: PageProps) {
                 </h2>
                 <p className="mt-0.5 text-[11px] leading-relaxed text-textMuted">
                   {new Date(selectedSession.revealAtUtc).getTime() > Date.now()
-                    ? "Champs des autres joueurs absents de la réponse jusqu'à reveal_at_utc (verrouillage, ou départ − 5 min en course)."
-                    : `Révélation passée (${selectedSession.status}) : grilles et jokers visibles par les membres de la ligue.`}
+                    ? selectedSession.type === "RACE"
+                      ? "Les grilles des autres seront visibles 5 minutes avant le départ."
+                      : "Les grilles des autres seront visibles à la fermeture des pronostics."
+                    : "Toutes les grilles et les jokers sont visibles."}
                 </p>
               </div>
               <StatusBadge status={selectedSession.status} />
@@ -343,7 +348,7 @@ export default async function LeaguesPage({ searchParams }: PageProps) {
               Équipes indisponibles
             </h2>
             <p className="mt-1 text-[11px] text-textMuted">
-              Recharge la page pour recalculer le classement par équipes.
+              Le classement par équipes sera bientôt de retour.
             </p>
           </section>
         ))}
@@ -365,13 +370,13 @@ export default async function LeaguesPage({ searchParams }: PageProps) {
             </h2>
             <p className="mt-1 text-[11px] leading-relaxed text-textMuted">
               {view.live?.waitingReason === "NO_LIVE_STATE"
-                ? "En attente du premier snapshot live."
+                ? "Le direct commence dans un instant."
                 : view.live?.waitingReason === "NOT_REVEALED"
-                  ? "Le direct sera visible après reveal_at_utc."
+                  ? "Le direct sera visible dès que les grilles seront révélées."
                   : view.live?.waitingReason === "NOT_MEMBER"
                     ? "Accès réservé aux membres de la ligue."
                     : view.live?.waitingReason === "NOT_LIVE_SESSION"
-                      ? "Cette séance ne supporte pas le direct."
+                      ? "Cette séance n'est pas suivie en direct."
                       : "Aucune séance en direct pour le moment."}
             </p>
           </section>

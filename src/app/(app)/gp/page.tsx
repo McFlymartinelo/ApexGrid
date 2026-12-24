@@ -21,6 +21,7 @@ import { StatusBadge } from "@/components/grid/status-badge";
 import { WeekendSessionRail } from "@/components/grid/weekend-session-rail";
 import { CircuitBriefing } from "@/components/race-intelligence/circuit-briefing";
 import { SessionAnalysis } from "@/components/race-intelligence/session-analysis";
+import { SeasonRefresh } from "@/components/live/season-refresh";
 import { GridArrivalReplay } from "@/components/results/grid-arrival-replay";
 import { DriverAvatar } from "@/components/ui/driver-avatar";
 import { CountryFlag } from "@/components/ui/country-flag";
@@ -116,8 +117,7 @@ export default async function GrandPrixPage({ searchParams }: PageProps) {
             Pas encore de week-end à afficher
           </h2>
           <p className="mt-1 text-[11px] leading-relaxed text-textMuted">
-            Le calendrier sera rempli par la synchronisation Jolpica. En
-            développement, lance <code className="font-mono">npm run db:seed</code>.
+            Le programme de la saison arrive bientôt.
           </p>
         </section>
       </>
@@ -206,6 +206,8 @@ export default async function GrandPrixPage({ searchParams }: PageProps) {
 
   return (
     <>
+      <SeasonRefresh seasonYear={view.seasonYear} version={view.version} />
+
       {/* Weekend hero: circuit map, identity and key facts. */}
       <section className="overflow-hidden rounded-3xl border border-borderSubtle bg-surface">
         <div className="relative h-48 overflow-hidden bg-[#070a0e] sm:h-56">
@@ -324,7 +326,7 @@ export default async function GrandPrixPage({ searchParams }: PageProps) {
             <div className="flex items-start justify-between gap-2">
               <div>
                 <h2 className="text-sm font-extrabold text-textMain">
-                  Résultat officiel — {session.label}
+                  Résultat — {session.label}
                 </h2>
                 <span className="text-[11px] text-textMuted">
                   {!hasPrediction
@@ -467,7 +469,7 @@ export default async function GrandPrixPage({ searchParams }: PageProps) {
                 Ma grille — {session.label}
               </h2>
               <span className="text-[11px] text-textMuted">
-                {session.availableBets.length} paris actifs sur cette séance
+                {session.availableBets.length} pronostics sur cette séance
               </span>
             </div>
             <span className="rounded-xl border border-telemetry/30 bg-telemetry/15 px-2.5 py-1 font-mono text-xs font-extrabold text-telemetry">
@@ -599,8 +601,8 @@ export default async function GrandPrixPage({ searchParams }: PageProps) {
           <summary className="flex cursor-pointer list-none items-center justify-between gap-2">
             <span className="font-mono text-[11px] font-bold uppercase tracking-[0.12em] text-textMain">
               {scored
-                ? `Détail du score (${session.score?.status})`
-                : "Simulateur de gain max"}
+                ? `Détail des points (${session.score?.status === "FINAL" ? "définitifs" : "provisoires"})`
+                : "Gain maximum possible"}
             </span>
             <span className="flex items-center gap-2 font-mono text-base font-black text-telemetry">
               {total > 0 ? "+" : ""}

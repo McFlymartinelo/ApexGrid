@@ -134,6 +134,12 @@ export const SESSION_LABELS: Record<SessionType, string> = {
   RACE: "Course Principale",
 };
 
+export const SESSION_SHORT_LABELS: Record<SessionType, string> = {
+  QUALIFYING: "Qualifs",
+  SPRINT: "Sprint",
+  RACE: "Course",
+};
+
 /**
  * Sessions that are part of the weekend but never open for predictions:
  * free practices and the sprint shootout. They are displayed as read-only
@@ -174,7 +180,7 @@ export const SESSION_RULES: Record<
   SPRINT: {
     lockRule: "Verrouillage au début de la qualification sprint (shootout)",
     resultReference: "Classement de la course sprint",
-    poleReference: "P1 du sprint shootout",
+    poleReference: "P1 des qualifications sprint",
   },
   RACE: {
     lockRule: "Verrouillage au début des qualifications du week-end",

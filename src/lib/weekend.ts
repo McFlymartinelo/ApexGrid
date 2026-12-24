@@ -38,6 +38,7 @@ import {
   checkPredictionWrite,
   getEffectiveStatus,
 } from "./session-status";
+import { getSeasonVersion } from "./season-version";
 import { computeStreakBefore } from "./streak-service";
 import { streakMultiplierPct } from "./streak";
 import { lateSwapCloseAt } from "./late-swap";
@@ -260,6 +261,7 @@ export async function getWeekendView(
   }
 
   if (!season) return null;
+  const version = await getSeasonVersion(season.year, now);
 
   const gpRows = await db
     .select()
@@ -725,6 +727,7 @@ export async function getWeekendView(
       endsAtUtc: toIso(grandPrix.endsAtUtc),
     },
     seasonYear: season.year,
+    version,
     totalRounds: gpRows.length,
     drivers: weekendDrivers,
     sessions: sessionViews,

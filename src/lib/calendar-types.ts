@@ -80,6 +80,8 @@ export type StandingsView = {
 
 export type CalendarView = {
   seasonYear: number;
+  /** Fingerprint of the data, see `getSeasonVersion`. */
+  version: string;
   totalRounds: number;
   past: CalendarGrandPrixView[];
   current: CalendarGrandPrixView[];

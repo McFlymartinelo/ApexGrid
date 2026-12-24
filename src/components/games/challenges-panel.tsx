@@ -58,7 +58,7 @@ const ERROR_MESSAGES: Record<ChallengeWriteError, string> = {
   RACE_NOT_FOUND: "Cette course est introuvable.",
   NOT_RACE: "Les défis ne concernent que la course.",
   STATUS_NOT_OPEN: "La course n'est plus ouverte.",
-  LOCK_TIME_REACHED: "Le verrouillage est atteint.",
+  LOCK_TIME_REACHED: "Trop tard, les défis viennent de fermer.",
   NOT_LEAGUE_MEMBER: "Cet adversaire ne partage pas une de tes ligues.",
   INVALID_DRIVER: "Pilote invalide.",
   SAME_DRIVER: "Ton adversaire a déjà pris ce pilote.",
@@ -69,7 +69,7 @@ const ERROR_MESSAGES: Record<ChallengeWriteError, string> = {
   ALREADY_ANSWERED: "Ce défi a déjà reçu une réponse.",
   CANNOT_CANCEL: "Ce défi ne peut plus être annulé.",
   RATE_LIMITED: "Trop d'actions. Réessaie dans une minute.",
-  INTERNAL: "Erreur serveur. Réessaie dans un instant.",
+  INTERNAL: "Un problème est survenu. Réessaie dans un instant.",
 };
 
 function DriverChip({

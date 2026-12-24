@@ -101,8 +101,7 @@ export function SeasonView({
               Classement constructeurs indisponible
             </h2>
             <p className="mx-auto mt-1 max-w-sm text-[11px] leading-relaxed text-textMuted">
-              La synchronisation Jolpica alimentera ce classement après la
-              première manche.
+              Il s&apos;affichera après la première manche.
             </p>
           </section>
         ) : (

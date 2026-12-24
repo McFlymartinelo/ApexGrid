@@ -1,6 +1,7 @@
 import Link from "next/link";
 
-import { SESSION_LABELS, type SessionType } from "@/lib/domain";
+import { SESSION_SHORT_LABELS, type SessionType } from "@/lib/domain";
+import { SESSION_STATUS_LABELS } from "@/lib/session-messages";
 import type { WeekendSessionView } from "@/lib/weekend-types";
 
 import { LocalTime } from "./local-time";
@@ -43,20 +44,19 @@ export function SessionPills({
           >
             <span className="mb-1 flex items-center justify-between gap-1">
               <span
-                className={`font-mono text-[11px] font-bold ${
-                  active ? "text-racingRedLight" : "text-textMuted"
+                className={`truncate text-[13px] font-extrabold ${
+                  active ? "text-racingRedLight" : "text-textMain"
                 }`}
               >
-                {session.type}
+                {SESSION_SHORT_LABELS[session.type]}
               </span>
               <span
                 aria-hidden="true"
-                title={`Statut ${session.status}`}
-                className={`h-1.5 w-1.5 rounded-full ${STATUS_DOT_CLASSES[session.status]}`}
+                className={`h-1.5 w-1.5 shrink-0 rounded-full ${STATUS_DOT_CLASSES[session.status]}`}
               />
             </span>
-            <span className="block truncate text-xs font-extrabold text-textMain">
-              {SESSION_LABELS[session.type]}
+            <span className="block truncate text-xs text-textMuted">
+              {SESSION_STATUS_LABELS[session.status]}
             </span>
             <LocalTime
               iso={session.startsAtUtc}
