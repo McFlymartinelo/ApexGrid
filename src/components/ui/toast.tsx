@@ -48,7 +48,7 @@ export function Toast({
   return (
     <div
       role={message.tone === "error" ? "alert" : "status"}
-      className={`fixed bottom-24 left-1/2 z-50 flex w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 items-start gap-2 rounded-xl border px-3.5 py-3 text-[11px] font-medium shadow-2xl md:bottom-8 ${STYLES[message.tone]}`}
+      className={`fixed bottom-[var(--toast-bottom,6rem)] left-1/2 z-50 flex w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 items-start gap-2 rounded-xl border px-3.5 py-3 text-[11px] font-medium shadow-2xl backdrop-blur-md md:bottom-[var(--toast-bottom-md,2rem)] ${STYLES[message.tone]}`}
     >
       <Icon className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
       <span className="flex-1 leading-relaxed">{message.text}</span>

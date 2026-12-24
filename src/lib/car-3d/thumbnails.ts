@@ -1,61 +1,96 @@
-import type { CarKey } from "./specs";
+import type { CarOptions, CarView } from "./renderer.mjs";
+import { DRIVER_ACCENTS, type CarKey } from "./specs";
 
-/** CSS size of a card thumbnail; rendered at 3x. */
-export const THUMBNAIL_WIDTH = 150;
-export const THUMBNAIL_HEIGHT = 86;
+type Shot = {
+  /** CSS size, rendered at 3x. */
+  width: number;
+  height: number;
+  view: CarView;
+  /** One image per accent (helmet and T-camera colour). */
+  accents: readonly string[];
+};
 
-const images = new Map<CarKey, Promise<string | null>>();
-let queue: { car: CarKey; resolve: (src: string | null) => void }[] = [];
-let running = false;
+/** Three-quarter view of the constructor cards. */
+export const CARD_SHOT = {
+  width: 150,
+  height: 86,
+  view: { yaw: 0.82, pitch: 0.2, dist: 0.62, ty: 30 },
+  accents: [DRIVER_ACCENTS[0]],
+} as const satisfies Shot;
+
+/** Top view, nose up, of the starting grid: one image per team driver. */
+export const GRID_SHOT = {
+  width: 48,
+  height: 110,
+  view: { yaw: Math.PI, pitch: 1.5, dist: 0.345, ty: 0 },
+  accents: DRIVER_ACCENTS,
+} as const satisfies Shot;
+
+type Images = readonly string[] | null;
 
 const pause = () => new Promise((resolve) => setTimeout(resolve, 16));
 
-async function run() {
-  if (running) return;
-  running = true;
-  try {
-    const { Car3D } = await import("./renderer.mjs");
-    const canvas = document.createElement("canvas");
-    const viewer = new Car3D(canvas, {
-      still: true,
-      small: true,
-      ring: 0,
-      w: THUMBNAIL_WIDTH,
-      h: THUMBNAIL_HEIGHT,
-      dpr: 3,
-    });
-    if (viewer.gl) {
-      viewer.go({ yaw: 0.82, pitch: 0.2, dist: 0.62, ty: 30 }, true);
-      // One car per tick, so the page stays responsive on a phone.
-      for (let job = queue.shift(); job; job = queue.shift()) {
-        viewer.paint(job.car, null);
-        viewer.draw();
-        job.resolve(canvas.toDataURL("image/webp", 0.92));
-        await pause();
+/** Renders each car once per page load with a single shared WebGL context. */
+function createStudio(shot: Shot): (car: CarKey) => Promise<Images> {
+  const images = new Map<CarKey, Promise<Images>>();
+  let queue: { car: CarKey; resolve: (images: Images) => void }[] = [];
+  let running = false;
+
+  async function run() {
+    if (running) return;
+    running = true;
+    try {
+      const { Car3D } = await import("./renderer.mjs");
+      const canvas = document.createElement("canvas");
+      const options: CarOptions = {
+        still: true,
+        small: true,
+        ring: 0,
+        w: shot.width,
+        h: shot.height,
+        dpr: 3,
+      };
+      const viewer = new Car3D(canvas, options);
+      if (viewer.gl) {
+        viewer.go(shot.view, true);
+        // One car per tick, so the page stays responsive on a phone.
+        for (let job = queue.shift(); job; job = queue.shift()) {
+          const { car, resolve } = job;
+          resolve(
+            shot.accents.map((accent) => {
+              viewer.paint(car, null, accent);
+              viewer.draw();
+              return canvas.toDataURL("image/webp", 0.92);
+            }),
+          );
+          await pause();
+        }
+        viewer.stop();
       }
-      viewer.stop();
-    }
-  } catch {
-    // Offline before the first download, or no WebGL: cards stay without a car.
-  } finally {
-    running = false;
-    const missed = queue;
-    queue = [];
-    for (const job of missed) {
-      images.delete(job.car);
-      job.resolve(null);
+    } catch {
+      // Offline before the first download, or no WebGL: callers get null.
+    } finally {
+      running = false;
+      const missed = queue;
+      queue = [];
+      for (const job of missed) {
+        images.delete(job.car);
+        job.resolve(null);
+      }
     }
   }
+
+  return (car) => {
+    const known = images.get(car);
+    if (known) return known;
+    const image = new Promise<Images>((resolve) => {
+      queue.push({ car, resolve });
+    });
+    images.set(car, image);
+    void run();
+    return image;
+  };
 }
 
-/** Renders each car once per page load with a single shared WebGL context. */
-export function carThumbnail(car: CarKey): Promise<string | null> {
-  const known = images.get(car);
-  if (known) return known;
-  const image = new Promise<string | null>((resolve) => {
-    queue.push({ car, resolve });
-  });
-  images.set(car, image);
-  void run();
-  return image;
-}
+export const cardImages = createStudio(CARD_SHOT);
+export const gridImages = createStudio(GRID_SHOT);

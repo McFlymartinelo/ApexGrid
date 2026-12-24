@@ -3,10 +3,12 @@ import { describe, expect, it } from "vitest";
 import {
   EMPTY_PICKS,
   countPickedBets,
+  fillEmptySlots,
   findPositionSlot,
   findPodiumSlot,
   hasCompleteGrid,
   hasCompletePodium,
+  nextEmptySlot,
   selectDriverForBet,
   selectDriverForBet as selectDriverForBetAlias,
   selectPodiumDriver,
@@ -140,5 +142,24 @@ describe("helpers", () => {
   it("counts picked bets", () => {
     expect(countPickedBets(PICKS, ["p1", "p2", "p3", "pole"])).toBe(4);
     expect(countPickedBets(EMPTY_PICKS, ["p1", "p2", "p3"])).toBe(0);
+  });
+});
+
+describe("fillEmptySlots", () => {
+  const SLOTS = ["p1", "p2", "p3"] as const;
+
+  it("fills only the empty places, in ranking order", () => {
+    const picks: DraftPicks = { ...EMPTY_PICKS, p2: "VER", dnf: "STR" };
+    const next = fillEmptySlots(picks, SLOTS, ["VER", "NOR", "LEC", "HAM"]);
+
+    expect(next).toMatchObject({ p1: "NOR", p2: "VER", p3: "LEC", dnf: "STR" });
+    expect(next.p4).toBeNull();
+    expect(nextEmptySlot(next, SLOTS)).toBeNull();
+  });
+
+  it("leaves places empty when drivers run out", () => {
+    const next = fillEmptySlots(EMPTY_PICKS, SLOTS, ["VER"]);
+    expect(next).toMatchObject({ p1: "VER", p2: null, p3: null });
+    expect(nextEmptySlot(next, SLOTS)).toBe("p2");
   });
 });

@@ -3,38 +3,46 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, Lock, Save, TimerReset } from "lucide-react";
+import { ArrowLeft, ListOrdered } from "lucide-react";
 
 import { savePrediction } from "@/app/(app)/grid/actions";
+import { Toast, type ToastMessage } from "@/components/ui/toast";
+import { useMediaQuery } from "@/components/ui/use-media-query";
+import { carSpec } from "@/lib/car-3d/specs";
 import type { BetKey } from "@/lib/domain";
-import { SESSION_RULES } from "@/lib/domain";
+import { SESSION_RULES, requiredPositionBets } from "@/lib/domain";
+import { driverLastName } from "@/lib/driver-name";
+import { constructorIdForTeamName } from "@/lib/f1-metadata";
 import {
   EMPTY_PICKS,
-  PODIUM_SLOTS,
-  POINTS_SLOTS,
+  fillEmptySlots,
   hasCompleteGrid,
+  isPositionSlot,
+  nextEmptySlot,
   selectDriverForBet,
   type DraftPicks,
 } from "@/lib/grid-picks";
+import { positionResultLabel } from "@/lib/grid-result";
 import { parseOddToCents } from "@/lib/odds";
 import { computePotentialScore } from "@/lib/scoring";
 import type {
   SavePredictionError,
+  WeekendDriver,
   WeekendSessionView,
   WeekendView,
 } from "@/lib/weekend-types";
 
-import { BetCard } from "./bet-card";
+import { BonusTile } from "./bonus-tile";
 import { betMetaFor, oddForBet } from "./bet-meta";
 import { BreakdownPanel } from "./breakdown-panel";
 import { Countdown } from "./countdown";
-import { DriverPicker } from "./driver-picker";
+import { DriverPickerPanel, DriverPickerSheet } from "./driver-picker";
 import { JokerPanel } from "./joker-panel";
 import { LateSwapPanel } from "./late-swap-panel";
 import { PaddockSection } from "./paddock-section";
 import { ShareCardModal } from "./share-card-modal";
+import { StartingGrid, type GridSlotView } from "./starting-grid";
 import { StreakBanner } from "./streak-banner";
-import { Toast, type ToastMessage } from "@/components/ui/toast";
 
 const SAVE_ERRORS: Record<SavePredictionError, string> = {
   UNAUTHENTICATED: "Ta session a expiré. Reconnecte-toi pour enregistrer.",
@@ -62,6 +70,8 @@ export function GridEditor({
   session: WeekendSessionView;
 }) {
   const router = useRouter();
+  /** The driver list then sits next to the grid instead of over it. */
+  const wide = useMediaQuery("(min-width: 1280px)");
   const initialPicks = session.prediction ?? EMPTY_PICKS;
 
   const [picks, setPicks] = useState<DraftPicks>(initialPicks);
@@ -115,51 +125,94 @@ export function GridEditor({
   const otherBets = session.availableBets.filter(
     (bet) => bet === "pole" || bet === "fastest_lap" || bet === "dnf",
   );
-  const pointsZoneAvailable = session.availableBets.includes("p4");
+  const slots = requiredPositionBets(session.type);
+  const emptySlot = nextEmptySlot(picks, slots);
+  const filled = slots.filter((slot) => picks[slot] !== null).length;
+  const activeBet = pickerBet ?? (wide ? emptySlot : null);
 
-  function selectDriver(driverExternalId: string) {
-    if (!pickerBet) return;
-    setPicks((current) =>
-      selectDriverForBet(current, pickerBet, driverExternalId),
-    );
-    setPickerBet(null);
+  /** 0 or 1: rank of the driver among the active drivers of the same team. */
+  function teammateIndex(driver: WeekendDriver): number {
+    const index = view.drivers
+      .filter((entry) => entry.isActive && entry.teamName === driver.teamName)
+      .findIndex((entry) => entry.externalId === driver.externalId);
+    return Math.max(0, index) % 2;
   }
 
-  /**
-   * Fills P1–P10 (or P1–P3 in qualifying) using the odds order: the shortest
-   * odd is the favourite and goes to P1. Existing fact bets are preserved.
-   */
-  function prefillFromOdds() {
-    const slots = pointsZoneAvailable
-      ? ([...PODIUM_SLOTS, ...POINTS_SLOTS] as const)
-      : PODIUM_SLOTS;
-    const oddField = pointsZoneAvailable ? "podiumOdd" : "poleOdd";
+  const gridSlots = slots.map((slot, index): GridSlotView => {
+    const driverId = picks[slot];
+    const driver = driverId ? driversByExternal.get(driverId) : undefined;
+    const odd = driver
+      ? oddForBet(oddsByDriver.get(driver.externalId), slot)
+      : null;
+    const line = scoreByBet.get(slot);
+    const waiting =
+      line?.outcome === "PENDING_RESULT" || line?.outcome === "MISSING_ODDS";
+    const points = scored
+      ? (line?.points ?? 0)
+      : (potential.lines.find((entry) => entry.bet === slot)?.points ?? 0);
 
+    return {
+      slot,
+      position: index + 1,
+      driver: driver
+        ? {
+            name: driverLastName(driver.fullName),
+            number: driver.number,
+            color: driver.teamColorHex,
+            car:
+              carSpec(
+                constructorIdForTeamName(driver.teamName),
+                view.seasonYear,
+              )?.key ?? null,
+            teammate: teammateIndex(driver),
+          }
+        : null,
+      value: scored && waiting ? "" : points > 0 ? `+${points}` : "0",
+      tone: !scored
+        ? "gain"
+        : line?.outcome === "EXACT_POSITION"
+          ? "exact"
+          : waiting
+            ? "pending"
+            : points > 0
+              ? "neutral"
+              : "lost",
+      detail: scored
+        ? positionResultLabel(line, session.officialResult)
+        : odd
+          ? `cote ${odd}`
+          : "sans cote",
+    };
+  });
+  const exactPlaces = gridSlots.filter((slot) => slot.tone === "exact").length;
+
+  function selectDriver(driverExternalId: string) {
+    if (!activeBet) return;
+    const next = selectDriverForBet(picks, activeBet, driverExternalId);
+    setPicks(next);
+    // Moves on to the next empty place; a full grid closes the list.
+    setPickerBet(
+      isPositionSlot(activeBet) ? nextEmptySlot(next, slots) : null,
+    );
+  }
+
+  /** Fills the empty places in odds order: the shortest odd is the favourite. */
+  function fillWithFavourites() {
+    const oddField = session.type === "QUALIFYING" ? "poleOdd" : "podiumOdd";
     const ranked = view.drivers
       .filter((driver) => driver.isActive)
-      .map((driver) => ({
-        driver,
-        odd: oddsByDriver.get(driver.externalId)?.[oddField] ?? null,
-      }))
-      .filter(
-        (entry): entry is { driver: (typeof view.drivers)[number]; odd: string } =>
-          entry.odd !== null,
+      .flatMap((driver) => {
+        const odd = oddsByDriver.get(driver.externalId)?.[oddField];
+        return odd ? [{ driver, cents: parseOddToCents(odd) }] : [];
+      })
+      .sort(
+        (a, b) =>
+          a.cents - b.cents ||
+          a.driver.fullName.localeCompare(b.driver.fullName, "fr"),
       )
-      .sort((a, b) => {
-        try {
-          return parseOddToCents(a.odd) - parseOddToCents(b.odd);
-        } catch {
-          return a.driver.fullName.localeCompare(b.driver.fullName, "fr");
-        }
-      });
+      .map(({ driver }) => driver.externalId);
 
-    setPicks((current) => {
-      const next: DraftPicks = { ...current };
-      slots.forEach((slot, index) => {
-        next[slot] = ranked[index]?.driver.externalId ?? null;
-      });
-      return next;
-    });
+    setPicks((current) => fillEmptySlots(current, slots, ranked));
     setPickerBet(null);
   }
 
@@ -196,25 +249,21 @@ export function GridEditor({
   }
 
   return (
-    <div className="space-y-4">
+    <div
+      className={`space-y-4 ${
+        editable || scored
+          ? // Keeps toasts above the sticky bar.
+            "[--toast-bottom-md:7.5rem] [--toast-bottom:calc(9.5rem+env(safe-area-inset-bottom))]"
+          : ""
+      }`}
+    >
       <Link
         href={`/gp?gp=${view.grandPrix.id}&session=${session.type}`}
-        className="flex min-h-touch w-fit items-center gap-1.5 text-[11px] font-bold text-textMuted transition hover:text-textMain"
+        className="flex min-h-touch w-fit items-center gap-1.5 text-xs font-bold text-textMuted transition hover:text-textMain"
       >
         <ArrowLeft className="h-4 w-4" aria-hidden="true" />
         Week-end GP
       </Link>
-
-      <div className="flex items-center justify-between gap-2 rounded-xl border border-borderSubtle bg-surface px-3.5 py-2.5 text-[11px]">
-        <span className="flex items-center gap-2 text-textMuted">
-          <Lock className="h-3.5 w-3.5 text-textMuted" aria-hidden="true" />
-          Cotes séance{" "}
-          {session.oddsPublished ? "(immuables)" : "(en préparation)"}
-        </span>
-        <span className="font-mono font-bold text-textMain">
-          1.25 – 15.00
-        </span>
-      </div>
 
       {!editable && (
         <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 text-[11px] leading-relaxed text-amber-200">
@@ -227,10 +276,6 @@ export function GridEditor({
         </div>
       )}
 
-      <StreakBanner streak={view.streak} />
-
-      <JokerPanel sessionId={session.id} jokers={view.jokers} />
-
       <LateSwapPanel
         session={session}
         drivers={view.drivers}
@@ -239,131 +284,91 @@ export function GridEditor({
         now={now}
       />
 
-      <section className="space-y-2.5 rounded-2xl border border-borderSubtle bg-surface p-3.5">
-        <div className="flex flex-wrap items-center justify-between gap-1">
-          <h2 className="font-mono text-[11px] font-bold uppercase tracking-[0.12em] text-textMain">
-            Podium
-          </h2>
-          <span className="font-mono text-[11px] text-textMuted">
-            Sans doublon · exact 125 % · désordre 60 %
-          </span>
+      <div
+        className={
+          editable ? "xl:grid xl:grid-cols-[minmax(0,1fr)_340px] xl:gap-4" : ""
+        }
+      >
+        <div className="space-y-4">
+          <StartingGrid
+            slots={gridSlots}
+            activeSlot={
+              activeBet && isPositionSlot(activeBet) ? activeBet : null
+            }
+            editable={editable}
+            onPick={setPickerBet}
+          />
+
+          {editable && emptySlot && (
+            <button
+              type="button"
+              onClick={fillWithFavourites}
+              className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl border border-telemetry/40 bg-telemetry/10 text-sm font-bold text-telemetry transition hover:bg-telemetry/15"
+            >
+              <ListOrdered className="h-[18px] w-[18px]" aria-hidden="true" />
+              Compléter avec les favoris
+            </button>
+          )}
+
+          {otherBets.length > 0 && (
+            <section className="space-y-3 rounded-2xl border border-borderSubtle bg-surface p-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-1">
+                <h2 className="font-mono text-[13px] font-bold uppercase tracking-[0.08em] text-textMain">
+                  Bonus
+                </h2>
+                <span className="text-xs text-textMuted">
+                  {SESSION_RULES[session.type].poleReference}
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                {otherBets.map((bet) => {
+                  const driverId = picks[bet];
+                  const driver = driverId
+                    ? driversByExternal.get(driverId)
+                    : undefined;
+                  const line = scoreByBet.get(bet);
+                  return (
+                    <BonusTile
+                      key={bet}
+                      label={betMetaFor(bet, session.type).label}
+                      driverName={
+                        driver ? driverLastName(driver.fullName) : null
+                      }
+                      points={
+                        scored
+                          ? (line?.points ?? 0)
+                          : (potential.lines.find((entry) => entry.bet === bet)
+                              ?.points ?? 0)
+                      }
+                      outcome={line?.outcome}
+                      active={activeBet === bet}
+                      disabled={!editable}
+                      onClick={() => setPickerBet(bet)}
+                    />
+                  );
+                })}
+              </div>
+            </section>
+          )}
         </div>
-        {PODIUM_SLOTS.map((bet) => {
-          const driverId = picks[bet];
-          const driver = driverId
-            ? driversByExternal.get(driverId)
-            : undefined;
-          const odd = driver
-            ? oddForBet(oddsByDriver.get(driver.externalId), bet)
-            : null;
-          const line = scoreByBet.get(bet);
-          const potentialLine = potential.lines.find(
-            (entry) => entry.bet === bet,
-          );
 
-          return (
-            <BetCard
-              key={bet}
-              bet={bet}
-              meta={betMetaFor(bet, session.type)}
-              driver={driver}
-              odd={odd}
-              points={scored ? (line?.points ?? 0) : (potentialLine?.points ?? 0)}
-              outcome={line?.outcome}
-              scored={scored}
-              disabled={!editable}
-              onClick={() => setPickerBet(bet)}
-            />
-          );
-        })}
-      </section>
+        {editable && wide && (
+          <DriverPickerPanel
+            bet={activeBet}
+            sessionType={session.type}
+            slots={slots}
+            drivers={view.drivers}
+            odds={session.odds}
+            picks={picks}
+            onSelect={selectDriver}
+            onChangeSlot={setPickerBet}
+          />
+        )}
+      </div>
 
-      {pointsZoneAvailable && (
-        <section className="space-y-2.5 rounded-2xl border border-telemetry/20 bg-surface p-3.5">
-          <div className="flex flex-wrap items-center justify-between gap-1">
-            <h2 className="font-mono text-[11px] font-bold uppercase tracking-[0.12em] text-telemetry">
-              Zone des points · P4 → P10
-            </h2>
-            <span className="font-mono text-[11px] text-textMuted">
-              Base 15 · exact 125 % · top 10 ±6 = 50 %
-            </span>
-          </div>
-          <div className="h-px w-full bg-gradient-to-r from-telemetry/40 via-borderSubtle to-transparent" />
-          {POINTS_SLOTS.map((bet) => {
-            const driverId = picks[bet];
-            const driver = driverId
-              ? driversByExternal.get(driverId)
-              : undefined;
-            const odd = driver
-              ? oddForBet(oddsByDriver.get(driver.externalId), bet)
-              : null;
-            const line = scoreByBet.get(bet);
-            const potentialLine = potential.lines.find(
-              (entry) => entry.bet === bet,
-            );
+      <JokerPanel sessionId={session.id} jokers={view.jokers} />
 
-            return (
-              <BetCard
-                key={bet}
-                bet={bet}
-                meta={betMetaFor(bet, session.type)}
-                driver={driver}
-                odd={odd}
-                points={
-                  scored ? (line?.points ?? 0) : (potentialLine?.points ?? 0)
-                }
-                outcome={line?.outcome}
-                scored={scored}
-                disabled={!editable}
-                onClick={() => setPickerBet(bet)}
-              />
-            );
-          })}
-        </section>
-      )}
-
-      {otherBets.length > 0 && (
-        <section className="space-y-2.5 rounded-2xl border border-borderSubtle bg-surface p-3.5">
-          <div className="flex flex-wrap items-center justify-between gap-1">
-            <h2 className="font-mono text-[11px] font-bold uppercase tracking-[0.12em] text-textMain">
-              Faits de séance
-            </h2>
-            <span className="font-mono text-[11px] text-textMuted">
-              {SESSION_RULES[session.type].poleReference}
-            </span>
-          </div>
-          {otherBets.map((bet) => {
-            const driverId = picks[bet];
-            const driver = driverId
-              ? driversByExternal.get(driverId)
-              : undefined;
-            const odd = driver
-              ? oddForBet(oddsByDriver.get(driver.externalId), bet)
-              : null;
-            const line = scoreByBet.get(bet);
-            const potentialLine = potential.lines.find(
-              (entry) => entry.bet === bet,
-            );
-
-            return (
-              <BetCard
-                key={bet}
-                bet={bet}
-                meta={betMetaFor(bet, session.type)}
-                driver={driver}
-                odd={odd}
-                points={
-                  scored ? (line?.points ?? 0) : (potentialLine?.points ?? 0)
-                }
-                outcome={line?.outcome}
-                scored={scored}
-                disabled={!editable}
-                onClick={() => setPickerBet(bet)}
-              />
-            );
-          })}
-        </section>
-      )}
+      <StreakBanner streak={view.streak} />
 
       {session.type === "RACE" && session.paddock && (
         <PaddockSection
@@ -381,67 +386,6 @@ export function GridEditor({
         drivers={view.drivers}
       />
 
-      <section className="space-y-3 rounded-2xl border border-borderSubtle bg-surface p-4">
-        <div className="flex items-center justify-between gap-2">
-          <div className="min-w-0">
-            <span className="text-xs font-extrabold text-textMain">
-              {scored ? "Score réel" : "Gain maximum"}
-            </span>
-            <p className="mt-0.5 text-[11px] text-textMuted">
-              {scored
-                ? "Résultat officiel appliqué à ta grille."
-                : "Cotes × bases, calcul en centièmes entiers."}
-            </p>
-          </div>
-          <span className="shrink-0 whitespace-nowrap font-mono text-lg font-black text-telemetry">
-            {scored && session.score
-              ? `+${session.score.total} pts`
-              : `Max +${potential.total} pts`}
-          </span>
-        </div>
-
-        {editable ? (
-          <>
-            <div className="flex items-center gap-2 rounded-xl border border-borderSubtle bg-bgMain px-3 py-2.5 text-[11px] text-textMuted">
-              <TimerReset className="h-4 w-4 shrink-0 text-telemetry" aria-hidden="true" />
-              <span>Verrouillage dans</span>
-              <Countdown
-                targetIso={session.lockAtUtc}
-                className="font-mono font-bold text-textMain"
-              />
-            </div>
-
-            <button
-              type="button"
-              onClick={handleSave}
-              disabled={!gridComplete || !dirty || saving}
-              className="flex min-h-touch w-full items-center justify-center gap-2 rounded-xl bg-racingRed text-sm font-extrabold text-white transition hover:bg-[#c00500] disabled:opacity-50"
-            >
-              <Save className="h-4 w-4" aria-hidden="true" />
-              {saving ? "Enregistrement…" : "Enregistrer ma grille"}
-            </button>
-
-            {!gridComplete && (
-              <p className="text-[11px] text-amber-300">
-                Complète toutes les positions ({pointsZoneAvailable ? "P1 à P10" : "P1 à P3"}) pour
-                enregistrer.
-              </p>
-            )}
-            {gridComplete && !dirty && (
-              <p className="text-[11px] text-textMuted">
-                Grille déjà enregistrée.
-              </p>
-            )}
-          </>
-        ) : (
-          <p className="rounded-xl border border-borderSubtle bg-bgMain px-3 py-2.5 text-[11px] leading-relaxed text-textMuted">
-            {scored
-              ? "Cette séance est scorée. Le détail figure ci-dessus."
-              : "Cette séance est verrouillée. Tu peux consulter ta grille, mais plus la modifier."}
-          </p>
-        )}
-      </section>
-
       <ShareCardModal
         sessionId={session.id}
         hasPrediction={session.prediction !== null}
@@ -450,18 +394,89 @@ export function GridEditor({
         }
       />
 
-      <DriverPicker
-        open={pickerBet !== null}
-        bet={pickerBet ?? "p1"}
-        sessionType={session.type}
-        drivers={view.drivers}
-        odds={session.odds}
-        picks={picks}
-        onSelect={selectDriver}
-        onPrefill={prefillFromOdds}
-        prefilledSlots={pointsZoneAvailable ? 10 : 3}
-        onClose={() => setPickerBet(null)}
-      />
+      {(editable || scored) && (
+        <div className="sticky bottom-[calc(53px+env(safe-area-inset-bottom))] z-20 -mx-4 space-y-2.5 border-t border-borderSubtle bg-surface px-4 py-2.5 md:bottom-4 md:mx-0 md:rounded-2xl md:border md:p-4 md:shadow-2xl">
+          {!scored && (
+            <div
+              role="img"
+              aria-label={`${filled} places remplies sur ${slots.length}`}
+              className="flex gap-[3px]"
+            >
+              {slots.map((slot) => (
+                <span
+                  key={slot}
+                  className={`h-1 flex-1 rounded-sm ${
+                    slot === activeBet
+                      ? "bg-racingRedLight"
+                      : picks[slot]
+                        ? "bg-telemetry"
+                        : "bg-borderSubtle"
+                  }`}
+                />
+              ))}
+            </div>
+          )}
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="font-mono text-lg font-extrabold leading-tight text-telemetry">
+                {scored && session.score
+                  ? `+${session.score.total} pts`
+                  : `max +${potential.total}`}
+              </p>
+              <p className="mt-0.5 text-[13px] text-textMuted">
+                {scored ? (
+                  <>
+                    {exactPlaces} place{exactPlaces > 1 ? "s" : ""} exacte
+                    {exactPlaces > 1 ? "s" : ""}
+                    {session.score?.jokers?.drsDouble && ", DRS ×2 inclus"}
+                  </>
+                ) : (
+                  <>
+                    {filled}/{slots.length}, ferme dans{" "}
+                    <Countdown targetIso={session.lockAtUtc} />
+                  </>
+                )}
+              </p>
+            </div>
+            {!scored && (
+              <button
+                type="button"
+                onClick={
+                  gridComplete || wide
+                    ? handleSave
+                    : () => setPickerBet(emptySlot)
+                }
+                disabled={saving || (gridComplete ? !dirty : wide)}
+                className="min-h-[48px] shrink-0 rounded-xl border border-racingRed bg-racingRed px-5 text-[15px] font-extrabold text-white transition hover:bg-[#c00500] disabled:border-borderSubtle disabled:bg-surfaceAlt disabled:text-textMuted"
+              >
+                {saving
+                  ? "Enregistrement…"
+                  : gridComplete
+                    ? dirty
+                      ? "Enregistrer"
+                      : "Enregistrée"
+                    : wide
+                      ? "Enregistrer"
+                      : "Continuer"}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {editable && !wide && pickerBet && (
+        <DriverPickerSheet
+          bet={pickerBet}
+          sessionType={session.type}
+          slots={slots}
+          drivers={view.drivers}
+          odds={session.odds}
+          picks={picks}
+          onSelect={selectDriver}
+          onChangeSlot={setPickerBet}
+          onClose={() => setPickerBet(null)}
+        />
+      )}
 
       <Toast message={toast} onClose={() => setToast(null)} />
     </div>

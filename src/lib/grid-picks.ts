@@ -112,6 +112,33 @@ export function selectPodiumDriver(
   return selectPositionDriver(picks, slot, driverId);
 }
 
+/** First place left to fill, null when the grid is complete. */
+export function nextEmptySlot(
+  picks: DraftPicks,
+  slots: readonly PositionSlot[],
+): PositionSlot | null {
+  return slots.find((slot) => picks[slot] === null) ?? null;
+}
+
+/**
+ * Fills only the empty places, best-ranked free driver first. Drivers already
+ * placed by the player never move.
+ */
+export function fillEmptySlots(
+  picks: DraftPicks,
+  slots: readonly PositionSlot[],
+  rankedDriverIds: readonly string[],
+): DraftPicks {
+  const next: DraftPicks = { ...picks };
+  const free = rankedDriverIds.filter(
+    (driverId) => findPositionSlot(picks, driverId) === null,
+  );
+  for (const slot of slots) {
+    if (next[slot] === null) next[slot] = free.shift() ?? null;
+  }
+  return next;
+}
+
 /** Direct assignment for pole / fastest lap / DNF. */
 export function selectDriverForBet(
   picks: DraftPicks,

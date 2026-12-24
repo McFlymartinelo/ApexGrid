@@ -108,6 +108,9 @@ export function carSpec(
   return Object.hasOwn(CAR_SPECS, id) ? CAR_SPECS[id]! : null;
 }
 
+/** Helmet and T-camera colour, to tell the two cars of a team apart. */
+export const DRIVER_ACCENTS = ["#FFFFFF", "#E8FF3A"] as const;
+
 export type EnginePartId = "ice" | "turbo" | "mguk" | "batt";
 
 export type EnginePart = {

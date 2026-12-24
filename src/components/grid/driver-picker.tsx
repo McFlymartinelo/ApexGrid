@@ -1,80 +1,119 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import { ListOrdered, Search, X } from "lucide-react";
+import { useEffect, useMemo, useRef } from "react";
+import { X } from "lucide-react";
 
+import { DriverAvatar } from "@/components/ui/driver-avatar";
 import type { BetKey, SessionType } from "@/lib/domain";
+import { driverLastName } from "@/lib/driver-name";
 import {
+  EMPTY_PICKS,
   findPositionSlot,
   isPositionSlot,
   type DraftPicks,
+  type PositionSlot,
 } from "@/lib/grid-picks";
 import { parseOddToCents } from "@/lib/odds";
+import { computePotentialScore } from "@/lib/scoring";
 import type { WeekendDriver, WeekendOdds } from "@/lib/weekend-types";
 
-import { DriverAvatar } from "@/components/ui/driver-avatar";
+import { oddForBet } from "./bet-meta";
 
-import { betMetaFor, oddForBet } from "./bet-meta";
+const TITLE_ID = "driver-picker-title";
 
-function normalize(value: string): string {
-  return value
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .trim();
+function questionFor(bet: BetKey): string {
+  switch (bet) {
+    case "pole":
+      return "Qui prend la pole ?";
+    case "fastest_lap":
+      return "Qui signe le meilleur tour ?";
+    case "dnf":
+      return "Qui abandonne ?";
+    default:
+      return `Qui finit ${bet.toUpperCase()} ?`;
+  }
 }
 
-export function DriverPicker({
-  open,
-  bet,
-  sessionType,
-  drivers,
-  odds,
-  picks,
-  onSelect,
-  onPrefill,
-  prefilledSlots,
-  onClose,
-}: {
-  open: boolean;
-  bet: BetKey;
+function oddCents(odd: string | null): number {
+  if (!odd) return Number.MAX_SAFE_INTEGER;
+  try {
+    return parseOddToCents(odd);
+  } catch {
+    return Number.MAX_SAFE_INTEGER;
+  }
+}
+
+type PickerProps = {
+  /** Null once every place is filled (desktop panel only). */
+  bet: BetKey | null;
   sessionType: SessionType;
+  slots: readonly PositionSlot[];
   drivers: WeekendDriver[];
   odds: WeekendOdds[];
   picks: DraftPicks;
   onSelect: (driverExternalId: string) => void;
-  /** Fill the whole grid from the odds order (favourite first). */
-  onPrefill: () => void;
-  /** Number of ordered slots the prefill will fill (10 or 3). */
-  prefilledSlots: number;
-  onClose: () => void;
-}) {
-  const [query, setQuery] = useState("");
-  const inputRef = useRef<HTMLInputElement>(null);
+  onChangeSlot: (slot: PositionSlot) => void;
+};
+
+/** Desktop: the list stays next to the grid. */
+export function DriverPickerPanel(props: PickerProps) {
+  return (
+    <section
+      aria-labelledby={TITLE_ID}
+      className="sticky top-20 flex max-h-[calc(100dvh-13rem)] flex-col self-start overflow-hidden rounded-2xl border border-borderSubtle bg-surface"
+    >
+      <h2
+        id={TITLE_ID}
+        aria-live="polite"
+        className="px-4 pt-4 text-xl font-black tracking-tight text-textMain"
+      >
+        {props.bet ? questionFor(props.bet) : "Ta grille est complète"}
+      </h2>
+      {props.bet ? (
+        <DriverList {...props} bet={props.bet} />
+      ) : (
+        <p className="px-4 pb-4 pt-1 text-[13px] text-textMuted">
+          Clique sur une place pour changer de pilote.
+        </p>
+      )}
+    </section>
+  );
+}
+
+/** Phone and tablet: bottom sheet that moves on to the next empty place. */
+export function DriverPickerSheet({
+  onClose,
+  ...props
+}: PickerProps & { bet: BetKey; onClose: () => void }) {
+  const dialogRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
 
   useEffect(() => {
     onCloseRef.current = onClose;
   }, [onClose]);
 
-  const oddsByDriver = useMemo(
-    () => new Map(odds.map((entry) => [entry.driverExternalId, entry])),
-    [odds],
-  );
-  const meta = betMetaFor(bet, sessionType);
-
   useEffect(() => {
-    if (!open) return;
-    setQuery("");
-    const focus = requestAnimationFrame(() => inputRef.current?.focus());
-    return () => cancelAnimationFrame(focus);
-  }, [open, bet]);
-
-  useEffect(() => {
-    if (!open) return;
+    const trigger = document.activeElement;
+    const dialog = dialogRef.current;
+    dialog?.focus();
 
     const handleKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onCloseRef.current();
+      if (event.key === "Escape") {
+        onCloseRef.current();
+        return;
+      }
+      if (event.key !== "Tab" || !dialog) return;
+      const buttons = [...dialog.querySelectorAll<HTMLElement>("button")];
+      const first = buttons[0];
+      const last = buttons[buttons.length - 1];
+      const current = document.activeElement;
+      if (event.shiftKey && (current === first || current === dialog)) {
+        event.preventDefault();
+        last?.focus();
+      } else if (!event.shiftKey && current === last) {
+        event.preventDefault();
+        first?.focus();
+      }
     };
     document.addEventListener("keydown", handleKey);
 
@@ -84,27 +123,11 @@ export function DriverPicker({
     return () => {
       document.removeEventListener("keydown", handleKey);
       document.body.style.overflow = previousOverflow;
+      if (trigger instanceof HTMLElement) {
+        trigger.focus({ preventScroll: true });
+      }
     };
-  }, [open]);
-
-  if (!open) return null;
-
-  const needle = normalize(query);
-  const filtered = drivers
-    .filter((driver) => driver.isActive)
-    .filter((driver) =>
-      needle.length === 0
-        ? true
-        : normalize(
-            `${driver.fullName} ${driver.code} ${driver.teamName}`,
-          ).includes(needle),
-    )
-    .sort((a, b) => {
-      const oddA = oddValue(a, bet, oddsByDriver);
-      const oddB = oddValue(b, bet, oddsByDriver);
-      if (oddA !== oddB) return oddA - oddB;
-      return a.fullName.localeCompare(b.fullName, "fr");
-    });
+  }, []);
 
   return (
     <div
@@ -112,27 +135,22 @@ export function DriverPicker({
       onClick={onClose}
     >
       <div
+        ref={dialogRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
-        aria-labelledby="driver-picker-title"
-        className="flex max-h-[86dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl border border-borderSubtle bg-surface shadow-2xl md:rounded-3xl"
+        aria-labelledby={TITLE_ID}
+        className="flex h-[82dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl border border-borderSubtle bg-surface shadow-2xl focus:outline-none md:rounded-3xl"
         onClick={(event) => event.stopPropagation()}
       >
-        <div className="flex items-start justify-between gap-3 border-b border-borderSubtle p-4">
-          <div>
-            <span className="font-mono text-[11px] uppercase tracking-[0.16em] text-telemetry">
-              Sélection pilote · {meta.short}
-            </span>
-            <h2
-              id="driver-picker-title"
-              className="mt-0.5 text-base font-extrabold text-textMain"
-            >
-              {meta.label}
-            </h2>
-            <p className="mt-0.5 text-[11px] text-textMuted">
-              {meta.subtitle}
-            </p>
-          </div>
+        <div className="flex items-center justify-between gap-3 px-4 pt-3.5">
+          <h2
+            id={TITLE_ID}
+            aria-live="polite"
+            className="text-xl font-black tracking-tight text-textMain"
+          >
+            {questionFor(props.bet)}
+          </h2>
           <button
             type="button"
             onClick={onClose}
@@ -142,115 +160,147 @@ export function DriverPicker({
             <X className="h-5 w-5" aria-hidden="true" />
           </button>
         </div>
-
-        <div className="space-y-2 border-b border-borderSubtle bg-bgMain/80 p-3">
-          <button
-            type="button"
-            onClick={onPrefill}
-            className="flex min-h-touch w-full items-center justify-center gap-2 rounded-xl border border-telemetry/40 bg-telemetry/10 text-[11px] font-extrabold text-telemetry transition hover:bg-telemetry/15"
-          >
-            <ListOrdered className="h-4 w-4" aria-hidden="true" />
-            Pré-remplir P1 → P{prefilledSlots} selon l&apos;ordre des cotes
-          </button>
-          <div className="relative">
-            <Search
-              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-textMuted"
-              aria-hidden="true"
-            />
-            <input
-              ref={inputRef}
-              type="search"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Filtrer par pilote, code (VER) ou écurie…"
-              aria-label="Rechercher un pilote"
-              className="min-h-touch w-full rounded-xl border border-borderSubtle bg-surface pl-9 pr-3 text-xs text-textMain placeholder:text-textMuted focus:border-telemetry focus:outline-none"
-            />
-          </div>
-        </div>
-
-        <div className="flex-1 overflow-y-auto p-3">
-          {filtered.length === 0 ? (
-            <p className="px-3 py-8 text-center text-xs text-textMuted">
-              Aucun pilote ne correspond à cette recherche.
-            </p>
-          ) : (
-            <ul className="space-y-1.5">
-              {filtered.map((driver) => {
-                const selected = picks[bet] === driver.externalId;
-                const odd = oddForBet(
-                  oddsByDriver.get(driver.externalId),
-                  bet,
-                );
-                const otherSlot =
-                  isPositionSlot(bet) && !selected
-                    ? findPositionSlot(picks, driver.externalId)
-                    : null;
-
-                return (
-                  <li key={driver.externalId}>
-                    <button
-                      type="button"
-                      onClick={() => onSelect(driver.externalId)}
-                      className={`flex min-h-touch w-full items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-left transition ${
-                        selected
-                          ? "border-racingRed bg-racingRed/15 text-white"
-                          : "border-borderSubtle bg-bgMain text-textMain hover:bg-surfaceAlt"
-                      }`}
-                    >
-                      <span className="flex min-w-0 items-center gap-3">
-                        <DriverAvatar
-                          code={driver.code}
-                          headshotUrl={driver.headshotUrl}
-                          teamColorHex={driver.teamColorHex}
-                          size={34}
-                        />
-                        <span className="min-w-0">
-                          <span className="flex flex-wrap items-center gap-1.5">
-                            <span className="text-xs font-extrabold">
-                              {driver.fullName}
-                            </span>
-                            {driver.number !== null && (
-                              <span className="font-mono text-[11px] text-textMuted">
-                                #{driver.number}
-                              </span>
-                            )}
-                            {otherSlot && (
-                              <span className="rounded bg-amber-500/20 px-1.5 py-0.5 font-mono text-[11px] font-bold text-amber-300">
-                                Déjà en {otherSlot.toUpperCase()} (échange)
-                              </span>
-                            )}
-                          </span>
-                          <span className="mt-0.5 block truncate text-[11px] text-textMuted">
-                            {driver.teamName}
-                          </span>
-                        </span>
-                      </span>
-                      <span className="shrink-0 rounded-lg border border-borderSubtle bg-surface px-2.5 py-1 font-mono text-xs font-extrabold text-telemetry">
-                        {odd ?? "—"}
-                      </span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </div>
+        <DriverList {...props} bet={props.bet} />
       </div>
     </div>
   );
 }
 
-function oddValue(
-  driver: WeekendDriver,
-  bet: BetKey,
-  oddsByDriver: Map<string, WeekendOdds>,
-): number {
-  const odd = oddForBet(oddsByDriver.get(driver.externalId), bet);
-  if (!odd) return Number.MAX_SAFE_INTEGER;
-  try {
-    return parseOddToCents(odd);
-  } catch {
-    return Number.MAX_SAFE_INTEGER;
-  }
+function DriverList({
+  bet,
+  sessionType,
+  slots,
+  drivers,
+  odds,
+  picks,
+  onSelect,
+  onChangeSlot,
+}: PickerProps & { bet: BetKey }) {
+  const listRef = useRef<HTMLUListElement>(null);
+
+  useEffect(() => {
+    listRef.current?.scrollTo({ top: 0 });
+  }, [bet]);
+
+  const rows = useMemo(() => {
+    const oddsByDriver = new Map(
+      odds.map((entry) => [entry.driverExternalId, entry]),
+    );
+    return drivers
+      .filter((driver) => driver.isActive)
+      .map((driver) => {
+        const id = driver.externalId;
+        const odd = oddForBet(oddsByDriver.get(id), bet);
+        const selected = picks[bet] === id;
+        return {
+          driver,
+          odd,
+          selected,
+          points:
+            computePotentialScore({
+              sessionType,
+              picks: { ...EMPTY_PICKS, [bet]: id },
+              odds,
+            }).lines.find((line) => line.bet === bet)?.points ?? 0,
+          otherSlot:
+            isPositionSlot(bet) && !selected
+              ? findPositionSlot(picks, id)
+              : null,
+        };
+      })
+      .sort(
+        (a, b) =>
+          // Drivers still free come first, favourites on top.
+          Number(a.otherSlot !== null) - Number(b.otherSlot !== null) ||
+          oddCents(a.odd) - oddCents(b.odd) ||
+          a.driver.fullName.localeCompare(b.driver.fullName, "fr"),
+      );
+  }, [bet, drivers, odds, picks, sessionType]);
+
+  return (
+    <>
+      {isPositionSlot(bet) && (
+        <div
+          role="group"
+          aria-label="Place à remplir"
+          className="grid gap-1 px-4 pt-3"
+          style={{
+            gridTemplateColumns: `repeat(${slots.length}, minmax(0, 1fr))`,
+          }}
+        >
+          {slots.map((slot, index) => (
+            <button
+              key={slot}
+              type="button"
+              onClick={() => onChangeSlot(slot)}
+              aria-pressed={slot === bet}
+              aria-label={`Place ${index + 1}, ${picks[slot] ? "remplie" : "vide"}`}
+              className={`min-h-touch rounded-[10px] border font-mono text-[13px] font-extrabold transition ${
+                slot === bet
+                  ? "border-racingRed bg-racingRed text-white"
+                  : picks[slot]
+                    ? "border-telemetry/35 bg-telemetry/10 text-telemetry"
+                    : "border-slate-500 text-textMain hover:bg-surfaceAlt"
+              }`}
+            >
+              {index + 1}
+            </button>
+          ))}
+        </div>
+      )}
+
+      <ul
+        ref={listRef}
+        className="mt-3 min-h-0 flex-1 space-y-1.5 overflow-y-auto overscroll-contain border-t border-borderSubtle p-3"
+      >
+        {rows.map(({ driver, odd, selected, points, otherSlot }) => (
+          <li key={driver.externalId}>
+            <button
+              type="button"
+              onClick={() => onSelect(driver.externalId)}
+              aria-pressed={selected}
+              className={`flex min-h-[54px] w-full items-center gap-3 rounded-xl border px-3 text-left transition ${
+                selected
+                  ? "border-racingRed bg-racingRed/15"
+                  : "border-borderSubtle bg-bgMain hover:bg-surfaceAlt"
+              }`}
+            >
+              <DriverAvatar
+                code={driver.code}
+                headshotUrl={driver.headshotUrl}
+                teamColorHex={driver.teamColorHex}
+                size={36}
+              />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[15px] font-bold leading-tight text-textMain">
+                  {driverLastName(driver.fullName)}
+                </span>
+                <span
+                  className={`block truncate text-xs ${
+                    otherSlot ? "text-amber-300" : "text-textMuted"
+                  }`}
+                >
+                  {selected
+                    ? "Choisi ici"
+                    : otherSlot
+                      ? `Déjà en ${otherSlot.toUpperCase()}, ${
+                          picks[bet] === null ? "déplacer" : "échanger"
+                        }`
+                      : driver.teamName}
+                </span>
+              </span>
+              <span className="shrink-0 text-right">
+                <span className="block font-mono text-sm font-extrabold text-telemetry">
+                  {odd ? `+${points}` : "—"}
+                </span>
+                <span className="block text-xs text-textMuted">
+                  {odd ? `cote ${odd}` : "sans cote"}
+                </span>
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
 }

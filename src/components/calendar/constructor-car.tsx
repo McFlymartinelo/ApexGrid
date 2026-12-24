@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import type { Car3D, CarView } from "@/lib/car-3d/renderer.mjs";
 import {
+  DRIVER_ACCENTS,
   ENGINE_PARTS,
   type CarSpec,
   type EnginePartId,
@@ -49,9 +50,6 @@ const VIEWS: readonly { id: ViewId; label: string; view: CarView }[] = [
     view: { yaw: 1.571, pitch: 1.5, dist: 0.86, tx: 0, ty: 14, tz: 0 },
   },
 ];
-
-/** Helmet and T-camera colour, to tell the two cars of a team apart. */
-const DRIVER_ACCENTS = ["#FFFFFF", "#E8FF3A"] as const;
 
 const choice = (active: boolean) =>
   active

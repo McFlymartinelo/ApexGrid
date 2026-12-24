@@ -124,7 +124,7 @@ export function requiredPositionCount(sessionType: SessionType): number {
 
 export function requiredPositionBets(
   sessionType: SessionType,
-): readonly BetKey[] {
+): readonly PositionBet[] {
   return POSITION_BETS.slice(0, requiredPositionCount(sessionType));
 }
 

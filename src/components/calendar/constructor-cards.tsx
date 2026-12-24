@@ -29,6 +29,7 @@ import type {
 } from "@/lib/calendar-types";
 import { carSpec } from "@/lib/car-3d/specs";
 import { constructorBio } from "@/lib/constructor-bios";
+import { driverLastName } from "@/lib/driver-name";
 import { constructorIdForTeamName } from "@/lib/f1-metadata";
 
 import { TeamLogo } from "@/components/ui/team-logo";
@@ -354,7 +355,7 @@ export function ConstructorCards({
         .slice(0, 2)
         .map((driver) => ({
           id: driver.driverExternalId,
-          name: driver.fullName.split(" ").slice(1).join(" ") || driver.fullName,
+          name: driverLastName(driver.fullName),
           number: driver.number,
         })),
     [drivers, selectedId],
