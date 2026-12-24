@@ -108,6 +108,7 @@ export function SeasonView({
         ) : (
           <ConstructorCards
             constructors={view.standings.constructors}
+            drivers={view.standings.drivers}
             seasonYear={view.seasonYear}
             round={view.standings.round}
             favoriteTeam={favoriteTeam}

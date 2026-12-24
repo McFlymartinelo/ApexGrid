@@ -24,6 +24,7 @@
     "db:resync": "tsx scripts/resync.ts",
     "db:enrich": "tsx scripts/enrich.ts",
     "db:studio": "drizzle-kit studio",
+    "car:ao": "node scripts/car-ambient-occlusion.mjs",
     "demo:paddock": "tsx scripts/paddock-demo.ts",
     "demo:openf1": "tsx scripts/openf1-demo.ts",
     "demo:paddock-ui": "tsx scripts/paddock-ui-demo.ts",

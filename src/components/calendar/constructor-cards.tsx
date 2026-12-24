@@ -23,11 +23,22 @@ import {
   X,
 } from "lucide-react";
 
-import type { ConstructorStandingView } from "@/lib/calendar-types";
+import type {
+  ConstructorStandingView,
+  DriverStandingView,
+} from "@/lib/calendar-types";
+import { carSpec } from "@/lib/car-3d/specs";
 import { constructorBio } from "@/lib/constructor-bios";
+import { constructorIdForTeamName } from "@/lib/f1-metadata";
 
 import { TeamLogo } from "@/components/ui/team-logo";
 
+import { CarThumbnail } from "./car-thumbnail";
+import {
+  ConstructorCar,
+  type CarDriver,
+  type EngineMate,
+} from "./constructor-car";
 import type {
   ConstructorCareer,
   ConstructorSeasonRow,
@@ -43,6 +54,7 @@ type HistoryResponse = {
 };
 
 type Mode = "cards" | "list";
+type SheetTab = "car" | "history";
 
 function normalize(value: string): string {
   return value
@@ -122,12 +134,15 @@ function careerFor(
 
 export function ConstructorCards({
   constructors,
+  drivers,
   seasonYear,
   round,
   seasonComplete = false,
   favoriteTeam = null,
 }: {
   constructors: ConstructorStandingView[];
+  /** Current drivers, whose race numbers are shown on the 3D cars. */
+  drivers: DriverStandingView[];
   seasonYear: number;
   round: number | null;
   /** True when every round of the season has been raced. */
@@ -327,6 +342,37 @@ export function ConstructorCards({
     [selected, selectedHistory, seasonRows, seasonYear, seasonComplete],
   );
 
+  const carDrivers = useMemo<CarDriver[]>(
+    () =>
+      drivers
+        .filter(
+          (driver) =>
+            selectedId !== null &&
+            constructorIdForTeamName(driver.teamName) === selectedId,
+        )
+        // Sorted by standings: substitutes come after the two regular drivers.
+        .slice(0, 2)
+        .map((driver) => ({
+          id: driver.driverExternalId,
+          name: driver.fullName.split(" ").slice(1).join(" ") || driver.fullName,
+          number: driver.number,
+        })),
+    [drivers, selectedId],
+  );
+
+  const engineMates = useMemo<EngineMate[]>(() => {
+    const powerUnit = carSpec(selectedId, seasonYear)?.powerUnit;
+    if (!powerUnit) return [];
+    return constructors.flatMap((team) => {
+      const id = team.constructorExternalId;
+      return id !== null &&
+        id !== selectedId &&
+        carSpec(id, seasonYear)?.powerUnit === powerUnit
+        ? [{ id, name: team.teamName, color: team.teamColorHex }]
+        : [];
+    });
+  }, [constructors, selectedId, seasonYear]);
+
   return (
     <div className="space-y-3">
       <div className="flex items-center gap-2">
@@ -471,7 +517,7 @@ export function ConstructorCards({
         {round !== null
           ? `Classement officiel après la manche ${round}.`
           : "Classement officiel de la saison."}{" "}
-        Appuie sur une écurie pour ouvrir son historique.
+        Appuie sur une écurie pour ouvrir sa fiche.
       </p>
 
       {selected && (
@@ -483,6 +529,9 @@ export function ConstructorCards({
           historyLoaded={selectedHistory !== undefined}
           error={selectedError}
           career={career}
+          drivers={carDrivers}
+          engineMates={engineMates}
+          onSelectTeam={openConstructor}
           seasonComplete={seasonComplete}
           isChampion={
             selected.constructorExternalId !== null &&
@@ -510,12 +559,13 @@ function ConstructorCard({
   isFavorite: boolean;
   onOpen: (trigger: HTMLButtonElement) => void;
 }) {
+  const car = carSpec(team.constructorExternalId, seasonYear);
   return (
     <button
       type="button"
       onClick={(event) => onOpen(event.currentTarget)}
       disabled={team.constructorExternalId === null}
-      aria-label={`Ouvrir l'historique de ${team.teamName}`}
+      aria-label={`Ouvrir la fiche de ${team.teamName}`}
       className={`group relative w-full overflow-hidden rounded-2xl border border-borderSubtle bg-surface p-3 text-left transition hover:-translate-y-0.5 hover:border-textMuted/40 hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-telemetry/60 disabled:cursor-default disabled:hover:translate-y-0 disabled:hover:shadow-none ${
         isChampion
           ? "ring-1 ring-amber-300/40 shadow-[0_0_28px_-14px_rgba(251,191,36,0.8)]"
@@ -566,7 +616,11 @@ function ConstructorCard({
         </span>
       </span>
 
-      <span className="relative mt-3 flex min-w-0 items-center gap-2.5">
+      {car && <CarThumbnail car={car.key} />}
+
+      <span
+        className={`relative flex min-w-0 items-center gap-2.5 ${car ? "mt-1.5" : "mt-3"}`}
+      >
         <TeamLogo
           teamName={team.teamName}
           seasonYear={seasonYear}
@@ -613,6 +667,9 @@ function ConstructorSheet({
   historyLoaded,
   error,
   career,
+  drivers,
+  engineMates,
+  onSelectTeam,
   seasonComplete,
   isChampion,
   onPrevious,
@@ -626,6 +683,9 @@ function ConstructorSheet({
   historyLoaded: boolean;
   error?: string;
   career: ConstructorCareer | null;
+  drivers: CarDriver[];
+  engineMates: EngineMate[];
+  onSelectTeam: (constructorId: string) => void;
   seasonComplete: boolean;
   isChampion: boolean;
   onPrevious: () => void;
@@ -635,6 +695,10 @@ function ConstructorSheet({
   const color = team.teamColorHex;
   const sheetRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const [tab, setTab] = useState<SheetTab>("car");
+  /** Null outside the modelled season: the sheet is then history only. */
+  const car = carSpec(team.constructorExternalId, seasonYear);
+  const showCar = car !== null && tab === "car";
 
   const {
     selectedYear,
@@ -732,7 +796,9 @@ function ConstructorSheet({
             ? "season-sheet-title"
             : "constructor-sheet-title"
         }
-        className="relative z-[2] flex max-h-[92dvh] w-full max-w-xl flex-col overflow-hidden rounded-t-3xl border border-borderSubtle bg-surface shadow-2xl focus:outline-none md:max-h-[88dvh] md:rounded-3xl"
+        className={`relative z-[2] flex max-h-[92dvh] w-full max-w-xl flex-col overflow-hidden rounded-t-3xl border border-borderSubtle bg-surface shadow-2xl focus:outline-none md:max-h-[88dvh] md:rounded-3xl ${
+          showCar ? "lg:max-w-5xl" : ""
+        }`}
         onClick={(event) => event.stopPropagation()}
       >
         <div
@@ -790,7 +856,7 @@ function ConstructorSheet({
             <button
               type="button"
               onClick={onClose}
-              aria-label="Fermer l'historique de l'écurie"
+              aria-label="Fermer la fiche de l'écurie"
               className="absolute right-3 top-3 z-10 grid h-9 w-9 place-items-center rounded-xl border border-white/15 bg-black/40 text-textMuted backdrop-blur transition hover:text-white"
             >
               <X className="h-4 w-4" aria-hidden="true" />
@@ -901,7 +967,53 @@ function ConstructorSheet({
             </div>
           </div>
 
-          <div className="space-y-4 p-4">
+          {car && (
+            <div
+              role="tablist"
+              aria-label="Contenu de la fiche"
+              className="flex gap-5 border-b border-borderSubtle px-5"
+            >
+              {(
+                [
+                  ["car", "Voiture"],
+                  ["history", "Historique"],
+                ] as const
+              ).map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === id}
+                  onClick={() => setTab(id)}
+                  className={`-mb-px min-h-touch border-b-2 px-0.5 text-sm font-extrabold transition ${
+                    tab === id
+                      ? "border-racingRed text-textMain"
+                      : "border-transparent text-textMuted hover:text-textMain"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {showCar && (
+            <ConstructorCar
+              spec={car}
+              teamName={team.teamName}
+              teamColor={color}
+              drivers={drivers}
+              engineMates={engineMates}
+              onSelectTeam={(id) => {
+                onSelectTeam(id);
+                // The pressed chip goes away with the team it belonged to.
+                sheetRef.current?.focus({ preventScroll: true });
+                scrollRef.current?.scrollTo({ top: 0 });
+              }}
+            />
+          )}
+
+          <div className={showCar ? "hidden" : "space-y-4 p-4"}>
             <div className="grid grid-cols-4 gap-2">
               <StatTile
                 label="Championnat"
