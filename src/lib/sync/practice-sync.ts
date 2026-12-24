@@ -10,6 +10,7 @@ import {
 } from "../openf1/history";
 import { resolvePracticeResult } from "../openf1/practice";
 import {
+  needsPracticeSync,
   parseExtraSessionsJson,
   type ExtraSessionJson,
 } from "../practice-types";
@@ -73,7 +74,11 @@ async function syncOneGrandPrix(
       result.sessions.push({ type: session.type, status: "SKIPPED_NOT_RUN" });
       continue;
     }
-    if (session.result && !input.force) {
+    if (
+      session.result &&
+      !input.force &&
+      !needsPracticeSync(session, input.now)
+    ) {
       result.sessions.push({
         type: session.type,
         status: "SKIPPED_CACHED",

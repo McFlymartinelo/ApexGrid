@@ -3,7 +3,11 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 
 import type { NormalizedResultRow } from "../classification";
-import { SESSION_TYPES, type SessionType } from "../domain";
+import {
+  SESSION_TYPES,
+  isQualifyingSession,
+  type SessionType,
+} from "../domain";
 import type { NormalizedFeedResult } from "../jolpica/normalize";
 
 /** V2 Lot A §2.1 — race events resolved after the session (never live). */
@@ -25,12 +29,15 @@ export type StoredResultPayload = {
   events?: StoredResultEvents | null;
 };
 
+/** Sprint qualifying comes from OpenF1: Jolpica does not publish it. */
+export type ResultSource = "JOLPICA" | "OPENF1" | "MANUAL";
+
 export type StoredResult = {
   id: string;
   sessionId: string;
   payload: StoredResultPayload;
   resultsHash: string;
-  source: "JOLPICA" | "MANUAL";
+  source: ResultSource;
   fetchedAt: Date;
 };
 
@@ -103,7 +110,7 @@ export function buildFeedResultPayload(
   poleDriverExternalId: string | null,
 ): StoredResultPayload {
   const pole =
-    sessionType === "QUALIFYING"
+    isQualifyingSession(sessionType)
       ? feed.poleDriverExternalId
       : (poleDriverExternalId ?? feed.poleDriverExternalId);
 
@@ -207,7 +214,7 @@ export function buildManualResultPayload(input: ManualResultInput): {
     sessionType: input.sessionType,
     rows,
     poleDriverExternalId:
-      input.sessionType === "QUALIFYING" ? input.p1 : input.pole,
+      isQualifyingSession(input.sessionType) ? input.p1 : input.pole,
     fastestLapDataAvailable,
     events: null,
   };

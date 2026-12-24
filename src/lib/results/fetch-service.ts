@@ -15,6 +15,7 @@ import {
   normalizeSprint,
 } from "../jolpica/normalize";
 import { resolveHistoricalSafetyCar } from "../openf1/history";
+import { POLE_SESSION } from "../pole-lock";
 import {
   qualifyingResponseSchema,
   resultsResponseSchema,
@@ -31,6 +32,7 @@ import {
 } from "./types";
 import { finalizeSession } from "./service";
 import { shouldFinalize } from "./finalize-rule";
+import { sprintQualifyingFeed } from "./sprint-qualifying";
 
 export type ProcessResultStatus =
   | "SCORED"
@@ -76,6 +78,7 @@ export async function processSessionResults(
       lockAtUtc: sessions.lockAtUtc,
       grandPrixId: sessions.grandPrixId,
       grandPrixExternalId: grandsPrix.externalId,
+      extraSessionsJson: grandsPrix.extraSessionsJson,
       round: grandsPrix.round,
       seasonId: grandsPrix.seasonId,
       seasonYear: seasons.year,
@@ -118,9 +121,22 @@ export async function processSessionResults(
     };
   }
 
+  const seasonDrivers = await db
+    .select({
+      externalId: drivers.externalId,
+      code: drivers.code,
+      number: drivers.number,
+      isActive: drivers.isActive,
+    })
+    .from(drivers)
+    .where(eq(drivers.seasonId, row.seasonId));
+
   let feed;
   try {
-    if (row.type === "QUALIFYING") {
+    if (row.type === "SPRINT_QUALIFYING") {
+      feed = sprintQualifyingFeed(row.extraSessionsJson, seasonDrivers);
+      if (!feed) return { status: "NO_RESULT", sessionId };
+    } else if (row.type === "QUALIFYING") {
       const data = await fetchJolpica(
         `${row.seasonYear}/${row.round}/qualifying.json`,
         qualifyingResponseSchema,
@@ -156,10 +172,6 @@ export async function processSessionResults(
   // Never ignore an unknown `driverId`: a mismatch (e.g. legacy
   // `verstappen` vs canonical `max_verstappen`) silently drops the driver
   // from the podium and from scoring.
-  const seasonDrivers = await db
-    .select({ externalId: drivers.externalId })
-    .from(drivers)
-    .where(eq(drivers.seasonId, row.seasonId));
   const knownDriverIds = new Set(
     seasonDrivers.map((driver) => driver.externalId),
   );
@@ -180,14 +192,15 @@ export async function processSessionResults(
 
   let pole: string | null = null;
 
-  if (row.type === "RACE") {
+  const poleSession = POLE_SESSION[row.type];
+  if (poleSession) {
     const [qualifying] = await db
       .select({ id: sessions.id })
       .from(sessions)
       .where(
         and(
           eq(sessions.grandPrixId, row.grandPrixId),
-          eq(sessions.type, "QUALIFYING"),
+          eq(sessions.type, poleSession),
         ),
       )
       .limit(1);
@@ -238,7 +251,7 @@ export async function processSessionResults(
   await storeSessionResult({
     sessionId,
     payload,
-    source: "JOLPICA",
+    source: row.type === "SPRINT_QUALIFYING" ? "OPENF1" : "JOLPICA",
     hash,
   });
 
@@ -280,7 +293,7 @@ export async function processSessionResults(
     .orderBy(asc(sessionResults.fetchedAt));
 
   const newest = history[history.length - 1];
-  if (newest?.source === "JOLPICA") {
+  if (newest && newest.source !== "MANUAL") {
     let stableSince = newest.fetchedAt;
     for (let index = history.length - 1; index >= 0; index -= 1) {
       const entry = history[index]!;

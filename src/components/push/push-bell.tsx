@@ -138,7 +138,7 @@ export function PushBell({ publicKey }: { publicKey: string | null }) {
       }
 
       setSubscribed(true);
-      setMessage("Notifications activées. Tu recevras un rappel H-45.");
+      setMessage("Notifications activées sur cet appareil.");
     } catch (error) {
       setMessage(
         `Activation impossible. ${
@@ -225,7 +225,7 @@ export function PushBell({ publicKey }: { publicKey: string | null }) {
                   id="push-modal-title"
                   className="mt-0.5 text-base font-extrabold text-textMain"
                 >
-                  Rappels de verrouillage
+                  Rappels du week-end
                 </h2>
               </div>
               <button
@@ -239,8 +239,9 @@ export function PushBell({ publicKey }: { publicKey: string | null }) {
             </div>
 
             <p className="mt-2 text-[11px] leading-relaxed text-textMuted">
-              Un rappel unique 30 à 60 minutes avant la fermeture, si ta
-              grille n&apos;est pas encore validée. Aucun autre message.
+              Le matin s&apos;il te reste une grille à valider, 1 h avant
+              chaque qualification, sprint et course, puis quand ton score
+              est disponible ou corrigé.
             </p>
 
             {!publicKey ? (

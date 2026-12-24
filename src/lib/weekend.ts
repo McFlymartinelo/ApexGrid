@@ -41,7 +41,7 @@ import {
 import { getSeasonVersion } from "./season-version";
 import { computeStreakBefore } from "./streak-service";
 import { streakMultiplierPct } from "./streak";
-import { lateSwapCloseAt } from "./late-swap";
+import { hasLateSwapWindow, lateSwapCloseAt } from "./late-swap";
 import { parseStoredResultPayload, type StoredResultPayload } from "./results/types";
 import { getCircuitBriefing, getSessionAnalysis } from "./race-intelligence/service";
 import {
@@ -61,13 +61,8 @@ import type {
   WeekendSessionView,
   WeekendView,
 } from "./weekend-types";
+import { poleLockAt } from "./pole-lock";
 import { parseExtraSessionsJson } from "./practice-types";
-
-const SESSION_ORDER: Record<SessionType, number> = {
-  QUALIFYING: 0,
-  SPRINT: 1,
-  RACE: 2,
-};
 
 function toIso(date: Date): string {
   return date.toISOString();
@@ -501,7 +496,7 @@ export async function getWeekendView(
   }
 
   const sortedSessions = [...sessionRows].sort(
-    (a, b) => SESSION_ORDER[a.type] - SESSION_ORDER[b.type],
+    (a, b) => a.startsAtUtc.getTime() - b.startsAtUtc.getTime(),
   );
 
   const requested = sortedSessions.find(
@@ -521,6 +516,11 @@ export async function getWeekendView(
   ]);
 
   const sessionViews: WeekendSessionView[] = sortedSessions.map((row) => {
+    const poleLock = poleLockAt({
+      type: row.type,
+      sessions: sortedSessions,
+      extraSessionsJson: grandPrix.extraSessionsJson,
+    });
     const liveEnabled = row.openf1SessionKey !== null;
     const effectiveStatus = getEffectiveStatus(
       {
@@ -597,6 +597,7 @@ export async function getWeekendView(
       startsAtUtc: toIso(row.startsAtUtc),
       endsAtUtc: toIso(row.endsAtUtc),
       lockAtUtc: toIso(row.lockAtUtc),
+      poleLockAtUtc: poleLock ? toIso(poleLock) : null,
       revealAtUtc: toIso(row.revealAtUtc),
       status: effectiveStatus,
       storedStatus: row.status,
@@ -669,7 +670,16 @@ export async function getWeekendView(
       ? toIso(lateSwapCloseAt(new Date(selectedSession.startsAtUtc)))
       : null;
 
-  const jokers: WeekendJokerView[] = JOKER_TYPES.map((type) => {
+  const raceRow = sortedSessions.find((row) => row.type === "RACE");
+  // The late swap is only shown where it can be used, or where it was.
+  const jokerTypes = JOKER_TYPES.filter(
+    (type) =>
+      type !== "UNDERCUT_LATE_SWAP" ||
+      Boolean(usageByType.get(type)?.usedOnSessionId) ||
+      (raceRow !== undefined && hasLateSwapWindow(raceRow)),
+  );
+
+  const jokers: WeekendJokerView[] = jokerTypes.map((type) => {
     const usage = usageByType.get(type);
     const view = buildJokerView({
       type,

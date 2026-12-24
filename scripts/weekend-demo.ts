@@ -50,9 +50,9 @@ import {
 /**
  * Production-safe demo weekend, to play a whole Grand Prix with friends. It
  * creates a fake Grand Prix that never collides with the real calendar, then
- * each command plays one session: Qualifying, Sprint, race, penalty, final.
- * A session locks at its own start and never closes the following ones (the
- * real calendar locks the race at the start of Qualifying instead).
+ * each command plays one session: Sprint Qualifying, Qualifying, Sprint, race,
+ * then penalty and final. As in the real calendar, a session locks at its own
+ * start and never closes the following ones.
  *
  * The GP external id does not start with `jolpica:` so the results worker
  * never tries to fetch it, and it is not a `seed-%` id so the daily calendar
@@ -75,9 +75,15 @@ const DEMO_TIMEZONE = "Europe/Paris";
 /** Any value enables the live status; far above real OpenF1 keys. */
 const LIVE_KEYS = { SPRINT: 990_000_011, RACE: 990_000_012 } as const;
 /** Default length of each session, in minutes. */
-const SESSION_MINUTES = { QUALIFYING: 2, SPRINT: 5, RACE: 10 } as const;
+const SESSION_MINUTES = {
+  SPRINT_QUALIFYING: 2,
+  QUALIFYING: 2,
+  SPRINT: 5,
+  RACE: 10,
+} as const;
 /** Playing order, with the command of each session. */
 const STEPS = [
+  { type: "SPRINT_QUALIFYING", command: "--sprint-qualifying" },
   { type: "QUALIFYING", command: "--qualifying" },
   { type: "SPRINT", command: "--sprint" },
   { type: "RACE", command: "--race" },
@@ -88,6 +94,7 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 
 const COMMANDS = [
+  "--sprint-qualifying",
   "--qualifying",
   "--sprint",
   "--race",
@@ -140,6 +147,11 @@ async function requireDemoWeekend(): Promise<DemoWeekend> {
     .select()
     .from(sessions)
     .where(eq(sessions.grandPrixId, gp.id));
+  if (rows.length < STEPS.length) {
+    throw new Error(
+      "Week-end de démonstration créé par une ancienne version : relance la commande sans option.",
+    );
+  }
   return {
     ...gp,
     sessions: Object.fromEntries(
@@ -240,6 +252,7 @@ async function createDemoWeekend(): Promise<void> {
   // Each session locks at its own start. The commands move the clock forward
   // on demand.
   const plan = [
+    { type: "SPRINT_QUALIFYING", start: 20, end: 21 },
     { type: "QUALIFYING", start: 24, end: 25 },
     { type: "SPRINT", start: 28, end: 29 },
     { type: "RACE", start: 48, end: 50 },
@@ -256,7 +269,7 @@ async function createDemoWeekend(): Promise<void> {
       circuitExternalId: null,
       country: DEMO_COUNTRY,
       timezone: DEMO_TIMEZONE,
-      startsAtUtc: at(24),
+      startsAtUtc: at(20),
       endsAtUtc: at(50),
     })
     .returning({ id: grandsPrix.id });
@@ -330,13 +343,13 @@ async function createDemoWeekend(): Promise<void> {
     .where(eq(sessions.grandPrixId, grandPrix.id));
 
   log(`${DEMO_NAME} créé pour la saison ${season.year} (round ${DEMO_ROUND}).`);
-  printLinks(grandPrix.id, "QUALIFYING");
-  console.log("  Qualifications, Sprint et Course sont OPEN, cotes publiées.");
+  printLinks(grandPrix.id, "SPRINT_QUALIFYING");
+  console.log("  Les 4 grilles sont OPEN, cotes publiées.");
   console.log(
-    "  Verrouillage au départ de chaque séance : Qualifications dans 24 h, Sprint dans 28 h, Course dans 48 h.",
+    "  Verrouillage au départ de chaque séance : Qualifications sprint dans 20 h, Qualifications dans 24 h, Sprint dans 28 h, Course dans 48 h.",
   );
   console.log(
-    "  Étapes : --qualifying, --sprint, --race, --penalty, --final ; --cleanup pour supprimer.",
+    "  Étapes : --sprint-qualifying, --qualifying, --sprint, --race, --penalty, --final ; --cleanup pour supprimer.",
   );
   const older = await unfinishedRealRaces(season.id, DEMO_EXTERNAL_ID);
   if (older.length > 0) {
@@ -401,7 +414,6 @@ async function storeAnalysis(
  */
 async function startSession(
   weekend: DemoWeekend,
-  simulation: WeekendSimulation<Entrant>,
   type: SessionType,
 ): Promise<void> {
   const db = getDb();
@@ -417,14 +429,13 @@ async function startSession(
       endsAtUtc: new Date(now.getTime() + HOUR),
     })
     .where(eq(sessions.id, session.id));
-  if (type === "SPRINT") await publishSprintQualifying(weekend, simulation, now);
 }
 
-/** Read-only in the app: no predictions, only the Sprint starting order. */
+/** Lap times shown under the Sprint Qualifying result. */
 async function publishSprintQualifying(
   weekend: DemoWeekend,
   simulation: WeekendSimulation<Entrant>,
-  sprintStart: Date,
+  startsAtUtc: Date,
 ): Promise<void> {
   await getDb()
     .update(grandsPrix)
@@ -434,7 +445,7 @@ async function publishSprintQualifying(
           "SPRINT_QUALIFYING",
           simulation.sprintQualifying,
           simulation.entrants,
-          new Date(sprintStart.getTime() - HOUR),
+          startsAtUtc,
           LIVE_KEYS.SPRINT,
         ),
       ],
@@ -494,9 +505,6 @@ async function liveCommand(
       endsAtUtc: new Date(now.getTime() + minutes * MINUTE + HOUR),
     })
     .where(eq(sessions.id, session.id));
-  if (type === "SPRINT") {
-    await publishSprintQualifying(weekend, simulation, startsAtUtc);
-  }
 
   log(
     lapsDone > 0
@@ -525,21 +533,24 @@ async function liveCommand(
   await printNextStep(weekend);
 }
 
-/** Locks Qualifying, lets it run, then publishes its provisional result. */
-async function qualifyingCommand(minutes: number): Promise<void> {
+/** Locks a qualifying, lets it run, then publishes its provisional result. */
+async function qualifyingCommand(
+  type: "SPRINT_QUALIFYING" | "QUALIFYING",
+  minutes: number,
+): Promise<void> {
   const weekend = await requireDemoWeekend();
-  await assertPlayable(weekend, "QUALIFYING");
+  await assertPlayable(weekend, type);
   const simulation = await loadSimulation(weekend);
 
-  await startSession(weekend, simulation, "QUALIFYING");
+  await startSession(weekend, type);
   log(
-    `Qualifications : départ, grilles verrouillées, résultat dans ${minutes} min.`,
+    `${SESSION_LABELS[type]} : départ, grilles verrouillées, résultat dans ${minutes} min.`,
   );
   console.log("  Si la commande est coupée, relance-la.");
   await new Promise((resolve) => setTimeout(resolve, minutes * MINUTE));
 
-  await publish(weekend.sessions.QUALIFYING, simulation.payloads.QUALIFYING);
-  printLinks(weekend.id, "QUALIFYING");
+  await publishStep(weekend, simulation, type);
+  printLinks(weekend.id, type);
   await printNextStep(weekend);
 }
 
@@ -597,9 +608,23 @@ async function finalCommand(): Promise<void> {
 async function requireNextStep(weekend: DemoWeekend) {
   const next = await nextStep(weekend);
   if (!next) {
-    throw new Error("Les 3 séances sont déjà jouées : termine avec --final.");
+    throw new Error("Les 4 séances sont déjà jouées : termine avec --final.");
   }
   return next;
+}
+
+async function publishStep(
+  weekend: DemoWeekend,
+  simulation: WeekendSimulation<Entrant>,
+  type: SessionType,
+): Promise<void> {
+  if (type === "SPRINT" || type === "RACE") {
+    await storeAnalysis(weekend, simulation, type);
+  }
+  if (type === "SPRINT_QUALIFYING") {
+    await publishSprintQualifying(weekend, simulation, new Date());
+  }
+  await publish(weekend.sessions[type], simulation.payloads[type]);
 }
 
 /** Locks the next session only. */
@@ -612,7 +637,7 @@ async function lockCommand(): Promise<void> {
       `${SESSION_LABELS[type]} : déjà verrouillée, publie son résultat avec --result.`,
     );
   }
-  await startSession(weekend, await loadSimulation(weekend), type);
+  await startSession(weekend, type);
   log(`${SESSION_LABELS[type]} : verrouillée, grilles révélées.`);
   printLinks(weekend.id, type);
   console.log("  Ensuite  : --result pour publier son résultat.");
@@ -623,9 +648,8 @@ async function resultCommand(): Promise<void> {
   const weekend = await requireDemoWeekend();
   const { type } = await requireNextStep(weekend);
   const simulation = await loadSimulation(weekend);
-  await startSession(weekend, simulation, type);
-  if (type !== "QUALIFYING") await storeAnalysis(weekend, simulation, type);
-  await publish(weekend.sessions[type], simulation.payloads[type]);
+  await startSession(weekend, type);
+  await publishStep(weekend, simulation, type);
   printLinks(weekend.id, type);
   await printNextStep(weekend);
 }
@@ -636,16 +660,17 @@ function printHelp(): void {
   console.log(`Week-end de GP fictif, à jouer à plusieurs.
 
   (sans option)   crée le week-end, ou le recrée en effaçant les grilles
+  --sprint-qualifying  verrouille les Qualifications sprint, puis résultat
   --qualifying    verrouille les Qualifications, puis publie leur résultat
   --sprint        verrouille le Sprint, le joue en direct, puis résultat
   --race          verrouille la Course, la joue en direct, puis résultat
   --penalty       pénalise le vainqueur et recalcule les scores
-  --final         fige les 3 séances en FINAL
+  --final         fige les 4 séances en FINAL
   --cleanup       supprime le week-end et ses points
 
 Chaque séance se verrouille à son départ ; les suivantes restent ouvertes.
 
-  --minutes=N     durée de la séance (Qualifications ${SESSION_MINUTES.QUALIFYING}, Sprint ${SESSION_MINUTES.SPRINT}, Course ${SESSION_MINUTES.RACE} par défaut)
+  --minutes=N     durée de la séance (les deux Qualifications ${SESSION_MINUTES.QUALIFYING}, Sprint ${SESSION_MINUTES.SPRINT}, Course ${SESSION_MINUTES.RACE} par défaut)
 
 Raccourcis, sans direct, pour la prochaine séance seulement :
   --lock          la verrouille et révèle ses grilles
@@ -674,7 +699,7 @@ function parseArguments(args: readonly string[]): {
   // Without this, a forgotten step would silently reset the weekend.
   if (!STEPS.some((step) => step.command === command)) {
     throw new Error(
-      "--minutes s'utilise avec --qualifying, --sprint ou --race.",
+      "--minutes s'utilise avec --sprint-qualifying, --qualifying, --sprint ou --race.",
     );
   }
   const minutes = Number(minutesArg.slice("--minutes=".length));
@@ -693,8 +718,13 @@ async function runCommand(
       return createDemoWeekend();
     case "--sprint":
       return liveCommand("SPRINT", minutes ?? SESSION_MINUTES.SPRINT);
+    case "--sprint-qualifying":
+      return qualifyingCommand(
+        "SPRINT_QUALIFYING",
+        minutes ?? SESSION_MINUTES.SPRINT_QUALIFYING,
+      );
     case "--qualifying":
-      return qualifyingCommand(minutes ?? SESSION_MINUTES.QUALIFYING);
+      return qualifyingCommand("QUALIFYING", minutes ?? SESSION_MINUTES.QUALIFYING);
     case "--race":
       return liveCommand("RACE", minutes ?? SESSION_MINUTES.RACE);
     case "--penalty":

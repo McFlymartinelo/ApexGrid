@@ -9,7 +9,11 @@ import { savePrediction } from "@/app/(app)/grid/actions";
 import { Toast, type ToastMessage } from "@/components/ui/toast";
 import { useMediaQuery } from "@/components/ui/use-media-query";
 import type { BetKey } from "@/lib/domain";
-import { SESSION_RULES, requiredPositionBets } from "@/lib/domain";
+import {
+  SESSION_RULES,
+  isQualifyingSession,
+  requiredPositionBets,
+} from "@/lib/domain";
 import { driverCar } from "@/lib/driver-car";
 import { driverLastName } from "@/lib/driver-name";
 import {
@@ -91,7 +95,15 @@ export function GridEditor({
   const editable = session.canEdit && !lockReached;
   const scored = session.score !== null;
   // Once closed, only the stored grid counts: an unsaved draft is not shown.
-  const picks = editable ? draft : initialPicks;
+  // The pole freezes earlier, when the session that decides it starts.
+  const poleLocked =
+    now !== null &&
+    session.poleLockAtUtc !== null &&
+    now >= new Date(session.poleLockAtUtc).getTime();
+  const picks = useMemo<DraftPicks>(() => {
+    if (!editable) return initialPicks;
+    return poleLocked ? { ...draft, pole: initialPicks.pole } : draft;
+  }, [editable, poleLocked, draft, initialPicks]);
 
   const oddsByDriver = useMemo(
     () =>
@@ -122,14 +134,17 @@ export function GridEditor({
   );
 
   const gridComplete = hasCompleteGrid(session.type, picks);
-  const dirty = JSON.stringify(draft) !== JSON.stringify(savedPicks);
+  const dirty =
+    JSON.stringify(poleLocked ? { ...draft, pole: savedPicks.pole } : draft) !==
+    JSON.stringify(savedPicks);
   const otherBets = session.availableBets.filter(
     (bet) => bet === "pole" || bet === "fastest_lap" || bet === "dnf",
   );
   const slots = requiredPositionBets(session.type);
   const emptySlot = nextEmptySlot(picks, slots);
   const filled = slots.filter((slot) => picks[slot] !== null).length;
-  const activeBet = pickerBet ?? (wide ? emptySlot : null);
+  const openBet = poleLocked && pickerBet === "pole" ? null : pickerBet;
+  const activeBet = openBet ?? (wide ? emptySlot : null);
 
   const gridSlots = slots.map((slot, index): GridSlotView => {
     const driverId = picks[slot];
@@ -188,7 +203,9 @@ export function GridEditor({
 
   /** Fills the empty places in odds order: the shortest odd is the favourite. */
   function fillWithFavourites() {
-    const oddField = session.type === "QUALIFYING" ? "poleOdd" : "podiumOdd";
+    const oddField = isQualifyingSession(session.type)
+      ? "poleOdd"
+      : "podiumOdd";
     const ranked = view.drivers
       .filter((driver) => driver.isActive)
       .flatMap((driver) => {
@@ -330,12 +347,25 @@ export function GridEditor({
                       }
                       outcome={line?.outcome}
                       active={activeBet === bet}
-                      disabled={!editable}
+                      disabled={!editable || (bet === "pole" && poleLocked)}
                       onClick={() => setPickerBet(bet)}
                     />
                   );
                 })}
               </div>
+              {editable && session.poleLockAtUtc && (
+                <p className="text-xs text-textMuted">
+                  {poleLocked ? (
+                    "La pole est fermée, le reste de ta grille est encore modifiable."
+                  ) : (
+                    <>
+                      La pole ferme dans{" "}
+                      <Countdown targetIso={session.poleLockAtUtc} />, avant le
+                      reste de ta grille.
+                    </>
+                  )}
+                </p>
+              )}
             </section>
           )}
         </div>
@@ -452,9 +482,9 @@ export function GridEditor({
         </div>
       )}
 
-      {editable && !wide && pickerBet && (
+      {editable && !wide && openBet && (
         <DriverPickerSheet
-          bet={pickerBet}
+          bet={openBet}
           sessionType={session.type}
           slots={slots}
           drivers={view.drivers}

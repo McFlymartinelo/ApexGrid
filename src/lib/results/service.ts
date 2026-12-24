@@ -20,7 +20,7 @@ import {
   sessionScores,
   sessions,
 } from "../db/schema";
-import type { SessionType } from "../domain";
+import { isQualifyingSession, type SessionType } from "../domain";
 import {
   buildPaddockSessionContext,
   paddockScoringInputForUser,
@@ -49,6 +49,7 @@ import {
 import {
   hashResultPayload,
   parseStoredResultPayload,
+  type ResultSource,
   type StoredResult,
   type StoredResultPayload,
 } from "./types";
@@ -112,7 +113,7 @@ export async function getLatestStoredResult(
 export async function storeSessionResult(input: {
   sessionId: string;
   payload: StoredResultPayload;
-  source: "JOLPICA" | "MANUAL";
+  source: ResultSource;
   hash?: string;
 }): Promise<StoredResult> {
   const db = getDb();
@@ -196,7 +197,7 @@ export async function loadJokersForSession(
       context.jokers.drsDouble = true;
     } else if (
       row.type === "SUPER_SOFT_DNF_SHIELD" &&
-      session.type !== "QUALIFYING"
+      !isQualifyingSession(session.type)
     ) {
       context.jokers.dnfShield = true;
     } else if (

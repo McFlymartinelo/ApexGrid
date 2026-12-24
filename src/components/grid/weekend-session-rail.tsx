@@ -25,8 +25,8 @@ type RailItem =
 
 /**
  * Session switcher for the weekend page: every session of the weekend on one
- * timeline. Free practices and the sprint shootout are read-only information,
- * so they are rendered as muted cards that cannot be opened for predictions.
+ * timeline. Free practices are read-only information, rendered as muted cards
+ * that cannot be opened for predictions.
  */
 export function WeekendSessionRail({
   sessions,

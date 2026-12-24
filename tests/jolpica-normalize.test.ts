@@ -69,17 +69,23 @@ describe("normalizeCalendar", () => {
     expect(grandPrix.timezone).toBe("Europe/Brussels");
     expect(grandPrix.sessions.map((session) => session.type)).toEqual([
       "QUALIFYING",
+      "SPRINT_QUALIFYING",
       "SPRINT",
       "RACE",
     ]);
 
-    const [qualifying, sprint, main] = grandPrix.sessions;
+    const [qualifying, shootout, sprint, main] = grandPrix.sessions;
+    expect(shootout?.startsAtUtc.toISOString()).toBe(
+      "2026-07-24T15:30:00.000Z",
+    );
+    expect(shootout?.lockAtUtc).toEqual(shootout?.startsAtUtc);
     expect(qualifying?.lockAtUtc.toISOString()).toBe(
       "2026-07-25T14:00:00.000Z",
     );
     expect(sprint?.startsAtUtc.toISOString()).toBe("2026-07-25T10:00:00.000Z");
-    expect(sprint?.lockAtUtc.toISOString()).toBe("2026-07-24T15:30:00.000Z");
-    expect(main?.lockAtUtc.toISOString()).toBe("2026-07-25T14:00:00.000Z");
+    // Each grid locks when its own session starts.
+    expect(sprint?.lockAtUtc.toISOString()).toBe("2026-07-25T10:00:00.000Z");
+    expect(main?.lockAtUtc.toISOString()).toBe("2026-07-26T13:00:00.000Z");
     expect(main?.endsAtUtc.toISOString()).toBe("2026-07-26T15:00:00.000Z");
   });
 
@@ -95,10 +101,12 @@ describe("normalizeCalendar", () => {
       2026,
     );
 
-    const sprint = plan.grandsPrix[0]!.sessions.find(
-      (session) => session.type === "SPRINT",
+    const shootout = plan.grandsPrix[0]!.extraSessions.find(
+      (session) => session.type === "SPRINT_QUALIFYING",
     );
-    expect(sprint?.lockAtUtc.toISOString()).toBe("2026-07-24T16:00:00.000Z");
+    expect(shootout?.startsAtUtc.toISOString()).toBe(
+      "2026-07-24T16:00:00.000Z",
+    );
   });
 
   it("collects free practices and the shootout as extra sessions", () => {

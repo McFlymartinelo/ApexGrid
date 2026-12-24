@@ -20,7 +20,7 @@ export const JOKER_LABELS: Record<JokerType, string> = {
 };
 
 export const JOKER_SESSIONS: Record<JokerType, readonly SessionType[]> = {
-  DRS_DOUBLE: ["QUALIFYING", "SPRINT", "RACE"],
+  DRS_DOUBLE: ["SPRINT_QUALIFYING", "QUALIFYING", "SPRINT", "RACE"],
   SUPER_SOFT_DNF_SHIELD: ["SPRINT", "RACE"],
   UNDERCUT_LATE_SWAP: ["RACE"],
 };

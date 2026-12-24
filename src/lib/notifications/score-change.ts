@@ -1,12 +1,9 @@
-import { and, eq, inArray } from "drizzle-orm";
-
-import { getDb } from "../db";
-import { pushSubscriptions } from "../db/schema";
+import { deliverToUser } from "../push/deliver";
 import {
   configureWebPush,
   getVapidConfig,
-  sendWebPush,
   type PushPayload,
+  type sendWebPush,
 } from "../push/service";
 import {
   buildScoreChangeMessage,
@@ -54,49 +51,12 @@ export async function sendScoreChangeNotifications(
   if (!vapid) return 0;
   configureWebPush(vapid);
 
-  const send = deps.send ?? sendWebPush;
-  const db = getDb();
   let delivered = 0;
-
   for (const notification of notifications) {
-    const subscriptions = await db
-      .select()
-      .from(pushSubscriptions)
-      .where(eq(pushSubscriptions.userId, notification.userId));
-
-    if (subscriptions.length === 0) continue;
-
     const payload = buildScoreChangePush(notification);
-    const goneIds: string[] = [];
-    let anyDelivered = false;
-
-    for (const subscription of subscriptions) {
-      const result = await send(
-        {
-          endpoint: subscription.endpoint,
-          keys: {
-            p256dh: subscription.p256dh,
-            auth: subscription.auth,
-          },
-        },
-        payload,
-      );
-      if (result.ok) anyDelivered = true;
-      if (result.gone) goneIds.push(subscription.id);
+    if (await deliverToUser(notification.userId, payload, {}, deps.send)) {
+      delivered += 1;
     }
-
-    if (goneIds.length > 0) {
-      await db
-        .delete(pushSubscriptions)
-        .where(
-          and(
-            eq(pushSubscriptions.userId, notification.userId),
-            inArray(pushSubscriptions.id, goneIds),
-          ),
-        );
-    }
-
-    if (anyDelivered) delivered += 1;
   }
 
   return delivered;

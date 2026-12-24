@@ -30,7 +30,7 @@ const ICONS: Record<JokerType, LucideIcon> = {
 };
 
 const SESSION_SHORT: Record<JokerType, string> = {
-  DRS_DOUBLE: "Q · S · C",
+  DRS_DOUBLE: "QS · Q · S · C",
   SUPER_SOFT_DNF_SHIELD: "S · C",
   UNDERCUT_LATE_SWAP: "C",
 };
@@ -135,7 +135,7 @@ export function JokerPanel({
           Jokers · 1 par séance
         </h2>
         <span className="font-mono text-[11px] text-textMuted">
-          3 par saison
+          {jokers.length} par saison
         </span>
       </div>
 

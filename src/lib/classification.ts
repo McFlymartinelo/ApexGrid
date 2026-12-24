@@ -1,4 +1,4 @@
-import type { SessionType } from "./domain";
+import { isQualifyingSession, type SessionType } from "./domain";
 
 /**
  * Classification of a Jolpica `status` string (§2.4).
@@ -126,7 +126,7 @@ export type BuildSessionResultInput = {
   rows: readonly NormalizedResultRow[];
   /**
    * Required for SPRINT (shootout P1) and RACE (qualifying P1).
-   * Ignored for QUALIFYING, whose pole is derived from position 1.
+   * Ignored for both qualifyings, whose pole is derived from position 1.
    */
   poleDriverExternalId?: string | null;
   /**
@@ -138,8 +138,8 @@ export type BuildSessionResultInput = {
 
 /**
  * Builds the immutable reference result used by the scoring engine.
- * Never infers a sprint pole from the sprint winner: the shootout result is
- * not exposed by Jolpica and must be entered manually (§2.2).
+ * Never infers a sprint pole from the sprint winner: it comes from sprint
+ * qualifying, or from the admin (§2.2).
  */
 export function buildOfficialSessionResult(
   input: BuildSessionResultInput,
@@ -212,7 +212,7 @@ export function buildOfficialSessionResult(
     )?.driverExternalId ?? null;
 
   const poleDriverExternalId =
-    sessionType === "QUALIFYING"
+    isQualifyingSession(sessionType)
       ? (podium[0] ?? input.poleDriverExternalId ?? null)
       : (input.poleDriverExternalId ?? null);
 

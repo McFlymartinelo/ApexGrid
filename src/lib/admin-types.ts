@@ -15,7 +15,7 @@ export type AdminSessionOption = {
 };
 
 export type AdminResultView = {
-  source: "JOLPICA" | "MANUAL";
+  source: "JOLPICA" | "OPENF1" | "MANUAL";
   hash: string;
   fetchedAtIso: string;
   podium: [string | null, string | null, string | null];

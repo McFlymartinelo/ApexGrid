@@ -14,7 +14,7 @@ import {
   sessions,
   users,
 } from "../src/lib/db/schema";
-import type { SessionType } from "../src/lib/domain";
+import { isQualifyingSession, type SessionType } from "../src/lib/domain";
 import { ensureSeasonJokers } from "../src/lib/jokers-service";
 import { generateDefaultOdds } from "../src/lib/odds";
 import { ensurePaddockDuelForSession } from "../src/lib/paddock-service";
@@ -277,22 +277,28 @@ async function createDemoSeason(): Promise<void> {
       lockAtUtc: Date;
     }[] = [
       {
+        type: "SPRINT_QUALIFYING",
+        startsAtUtc: new Date(base.getTime() - 3 * HOUR_MS),
+        endsAtUtc: new Date(base.getTime() - 2 * HOUR_MS),
+        lockAtUtc: new Date(base.getTime() - 3 * HOUR_MS),
+      },
+      {
         type: "QUALIFYING",
         startsAtUtc: base,
         endsAtUtc: new Date(base.getTime() + HOUR_MS),
-        lockAtUtc: new Date(base.getTime() - HOUR_MS),
+        lockAtUtc: base,
       },
       {
         type: "SPRINT",
         startsAtUtc: new Date(base.getTime() + 2 * HOUR_MS),
         endsAtUtc: new Date(base.getTime() + 3 * HOUR_MS),
-        lockAtUtc: new Date(base.getTime() + HOUR_MS),
+        lockAtUtc: new Date(base.getTime() + 2 * HOUR_MS),
       },
       {
         type: "RACE",
         startsAtUtc: new Date(base.getTime() + DAY_MS),
         endsAtUtc: new Date(base.getTime() + DAY_MS + 2 * HOUR_MS),
-        lockAtUtc: new Date(base.getTime() + DAY_MS - HOUR_MS),
+        lockAtUtc: new Date(base.getTime() + DAY_MS),
       },
     ];
 
@@ -308,7 +314,7 @@ async function createDemoSeason(): Promise<void> {
         country: DEMO_COUNTRY,
         timezone: DEMO_TIMEZONE,
         startsAtUtc: plan[0]!.startsAtUtc,
-        endsAtUtc: plan[2]!.endsAtUtc,
+        endsAtUtc: plan[plan.length - 1]!.endsAtUtc,
       })
       .returning({ id: grandsPrix.id });
     if (!grandPrix) throw new Error("Création d'une manche impossible.");
@@ -472,7 +478,7 @@ function buildDemoResult(
   ordered: readonly DemoDriver[],
 ): StoredResultPayload {
   const dnfCount =
-    sessionType === "QUALIFYING" ? 0 : sessionType === "SPRINT" ? 1 : 2;
+    isQualifyingSession(sessionType) ? 0 : sessionType === "SPRINT" ? 1 : 2;
   const finisherCount = Math.max(3, ordered.length - dnfCount);
   const finishers = ordered.slice(0, finisherCount);
   const dnfDrivers = ordered.slice(finisherCount);

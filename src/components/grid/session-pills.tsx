@@ -20,10 +20,10 @@ export function SessionPills({
 }) {
   return (
     <div
-      className="grid gap-2"
-      style={{
-        gridTemplateColumns: `repeat(${Math.max(sessions.length, 1)}, minmax(0, 1fr))`,
-      }}
+      // A sprint weekend has four sessions: two rows on a phone.
+      className={`grid gap-2 ${
+        sessions.length > 3 ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-3"
+      }`}
     >
       {sessions.map((session) => {
         const active = session.type === selectedType;

@@ -5,6 +5,7 @@ import {
   SCORING_CONSTANTS,
   SCORING_PERCENTAGES,
   STREAK_PERCENTAGES,
+  isQualifyingSession,
   type BetKey,
   type PaddockBetKey,
   type PaddockDnfBucket,
@@ -259,8 +260,8 @@ export function scorePrediction(
       `Result session type ${result.sessionType} does not match ${sessionType}.`,
     );
   }
-  if (jokers.dnfShield && sessionType === "QUALIFYING") {
-    throw new Error("The DNF shield is not available for QUALIFYING.");
+  if (jokers.dnfShield && isQualifyingSession(sessionType)) {
+    throw new Error(`The DNF shield is not available for ${sessionType}.`);
   }
   if (v15?.lateSwap && sessionType !== "RACE") {
     throw new Error("The late swap is only available for RACE.");

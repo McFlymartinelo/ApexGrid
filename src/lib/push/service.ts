@@ -33,15 +33,24 @@ export function configureWebPush(config: VapidConfig): void {
   configured = true;
 }
 
+export type PushSendOptions = {
+  /** How long the push service keeps it for an offline device. */
+  ttlSeconds?: number;
+  /** `high` wakes up a dozing phone: time-critical messages only. */
+  urgency?: "normal" | "high";
+};
+
 export type PushSendResult = { ok: boolean; gone: boolean };
 
 export async function sendWebPush(
   subscription: PushSubscription,
   payload: PushPayload,
+  options: PushSendOptions = {},
 ): Promise<PushSendResult> {
   try {
     await webpush.sendNotification(subscription, JSON.stringify(payload), {
-      TTL: 3600,
+      TTL: options.ttlSeconds ?? 3600,
+      urgency: options.urgency ?? "normal",
     });
     return { ok: true, gone: false };
   } catch (error) {

@@ -1,8 +1,8 @@
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq, like } from "drizzle-orm";
 
 import { getDb } from "../db";
 import { grandsPrix, seasons } from "../db/schema";
-import { parseExtraSessionsJson } from "../practice-types";
+import { needsPracticeSync, parseExtraSessionsJson } from "../practice-types";
 import { syncGrandPrixPractice } from "../sync/practice-sync";
 
 /**
@@ -39,16 +39,20 @@ export async function runPracticeJob(
       extraSessionsJson: grandsPrix.extraSessionsJson,
     })
     .from(grandsPrix)
-    .where(eq(grandsPrix.seasonId, season.id))
+    .where(
+      and(
+        eq(grandsPrix.seasonId, season.id),
+        // Demo weekends have no OpenF1 session of their own.
+        like(grandsPrix.externalId, "jolpica:%"),
+      ),
+    )
     .orderBy(asc(grandsPrix.round));
 
   const limit = Math.max(1, options.backlogLimit ?? DEFAULT_BACKLOG_LIMIT);
   const candidates = rows
     .filter((row) =>
       parseExtraSessionsJson(row.extraSessionsJson).some(
-        (session) =>
-          !session.result &&
-          new Date(session.endsAtUtc).getTime() <= now.getTime(),
+        (session) => needsPracticeSync(session, now),
       ),
     )
     // Newest weekend first: the page users open right after a race is R23.
