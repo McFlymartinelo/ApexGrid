@@ -8,11 +8,10 @@ import { ArrowLeft, ListOrdered } from "lucide-react";
 import { savePrediction } from "@/app/(app)/grid/actions";
 import { Toast, type ToastMessage } from "@/components/ui/toast";
 import { useMediaQuery } from "@/components/ui/use-media-query";
-import { carSpec } from "@/lib/car-3d/specs";
 import type { BetKey } from "@/lib/domain";
 import { SESSION_RULES, requiredPositionBets } from "@/lib/domain";
+import { driverCar } from "@/lib/driver-car";
 import { driverLastName } from "@/lib/driver-name";
-import { constructorIdForTeamName } from "@/lib/f1-metadata";
 import {
   EMPTY_PICKS,
   fillEmptySlots,
@@ -27,7 +26,6 @@ import { parseOddToCents } from "@/lib/odds";
 import { computePotentialScore } from "@/lib/scoring";
 import type {
   SavePredictionError,
-  WeekendDriver,
   WeekendSessionView,
   WeekendView,
 } from "@/lib/weekend-types";
@@ -130,14 +128,6 @@ export function GridEditor({
   const filled = slots.filter((slot) => picks[slot] !== null).length;
   const activeBet = pickerBet ?? (wide ? emptySlot : null);
 
-  /** 0 or 1: rank of the driver among the active drivers of the same team. */
-  function teammateIndex(driver: WeekendDriver): number {
-    const index = view.drivers
-      .filter((entry) => entry.isActive && entry.teamName === driver.teamName)
-      .findIndex((entry) => entry.externalId === driver.externalId);
-    return Math.max(0, index) % 2;
-  }
-
   const gridSlots = slots.map((slot, index): GridSlotView => {
     const driverId = picks[slot];
     const driver = driverId ? driversByExternal.get(driverId) : undefined;
@@ -155,17 +145,7 @@ export function GridEditor({
       slot,
       position: index + 1,
       driver: driver
-        ? {
-            name: driverLastName(driver.fullName),
-            number: driver.number,
-            color: driver.teamColorHex,
-            car:
-              carSpec(
-                constructorIdForTeamName(driver.teamName),
-                view.seasonYear,
-              )?.key ?? null,
-            teammate: teammateIndex(driver),
-          }
+        ? driverCar(driver, view.drivers, view.seasonYear)
         : null,
       value: scored && waiting ? "" : points > 0 ? `+${points}` : "0",
       tone: !scored

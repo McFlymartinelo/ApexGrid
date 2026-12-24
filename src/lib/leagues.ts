@@ -16,6 +16,7 @@ import {
   users,
 } from "./db/schema";
 import type { DraftPicks } from "./grid-picks";
+import { loadLeagueRace } from "./league-race-service";
 import { rankMembers } from "./league-ranking";
 import type {
   LeagueAwardView,
@@ -94,6 +95,7 @@ export async function getLeaguesView(
       memberGrids: [],
       weekendAwards: [],
       hasProvisionalScores: false,
+      race: null,
       teams: null,
       live: null,
     };
@@ -189,6 +191,38 @@ export async function getLeaguesView(
       provisional: provisionalUsers.has(member.userId),
     })),
   );
+
+  // Last scored session of the season: the weekend shown below moves on to the
+  // next Grand Prix as soon as the race is over.
+  const lastScored = scoreRows
+    .filter(
+      (row) =>
+        row.sessionStatus === "PROVISIONAL" || row.sessionStatus === "FINAL",
+    )
+    .reduce<(typeof scoreRows)[number] | null>(
+      (last, row) =>
+        !last || row.endsAtUtc.getTime() > last.endsAtUtc.getTime()
+          ? row
+          : last,
+      null,
+    );
+  const race = lastScored
+    ? await loadLeagueRace(db, {
+        leagueId: selectedRow.id,
+        sessionId: lastScored.sessionId,
+        seasonId: selectedRow.seasonId,
+        seasonYear: season.year,
+        members: ranking.map((member) => ({
+          userId: member.userId,
+          displayName: member.displayName,
+          avatarSeed: member.avatarSeed,
+          avatarColor: member.avatarColor,
+          avatarVersion: member.avatarVersion,
+          isMe: member.isMe,
+        })),
+        now,
+      })
+    : null;
 
   const memberViews: LeagueMemberView[] = memberRows.map((member) => ({
     userId: member.userId,
@@ -480,6 +514,7 @@ export async function getLeaguesView(
     memberGrids,
     weekendAwards,
     hasProvisionalScores: provisionalUsers.size > 0,
+    race,
     teams: teamsView,
     live,
   };

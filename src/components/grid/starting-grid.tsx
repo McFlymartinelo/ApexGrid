@@ -1,6 +1,6 @@
 "use client";
 
-import type { CarKey } from "@/lib/car-3d/specs";
+import type { DriverCar } from "@/lib/driver-car";
 import type { PositionSlot } from "@/lib/grid-picks";
 
 import { GridCar } from "./grid-car";
@@ -10,14 +10,7 @@ export type GridSlotTone = "gain" | "exact" | "neutral" | "pending" | "lost";
 export type GridSlotView = {
   slot: PositionSlot;
   position: number;
-  driver: {
-    name: string;
-    number: number | null;
-    color: string;
-    car: CarKey | null;
-    /** 0 or 1 within the team. */
-    teammate: number;
-  } | null;
+  driver: DriverCar | null;
   /** Points, e.g. "+59". */
   value: string;
   tone: GridSlotTone;

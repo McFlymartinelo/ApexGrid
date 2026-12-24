@@ -315,6 +315,7 @@ src/
     dev/                   simulateur de statut (dev uniquement)
     grid/                  cartes de paris, picker, breakdown, chronos
     leagues/               actions créer/rejoindre, code, grille de membre
+    results/               animations des résultats : arrivée de la grille, course de ligue
     pwa/                   enregistrement SW, bannière MAJ/installation
     push/                  PushBell : permission, abonnement, désabonnement
     shell/                 brand, navigation, header, fuseau horaire
@@ -591,6 +592,24 @@ est « en cours » entre le début de sa première séance et la fin de sa derni
   reste entièrement consultable.
 - Aucune donnée n'est inventée : une saison vide, un week-end sans résultat ou
   sans points affiche un état explicite.
+
+## Animations des résultats
+
+Quand une séance est notée, deux animations rejouent le résultat avec les
+voitures 3D vues de dessus :
+
+- **Arrivée de la grille** (`/gp`) : les voitures passent de leur place
+  pronostiquée à leur place officielle, puis les points s'additionnent.
+- **Course de la ligue** (`/leagues`, onglet Classement) : chaque membre avance
+  selon les points de chaque place, de la dernière à la première. Elle porte sur
+  la dernière séance notée de la saison et demande au moins deux grilles. Au-delà
+  de cinq membres, elle montre les cinq meilleurs, toujours avec le joueur.
+
+Les paris bonus, le Paddock, les jokers et la série sont ajoutés à la fin, pour
+tomber sur le vrai total. Chaque animation s'ouvre seule une fois par résultat et
+par appareil (`localStorage`), puis se relance avec son bouton. Avec les
+animations réduites du système, rien ne s'ouvre seul et le bouton affiche
+directement l'état final.
 
 ## PWA, hors ligne & installation (Phase 7)
 

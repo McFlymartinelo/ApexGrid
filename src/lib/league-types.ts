@@ -1,6 +1,7 @@
 import type { BadgeType } from "./badges";
 import type { DraftPicks } from "./grid-picks";
 import type { JokerType } from "./jokers";
+import type { LeagueRace } from "./league-race";
 import type { LiveLeaderboardSnapshot } from "./live/view";
 import type { TeamDraftReason, TeamStanding } from "./teams";
 import type { WeekendSessionView, WeekendView } from "./weekend-types";
@@ -106,6 +107,8 @@ export type LeaguesView = {
   memberGrids: MemberGrid[];
   weekendAwards: LeagueAwardView[];
   hasProvisionalScores: boolean;
+  /** Last scored session, null with fewer than two scored members. */
+  race: LeagueRace | null;
   /** V2 Lot B — team standings and management state. */
   teams: LeagueTeamsView | null;
   /** V2 Lot C — live leaderboard of the weekend, if a session is LIVE. */

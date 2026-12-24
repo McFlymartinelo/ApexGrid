@@ -9,6 +9,7 @@ import { LeagueActions } from "@/components/leagues/league-actions";
 import { LiveLeaderboard } from "@/components/leagues/live-leaderboard";
 import { MemberGridCard } from "@/components/leagues/member-grid-card";
 import { TeamsPanel } from "@/components/leagues/teams-panel";
+import { LeagueRaceReplay } from "@/components/results/league-race-replay";
 import { SessionPills } from "@/components/grid/session-pills";
 import { StatusBadge } from "@/components/grid/status-badge";
 import { UserAvatar } from "@/components/ui/user-avatar";
@@ -208,6 +209,13 @@ export default async function LeaguesPage({ searchParams }: PageProps) {
 
       {segment === "ranking" && (
         <>
+      {view.race && (
+        <LeagueRaceReplay
+          key={`${view.race.leagueId}:${view.race.sessionId}`}
+          race={view.race}
+        />
+      )}
+
       <section className="overflow-hidden rounded-2xl border border-borderSubtle bg-surface">
         <div className="flex items-center justify-between gap-2 border-b border-borderSubtle bg-bgMain/80 px-4 py-2.5 font-mono text-[11px] uppercase text-textMuted">
           <span>Classement · dernier FINAL, puis A→Z</span>

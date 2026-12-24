@@ -17,11 +17,11 @@ import { BreakdownPanel } from "@/components/grid/breakdown-panel";
 import { betMetaFor, oddForBet } from "@/components/grid/bet-meta";
 import { LocalTime } from "@/components/grid/local-time";
 import { PracticeSessionPanel } from "@/components/grid/practice-session-panel";
-import { SessionResultReveal } from "@/components/grid/session-result-reveal";
 import { StatusBadge } from "@/components/grid/status-badge";
 import { WeekendSessionRail } from "@/components/grid/weekend-session-rail";
 import { CircuitBriefing } from "@/components/race-intelligence/circuit-briefing";
 import { SessionAnalysis } from "@/components/race-intelligence/session-analysis";
+import { GridArrivalReplay } from "@/components/results/grid-arrival-replay";
 import { DriverAvatar } from "@/components/ui/driver-avatar";
 import { CountryFlag } from "@/components/ui/country-flag";
 import { HeroStat } from "@/components/ui/hero-stat";
@@ -34,6 +34,7 @@ import {
   type ExtraSessionType,
 } from "@/lib/domain";
 import { devToolsEnabled } from "@/lib/flags";
+import { buildGridArrival } from "@/lib/grid-arrival";
 import { PODIUM_SLOTS, POINTS_SLOTS } from "@/lib/grid-picks";
 import { signedDelta } from "@/lib/results/adjustments";
 import type { ScoreOutcome } from "@/lib/scoring";
@@ -179,9 +180,14 @@ export default async function GrandPrixPage({ searchParams }: PageProps) {
   const paidHits = (session.score?.lines ?? []).filter(
     (line) => line.points > 0,
   ).length;
-  const exactHits = (session.score?.lines ?? []).filter(
-    (line) => line.outcome === "EXACT_POSITION" || line.outcome === "WIN",
-  ).length;
+  const arrival = buildGridArrival({
+    sessionType: session.type,
+    picks: prediction,
+    score: session.score,
+    result: officialResult,
+    drivers: view.drivers,
+    seasonYear: view.seasonYear,
+  });
 
   const remainingPicks =
     session.type === "QUALIFYING"
@@ -200,17 +206,6 @@ export default async function GrandPrixPage({ searchParams }: PageProps) {
 
   return (
     <>
-      {session.score && officialResult && (
-        <SessionResultReveal
-          sessionId={session.id}
-          status={session.status}
-          label={session.label}
-          total={session.score.total}
-          paidHits={paidHits}
-          exactHits={exactHits}
-        />
-      )}
-
       {/* Weekend hero: circuit map, identity and key facts. */}
       <section className="overflow-hidden rounded-3xl border border-borderSubtle bg-surface">
         <div className="relative h-48 overflow-hidden bg-[#070a0e] sm:h-56">
@@ -321,7 +316,6 @@ export default async function GrandPrixPage({ searchParams }: PageProps) {
           <DevSessionStatus
             sessionId={session.id}
             status={session.storedStatus}
-            canReplayReveal={Boolean(session.score && officialResult)}
           />
         )}
 
@@ -342,6 +336,15 @@ export default async function GrandPrixPage({ searchParams }: PageProps) {
               </div>
               <StatusBadge status={session.status} />
             </div>
+
+            {arrival && (
+              <GridArrivalReplay
+                key={session.id}
+                sessionId={session.id}
+                title={`${view.grandPrix.name}, ${session.label}`}
+                arrival={arrival}
+              />
+            )}
 
             <div className="grid grid-cols-3 gap-2">
               {officialResult.podium.map(({ position, driver }) => (
