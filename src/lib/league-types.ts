@@ -99,6 +99,8 @@ export type LeagueLiveView = {
 
 export type LeaguesView = {
   seasonYear: number;
+  /** Fingerprint of the data, see `getSeasonVersion`. */
+  version: string;
   leagues: LeagueSummary[];
   selectedLeague: LeagueSummary | null;
   ranking: RankedLeagueMember[];

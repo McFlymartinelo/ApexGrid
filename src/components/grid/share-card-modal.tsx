@@ -187,7 +187,7 @@ export function ShareCardModal({
               <div>
                 <h2 className="text-sm font-extrabold">Carte de grille</h2>
                 <p className="mt-0.5 text-[11px] text-textMuted">
-                  Aperçu généré côté serveur · le PNG appartient à toi seul.
+                  Télécharge ta grille en image pour la partager.
                 </p>
               </div>
               <button

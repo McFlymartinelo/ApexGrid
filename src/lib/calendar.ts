@@ -15,6 +15,7 @@ import {
 import { SESSION_LABELS, type SessionStatus } from "./domain";
 import { constructorIdForTeamName } from "./f1-metadata";
 import { parseExtraSessionsJson } from "./practice-types";
+import { getSeasonVersion } from "./season-version";
 import { getEffectiveStatus } from "./session-status";
 import { parseStoredResultPayload } from "./results/types";
 import type {
@@ -96,6 +97,7 @@ export async function getCalendarView(
   }
 
   if (!season) return null;
+  const version = await getSeasonVersion(season.year, now);
 
   const gpRows = await db
     .select()
@@ -322,6 +324,7 @@ export async function getCalendarView(
 
   return {
     seasonYear: season.year,
+    version,
     totalRounds: gpRows.length,
     past,
     current,

@@ -36,8 +36,8 @@ export function PracticeSessionPanel({
           Résultats pas encore disponibles
         </h2>
         <p className="mt-1 text-[11px] leading-relaxed text-textMuted">
-          Le classement, les temps et les pneus sont importés depuis OpenF1
-          après la séance. La synchronisation de ce week-end est en attente.
+          Le classement, les temps et les pneus s&apos;afficheront ici après la
+          séance.
         </p>
       </section>
     );
@@ -162,7 +162,7 @@ export function PracticeSessionPanel({
       </div>
 
       <p className="border-t border-borderSubtle pt-2 font-mono text-[9px] uppercase tracking-[0.1em] text-textMuted/70">
-        Source OpenF1 · synchronisé le{" "}
+        Mis à jour le{" "}
         <LocalTime iso={result.fetchedAtUtc} mode="datetime" />
       </p>
     </section>

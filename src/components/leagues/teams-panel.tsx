@@ -31,7 +31,7 @@ const ERROR_MESSAGES: Record<LeagueTeamsActionError, string> = {
   LEAGUE_NOT_FOUND: "Cette ligue est introuvable.",
   NOT_OWNER: "Seul le propriétaire peut gérer les équipes.",
   SESSION_IN_PROGRESS:
-    "Gestion verrouillée pendant une séance en cours (LOCKED/LIVE/PROVISIONAL).",
+    "Les équipes ne peuvent pas changer pendant un week-end en cours.",
   UNKNOWN_TEAM: "Une équipe n'appartient pas à cette ligue.",
   RATE_LIMITED: "Trop d'enregistrements. Patiente une minute.",
   EMPTY_NAME: "Une équipe doit avoir un nom de 1 à 48 caractères.",
@@ -42,7 +42,7 @@ const ERROR_MESSAGES: Record<LeagueTeamsActionError, string> = {
   MEMBER_IN_TWO_TEAMS: "Un membre ne peut appartenir qu'à une seule équipe.",
   DUPLICATE_TEAM: "Une équipe apparaît deux fois.",
   TOO_MANY_TEAMS: "50 équipes maximum par ligue.",
-  INTERNAL: "Erreur serveur. Réessaie dans un instant.",
+  INTERNAL: "Un problème est survenu. Réessaie dans un instant.",
 };
 
 type Draft = {
@@ -272,7 +272,7 @@ export function TeamsPanel({
                     </span>
                   </div>
                   <div className="flex items-center justify-between text-textMuted">
-                    <span>Dernier FINAL</span>
+                    <span>Dernière séance</span>
                     <span className="font-mono font-bold text-textMain">
                       {team.lastFinalPoints} pts
                     </span>
@@ -476,7 +476,7 @@ export function TeamsPanel({
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           {teams.manageBlockedReason === "NOT_OWNER"
             ? "Seul le propriétaire de la ligue peut créer, renommer, assigner ou supprimer les équipes."
-            : "Gestion verrouillée pendant une séance en cours (LOCKED/LIVE/PROVISIONAL). Réessaie entre deux séances."}
+            : "Les équipes ne peuvent pas changer tant que la séance en cours n'a pas son résultat définitif."}
         </p>
       )}
 

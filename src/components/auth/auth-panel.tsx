@@ -495,7 +495,7 @@ function AccountView({
 
       <div className="flex items-center gap-2 rounded-xl border border-borderSubtle bg-bgMain px-3 py-2.5 text-[11px] text-textMuted">
         <ShieldCheck className="h-4 w-4 shrink-0 text-telemetry" aria-hidden="true" />
-        Cookie HttpOnly, SameSite=Lax, signé, valable 30 jours.
+        Tu restes connecté pendant 30 jours sur cet appareil.
       </div>
 
       <Link

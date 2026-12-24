@@ -27,8 +27,8 @@ const CONNECTION_META: Record<
   LiveConnectionState,
   { label: string; className: string; icon: typeof Wifi }
 > = {
-  live: { label: "SSE", className: "text-emerald-300", icon: Wifi },
-  polling: { label: "Polling 15 s", className: "text-amber-300", icon: Timer },
+  live: { label: "Connecté", className: "text-emerald-300", icon: Wifi },
+  polling: { label: "Connexion lente", className: "text-amber-300", icon: Timer },
   offline: { label: "Hors ligne", className: "text-rose-300", icon: WifiOff },
   connecting: {
     label: "Connexion…",
@@ -239,7 +239,7 @@ export function LiveLeaderboard({
           Direct indisponible
         </h2>
         <p className="mt-1 text-[11px] text-textMuted">
-          Aucun état live n&apos;est encore disponible pour cette séance.
+          Le direct commence dans un instant.
         </p>
       </section>
     );
@@ -274,7 +274,7 @@ export function LiveLeaderboard({
           <div className="flex items-center gap-3">
             {snapshot.capturedAtUtc && (
               <span className="font-mono text-[11px] text-textMuted">
-                MAJ{" "}
+                à{" "}
                 <LocalTime iso={snapshot.capturedAtUtc} mode="time" />
               </span>
             )}
@@ -296,14 +296,13 @@ export function LiveLeaderboard({
           <p className="mt-2 flex items-start gap-2 rounded-lg border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-[11px] leading-relaxed text-amber-200">
             <CircleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             {snapshot.health === "BLOCKED"
-              ? "Direct bloqué : incohérence de pilotes ou source indisponible."
-              : "Estimation dégradée : le dernier état valide est conservé."}
+              ? "Le direct est interrompu pour le moment."
+              : "Le direct est perturbé, le classement peut avoir du retard."}
           </p>
         )}
         {connection === "offline" && (
           <p className="mt-2 text-[11px] text-amber-200/80">
-            Connexion perdue : le dernier état connu reste affiché, le repli
-            polling reprend automatiquement.
+            Connexion perdue. Le classement reprendra tout seul.
           </p>
         )}
       </section>
@@ -367,8 +366,8 @@ export function LiveLeaderboard({
             ))}
           </div>
           <p className="border-t border-borderSubtle bg-bgMain/60 px-4 py-2 text-[10px] leading-relaxed text-textMuted">
-            Points estimés à partir du direct. Le classement officiel sera
-            calculé après la course, avec les résultats Jolpica.
+            Points estimés pendant la séance. Tes vrais points arrivent avec le
+            résultat.
           </p>
         </section>
 

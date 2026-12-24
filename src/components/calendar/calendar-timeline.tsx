@@ -17,6 +17,7 @@ import { DriverAvatar } from "@/components/ui/driver-avatar";
 import { CountryFlag } from "@/components/ui/country-flag";
 import { HeroStat } from "@/components/ui/hero-stat";
 import type { CalendarGrandPrixView, CalendarView } from "@/lib/calendar-types";
+import { SESSION_STATUS_LABELS } from "@/lib/session-messages";
 import { circuitMediaFor } from "@/lib/circuit-media";
 import { countryIso } from "@/lib/country-flags";
 
@@ -179,7 +180,7 @@ function GrandPrixCard({
           <Link
             key={session.id}
             href={`/grid?gp=${grandPrix.id}&session=${session.type}`}
-            title={`${session.label} · ${session.status}`}
+            title={`${session.label} · ${SESSION_STATUS_LABELS[session.status]}`}
             className={`min-h-touch rounded-xl border p-2.5 transition ${
               session.canPredict
                 ? "border-telemetry/30 bg-telemetry/5 hover:border-telemetry/60"
@@ -188,7 +189,7 @@ function GrandPrixCard({
           >
             <span className="flex items-center justify-between gap-1">
               <span className="truncate font-mono text-[9px] uppercase tracking-[0.08em] text-textMuted">
-                {session.type}
+                {SESSION_STATUS_LABELS[session.status]}
               </span>
               <span
                 aria-hidden="true"
@@ -313,8 +314,7 @@ export function CalendarTimeline({ view }: { view: CalendarView }) {
               Calendrier vide
             </h2>
             <p className="mt-1 text-[11px] leading-relaxed text-textMuted">
-              La synchronisation Jolpica remplira la saison {view.seasonYear}.
-              En développement, lance <code className="font-mono">npm run db:seed</code>.
+              Le programme de la saison {view.seasonYear} arrive bientôt.
             </p>
           </section>
         )}

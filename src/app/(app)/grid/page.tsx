@@ -5,10 +5,12 @@ import { DevSessionStatus } from "@/components/dev/dev-session-status";
 import { GridEditor } from "@/components/grid/grid-editor";
 import { SessionPills } from "@/components/grid/session-pills";
 import { StatusBadge } from "@/components/grid/status-badge";
+import { SeasonRefresh } from "@/components/live/season-refresh";
+import { GridArrivalReplay } from "@/components/results/grid-arrival-replay";
 import { PageHeader } from "@/components/ui/page-header";
 import { getCurrentUser } from "@/lib/auth/current-user";
-import { SESSION_RULES } from "@/lib/domain";
 import { devToolsEnabled } from "@/lib/flags";
+import { buildGridArrival } from "@/lib/grid-arrival";
 import { getWeekendView } from "@/lib/weekend";
 
 export const metadata: Metadata = { title: "Ma Grille" };
@@ -48,8 +50,7 @@ export default async function GridPage({ searchParams }: PageProps) {
             Rien à pronostiquer pour l&apos;instant
           </h2>
           <p className="mt-1 text-[11px] leading-relaxed text-textMuted">
-            Le calendrier sera rempli par la synchronisation Jolpica. En
-            développement, lance <code className="font-mono">npm run db:seed</code>.
+            Le programme de la saison arrive bientôt.
           </p>
         </section>
       </>
@@ -59,13 +60,22 @@ export default async function GridPage({ searchParams }: PageProps) {
   const session =
     view.sessions.find((item) => item.type === view.selectedSessionType) ??
     view.sessions[0]!;
+  const arrival = buildGridArrival({
+    sessionType: session.type,
+    picks: session.prediction,
+    score: session.score,
+    result: session.officialResult,
+    drivers: view.drivers,
+    seasonYear: view.seasonYear,
+  });
 
   return (
     <>
+      <SeasonRefresh seasonYear={view.seasonYear} version={view.version} />
       <PageHeader
         eyebrow="Vue 02 · Pronostics"
         title={`Ma Grille — ${session.label}`}
-        description={`${SESSION_RULES[session.type].poleReference} · ${session.availableBets.length} paris disponibles`}
+        description={`${view.grandPrix.name} · ${session.availableBets.length} pronostics`}
         right={<StatusBadge status={session.status} />}
       />
 
@@ -80,6 +90,15 @@ export default async function GridPage({ searchParams }: PageProps) {
         <DevSessionStatus
           sessionId={session.id}
           status={session.storedStatus}
+        />
+      )}
+
+      {arrival && (
+        <GridArrivalReplay
+          key={`arrival:${session.id}`}
+          sessionId={session.id}
+          title={`${view.grandPrix.name}, ${session.label}`}
+          arrival={arrival}
         />
       )}
 

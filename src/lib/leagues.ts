@@ -1,6 +1,7 @@
 import { and, asc, eq, inArray } from "drizzle-orm";
 
 import { getDb } from "./db";
+import { getSeasonVersion } from "./season-version";
 import {
   grandsPrix,
   leagueAwards,
@@ -58,6 +59,7 @@ export async function getLeaguesView(
     .limit(1);
 
   if (!season) return null;
+  const version = await getSeasonVersion(season.year, now);
 
   const leagueRows = await db
     .select({
@@ -87,6 +89,7 @@ export async function getLeaguesView(
   if (leagueRows.length === 0) {
     return {
       seasonYear: season.year,
+      version,
       leagues: [],
       selectedLeague: null,
       ranking: [],
@@ -506,6 +509,7 @@ export async function getLeaguesView(
 
   return {
     seasonYear: season.year,
+    version,
     leagues: leagueSummaries,
     selectedLeague,
     ranking,

@@ -14,7 +14,7 @@ const ERROR_MESSAGES: Record<LeagueActionError, string> = {
   NO_ACTIVE_SEASON: "Aucune saison active : impossible de créer une ligue.",
   RATE_LIMITED: "Trop de tentatives. Patiente avant de réessayer.",
   INVALID_CODE: "Code invalide. Vérifie les 8 caractères et la saison en cours.",
-  INTERNAL: "Erreur serveur. Réessaie dans un instant.",
+  INTERNAL: "Un problème est survenu. Réessaie dans un instant.",
 };
 
 function normalizeCode(value: string): string {

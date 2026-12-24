@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
 import { SeasonView } from "@/components/calendar/season-view";
+import { SeasonRefresh } from "@/components/live/season-refresh";
 import { PageHeader } from "@/components/ui/page-header";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { getCalendarView } from "@/lib/calendar";
@@ -50,8 +51,7 @@ export default async function CalendarPage({ searchParams }: PageProps) {
             Aucune saison active
           </h2>
           <p className="mt-1 text-[11px] leading-relaxed text-textMuted">
-            Lance le seed ou la synchronisation du calendrier pour créer une
-            saison.
+            Le programme de la saison arrive bientôt.
           </p>
         </section>
       </>
@@ -60,6 +60,7 @@ export default async function CalendarPage({ searchParams }: PageProps) {
 
   return (
     <>
+      <SeasonRefresh seasonYear={view.seasonYear} version={view.version} />
       <PageHeader
         eyebrow={`Vue 04 · Saison ${view.seasonYear}`}
         title="Saison"

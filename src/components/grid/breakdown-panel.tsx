@@ -59,8 +59,8 @@ export function BreakdownPanel({
         <div className="flex items-center justify-between gap-2 border-b border-borderSubtle pb-2">
           <h2 className="font-mono text-[11px] font-bold uppercase tracking-[0.12em] text-textMain">
             {score
-              ? `Score calculé (${score.status})`
-              : "Simulateur de gain max (entiers)"}
+              ? `Tes points (${score.status === "FINAL" ? "définitifs" : "provisoires"})`
+              : "Gain maximum possible"}
           </h2>
           <span className="font-mono text-base font-black text-telemetry">
             {total > 0 ? "+" : ""}
@@ -169,8 +169,8 @@ export function BreakdownPanel({
 
       {pending && (
         <p className="mt-3 rounded-lg border border-amber-500/20 bg-amber-500/5 px-3 py-2 text-[11px] leading-relaxed text-amber-200/80">
-          Score incomplet : une donnée officielle manque encore. Il ne sera pas
-          figé avant d&apos;être complet.
+          Il manque encore une partie du résultat. Tes points seront complétés
+          dès qu&apos;elle arrive.
         </p>
       )}
     </section>

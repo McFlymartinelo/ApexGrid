@@ -1,4 +1,5 @@
 import type { SessionStatus } from "@/lib/domain";
+import { SESSION_STATUS_LABELS } from "@/lib/session-messages";
 
 const STYLES: Record<SessionStatus, string> = {
   OPEN: "border-telemetry/30 bg-telemetry/15 text-telemetry",
@@ -16,14 +17,6 @@ const DOTS: Record<SessionStatus, string> = {
   FINAL: "bg-emerald-400",
 };
 
-const LABELS: Record<SessionStatus, string> = {
-  OPEN: "OPEN",
-  LOCKED: "LOCKED",
-  LIVE: "EN DIRECT",
-  PROVISIONAL: "PROVISIONAL",
-  FINAL: "FINAL",
-};
-
 export function StatusBadge({ status }: { status: SessionStatus }) {
   return (
     <span
@@ -33,7 +26,7 @@ export function StatusBadge({ status }: { status: SessionStatus }) {
         aria-hidden="true"
         className={`h-1.5 w-1.5 rounded-full ${DOTS[status]}`}
       />
-      {LABELS[status]}
+      {SESSION_STATUS_LABELS[status]}
     </span>
   );
 }

@@ -352,7 +352,7 @@ export async function saveLeagueTeamsAction(input: {
             ok: false,
             error: "SESSION_IN_PROGRESS",
             message:
-              "Gestion verrouillée pendant une séance en cours (LOCKED/LIVE/PROVISIONAL).",
+              "Les équipes ne peuvent pas changer pendant un week-end en cours.",
           };
         }
 
@@ -506,7 +506,7 @@ export async function autoBalanceTeamsAction(
         ok: false,
         error: "SESSION_IN_PROGRESS",
         message:
-          "Gestion verrouillée pendant une séance en cours (LOCKED/LIVE/PROVISIONAL).",
+          "Les équipes ne peuvent pas changer pendant un week-end en cours.",
       };
     }
 

@@ -36,11 +36,11 @@ const SESSION_SHORT: Record<JokerType, string> = {
 };
 
 const DESCRIPTION: Record<JokerType, string> = {
-  DRS_DOUBLE: "Double le sous-total de la séance. Annulable tant que OPEN.",
+  DRS_DOUBLE: "Double le sous-total de la séance. Annulable jusqu'à la fermeture.",
   SUPER_SOFT_DNF_SHIELD:
-    "Remplace 0 par 50 % de la base sur un podium DNF/DNS/DSQ.",
+    "Si un pilote de ton podium abandonne, tu gardes la moitié des points de base.",
   UNDERCUT_LATE_SWAP:
-    "Ouvre au verrouillage, remplace un pilote du podium jusqu'à départ − 5 min.",
+    "Change un pilote de ton podium après la fermeture, jusqu'à 5 minutes avant le départ.",
 };
 
 const STATE_LABELS: Record<WeekendJokerView["state"], string> = {
@@ -48,10 +48,10 @@ const STATE_LABELS: Record<WeekendJokerView["state"], string> = {
   ACTIVE: "Actif",
   USED: "Utilisé",
   NOT_ALLOWED: "Indisponible",
-  WINDOW_CLOSED: "Verrouillé",
+  WINDOW_CLOSED: "Fermé",
   OTHER_ACTIVE: "Autre joker actif",
   NO_PREDICTION: "Grille requise",
-  WAITING_LOCK: "Ouvre au verrouillage",
+  WAITING_LOCK: "Disponible après la fermeture",
 };
 
 function stateTone(state: WeekendJokerView["state"]): string {
@@ -78,10 +78,10 @@ function errorMessage(result: JokerActionResult): string {
     return "Ta session a expiré. Reconnecte-toi.";
   }
   if (result.error === "INVALID_INPUT") {
-    return "Requête invalide.";
+    return "Ce joker ne peut pas être utilisé ici.";
   }
   if (result.error === "INTERNAL") {
-    return "Erreur serveur. Réessaie dans un instant.";
+    return "Un problème est survenu. Réessaie dans un instant.";
   }
   return JOKER_ERROR_MESSAGES[result.error];
 }
@@ -240,8 +240,8 @@ export function JokerPanel({
       })}
 
       <p className="border-t border-borderSubtle pt-2 text-[11px] leading-relaxed text-textMuted">
-        Un joker par séance et par joueur. Annulation possible uniquement tant
-        que la séance est OPEN ; une séance annulée rend le joker.
+        Un seul joker par séance. Tu peux l&apos;annuler jusqu&apos;à la fermeture
+        des pronostics. Si la séance est annulée, il t&apos;est rendu.
       </p>
 
       <Toast message={toast} onClose={() => setToast(null)} />

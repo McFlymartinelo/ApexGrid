@@ -35,7 +35,7 @@ function errorMessage(result: LateSwapActionResult): string {
     return "Cette séance est introuvable.";
   }
   if (result.error === "INTERNAL") {
-    return "Erreur serveur. Réessaie dans un instant.";
+    return "Un problème est survenu. Réessaie dans un instant.";
   }
   return LATE_SWAP_ERROR_MESSAGES[result.error];
 }

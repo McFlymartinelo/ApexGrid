@@ -6,6 +6,7 @@ import {
   BADGE_TYPES,
   type BadgeType,
 } from "@/lib/badges";
+import { SESSION_STATUS_LABELS } from "@/lib/session-messages";
 import type { LeagueAwardView } from "@/lib/league-types";
 
 const ICONS: Record<BadgeType, LucideIcon> = {
@@ -68,7 +69,7 @@ export function AwardPanel({ awards }: { awards: LeagueAwardView[] }) {
             Badges du week-end
           </h2>
           <p className="mt-0.5 text-[11px] text-textMuted">
-            Calculés à la clôture de la course, recalculés à chaque changement.
+            Attribués après la course, selon les points de chacun.
           </p>
         </div>
         <span
@@ -78,7 +79,7 @@ export function AwardPanel({ awards }: { awards: LeagueAwardView[] }) {
               : "border-amber-500/30 bg-amber-500/10 text-amber-300"
           }`}
         >
-          {status}
+          {SESSION_STATUS_LABELS[status]}
         </span>
       </div>
 
