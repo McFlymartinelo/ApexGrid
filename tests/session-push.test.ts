@@ -23,6 +23,7 @@ function session(
     type,
     grandPrixId: "gp",
     grandPrixName: "Grand Prix de Belgique",
+    grandPrixCountry: "Belgique",
     startsAtUtc: at(startsAt),
     lockAtUtc: at(startsAt),
     poleLockAtUtc: poleLock ? at(poleLock) : null,
@@ -63,7 +64,7 @@ describe("buildMorningPush", () => {
       TZ,
     );
     expect(push.body).toBe(
-      "Grand Prix de Belgique — Qualifications et Pole de la Course avant 16:00.",
+      "🇧🇪 GP de Belgique, à valider avant :\n16:00 · Qualifications + Pole de la Course",
     );
     expect(push.url).toBe("/grid?gp=gp&session=QUALIFYING");
   });
@@ -72,7 +73,7 @@ describe("buildMorningPush", () => {
     const early = session("QUALIFYING", "2026-07-19T04:00:00Z");
     expect(
       buildMorningPush(missingPicks([early], NONE), "2026-07-18", TZ).body,
-    ).toContain("avant demain 06:00");
+    ).toContain("\nDemain 06:00 · Qualifications");
   });
 });
 
@@ -136,35 +137,36 @@ describe("buildStartPush", () => {
 
   it("asks for the grid and the sprint pole before sprint qualifying", () => {
     const result = push("2026-07-17T13:30:00Z");
-    expect(result.title).toBe("Qualifications sprint dans 1 h");
+    expect(result.title).toBe("⏱️ Qualifications sprint dans 1 h");
+    expect(result.action).toBe("Faire ma grille");
     expect(result.body).toContain(
-      "À valider avant 16:30 : Qualifications sprint et Pole du Sprint.",
+      "🇧🇪 GP de Belgique, départ à 16:30\n✏️ À valider : Qualifications sprint + Pole du Sprint",
     );
     expect(result.url).toBe("/grid?gp=gp&session=SPRINT_QUALIFYING");
     expect(
       push("2026-07-17T13:30:00Z", { sprint_qualifying: false, sprint: true })
         .body,
-    ).toContain("Ta grille est validée, modifiable jusqu'à 16:30.");
+    ).toContain("départ à 16:30\n✅ Grille validée, modifiable jusqu'au départ");
   });
 
   it("never asks for the race grid at qualifying, only its pole", () => {
     expect(push("2026-07-18T13:00:00Z", { qualifying: false }).body).toContain(
-      "À valider avant 16:00 : Pole de la Course.",
+      "départ à 16:00\n✏️ À valider : Pole de la Course",
     );
     expect(
       push("2026-07-18T13:00:00Z", { qualifying: false, race: true }).body,
-    ).toContain("Ta grille est validée, modifiable jusqu'à 16:00.");
+    ).toContain("✅ Grille validée, modifiable jusqu'au départ");
   });
 
   it("asks for the race grid 1 h before the race", () => {
     const result = push("2026-07-19T12:00:00Z");
-    expect(result.body).toContain("À valider avant 15:00 : Course Principale.");
+    expect(result.body).toContain("départ à 15:00\n✏️ À valider : Course Principale");
     expect(result.url).toBe("/grid?gp=gp&session=RACE");
   });
 
   it("gives the real delay when sent late", () => {
     expect(push("2026-07-19T12:40:00Z").title).toBe(
-      "Course Principale dans 20 min",
+      "⏱️ Course Principale dans 20 min",
     );
   });
 });
