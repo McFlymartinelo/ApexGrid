@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { AMBIENT_OCCLUSION } from "@/lib/car-3d/ambient-occlusion.mjs";
 import { buildCar, CAR_SHAPES } from "@/lib/car-3d/geometry.mjs";
 import { LIVERIES } from "@/lib/car-3d/liveries.mjs";
+import { SPONSORS } from "@/lib/car-3d/sponsors.mjs";
 import { CAR_SEASON, carSpec, type CarKey } from "@/lib/car-3d/specs";
 
 const TEAMS_2026 = [
@@ -25,6 +26,7 @@ describe("carSpec", () => {
     expect(new Set(keys).size).toBe(11);
     expect(Object.keys(CAR_SHAPES).sort()).toEqual([...keys].sort());
     expect(Object.keys(LIVERIES).sort()).toEqual([...keys].sort());
+    expect(Object.keys(SPONSORS).sort()).toEqual([...keys].sort());
   });
 
   it("accepts the racing_bulls alias", () => {

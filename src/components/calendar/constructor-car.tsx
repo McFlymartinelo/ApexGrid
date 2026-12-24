@@ -23,9 +23,9 @@ const MODES: readonly { id: Mode; label: string }[] = [
 ];
 
 const HOME_VIEWS: Record<Mode, CarView> = {
-  body: { yaw: 0.78, pitch: 0.24, dist: 0.73, tx: 0, ty: 12, tz: -10 },
+  body: { yaw: 0.78, pitch: 0.24, dist: 0.75, tx: 0, ty: 12, tz: -18 },
   engine: { yaw: -2, pitch: 0.62, dist: 0.44, tx: 0, ty: 10, tz: 70 },
-  aero: { yaw: 1.05, pitch: 0.3, dist: 0.84, tx: 0, ty: 14, tz: -25 },
+  aero: { yaw: 1.05, pitch: 0.3, dist: 0.86, tx: 0, ty: 14, tz: -32 },
 };
 
 const VIEWS: readonly { id: ViewId; label: string; view: CarView }[] = [
@@ -37,7 +37,7 @@ const VIEWS: readonly { id: ViewId; label: string; view: CarView }[] = [
   {
     id: "side",
     label: "Profil",
-    view: { yaw: 1.571, pitch: 0.07, dist: 0.76, tx: 0, ty: 24, tz: 0 },
+    view: { yaw: 1.571, pitch: 0.07, dist: 0.79, tx: 0, ty: 24, tz: -9 },
   },
   {
     id: "back",
@@ -47,7 +47,7 @@ const VIEWS: readonly { id: ViewId; label: string; view: CarView }[] = [
   {
     id: "top",
     label: "Dessus",
-    view: { yaw: 1.571, pitch: 1.5, dist: 0.86, tx: 0, ty: 14, tz: 0 },
+    view: { yaw: 1.571, pitch: 1.5, dist: 0.89, tx: 0, ty: 14, tz: -9 },
   },
 ];
 

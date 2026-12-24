@@ -1,7 +1,7 @@
 /**
- * 2026 liveries as colour shapes only (no logo, no sponsor). Paths are in
+ * 2026 liveries as colour shapes; partner names are in sponsors.mjs. Paths are in
  * centimetres: `T` paints the top view (z, x — mirrored), `F` the side view
- * (z, height). `g` builds a gradient along z; `k` is 1 on the car's right side.
+ * (z, height). z runs from -96 (nose tip) to 416 (rear wing). `g` builds a gradient along z; `k` is 1 on the car's right side.
  */
 const LOW = (a, b, c, d) => `M-96 0L-96 ${a}C-40 ${b} 40 ${c} 122 ${d}L122 0Z`;
 const PODLOW = (y0, y1, y2) =>
@@ -30,7 +30,8 @@ export const LIVERIES = {
     halo: "#121418",
     ep: "#121418",
     mir: "#121418",
-    fl: 0.75,
+    nut: "#00C4B0",
+    fl: 0.6,
     T(d, g) {
       d(
         g(-94, 70, ["#8F979E", "#737B83", "#3B4147", "#0D0F12"]),
@@ -40,22 +41,24 @@ export const LIVERIES = {
         "#00C4B0",
         "M-96 11.600L-96 13.600C-60 13.600 -20 15.500 20 19C50 21.500 75 23 96 27.500L96 24C72 20 50 18 20 16C-20 13 -60 11.600 -96 11.600Z",
       );
-      d("#00C4B0", "M-66 50L-60 50L-52 64L-58 64Z");
+      d("#00C4B0", "M-66 52L-58 52L-50 64L-58 64ZM-84 56L-78 56L-78 64L-84 64Z");
+      d("#00C4B0", "M352 44L378 44L378 47L352 47Z");
     },
     F(d, g) {
       d("#00C4B0", "M30 61C60 66 95 69 122 67L122 64.500C95 66 60 62 30 57Z");
       d(
         "#00C4B0",
-        "M122 64C150 63 178 58 200 44C216 34 240 31 262 31C290 31 316 30 356 29L356 25C316 25 290 25 262 25C236 25 210 27 194 37C172 51 150 57.500 122 58Z",
+        "M122 64C150 63.500 180 60 206 53C240 45 290 41 356 38L356 34C290 36.500 238 40 202 48C176 54.500 150 58 122 58.500Z",
       );
       [
-        [212, 26],
-        [229, 24],
-        [246, 22],
+        [196, 26],
+        [215, 24],
+        [234, 22],
+        [252, 20],
       ].forEach(([z, w]) =>
         d(
           g(z, z + 36, ["#C9CFD5", "#4A5057"]),
-          `M${z} 62C${z + 8} 54 ${z + 16} 44 ${z + 32} 35L${z + 41} 35C${z + 28} 44 ${z + 20} 54 ${z + 12} 62Z`,
+          `M${z} 70C${z + 5} 64 ${z + 10} 57 ${z + 18} 50L${z + 28} 48C${z + 21} 56 ${z + 16} 63 ${z + 11} 70Z`,
         ),
       );
       d("#1B1F24", "M250 112L262 66L345 48L345 112Z");
@@ -64,36 +67,41 @@ export const LIVERIES = {
   FER: {
     b: "#D40B14",
     num: "#FFFFFF",
-    halo: "#EFEEEB",
+    halo: "#1A1C20",
     ep: "#141518",
     mir: "#D40B14",
     fl: 0.15,
     T(d) {
       d("#141518", FWALL);
       d("#141518", RWM + RWF);
-      d("#F1F0ED", "M92 14L92 40L186 40L186 0L150 0Z");
+      d("#F1F0ED", "M70 0L70 11L96 16L103 27L214 29C244 28 262 15 276 0Z");
     },
     F(d) {
       d(
         "#141518",
         "M-96 0L-96 17C-60 22 -20 34 20 40C60 45 95 45 122 43L122 0Z",
       );
-      d("#141518", PODLOW(27, 17, 14));
+      d("#141518", PODLOW(38, 12, 10));
       d(
         "#F1F0ED",
-        "M94 82L98 66C130 63 176 62 210 62C236 62 256 60 268 58C270 74 266 92 258 112L176 112Z",
+        "M94 82L98 67C130 65 180 64 226 65C250 67 258 76 266 90L278 112L176 112Z",
+      );
+      d(
+        "#F1F0ED",
+        "M190 60.500L228 61.500C254 63.500 263 73 271 88L283 112L281 112L269 89C261 75 252 65 228 63L190 62Z",
       );
       d("#141518", EPR);
     },
   },
   RBR: {
-    b: "#152461",
+    b: "#16297A",
     num: "#FFFFFF",
     halo: "#11141C",
     ep: "#1A2F8C",
     air: "#FFB81C",
     ring: ["#20389E"],
-    fl: 0.5,
+    rg: 3.9,
+    fl: 0.45,
     T(d) {
       d("#E2112D", "M-70 0L-58 24L-26 24C-34 16 -30 9 -38 0Z");
       d("#FFB81C", "M-96 0L-96 24L-60 24L-66 10L-54 5L-60 0Z");
@@ -107,10 +115,10 @@ export const LIVERIES = {
       d("#E2112D", "M-62 60L-60 0L-46 0L-30 60Z");
       d("#0C0F1C", LOW(18, 24, 38, 38));
       d(
-        g(118, 356, ["#152461", "#111B48", "#0E1220"]),
+        g(118, 356, ["#16297A", "#122062", "#0E1430"]),
         "M118 0L118 70L190 64L270 50L356 34L356 0Z",
       );
-      d("#0B0D14", PODLOW(26, 24, 26));
+      d("#0B0D14", PODLOW(38, 24, 26));
       d("#FFB81C", "M180 74L214 66C224 80 230 96 240 112L180 112Z");
       d(
         "#E2112D",
@@ -129,7 +137,9 @@ export const LIVERIES = {
     air: "#15161A",
     ring: ["#1C8BE8", "#19B6C9", "#5CC21E", "#2452D6"],
     fin: "#111216",
-    fl: 0.4,
+    rg: 5.6,
+    nut: "#B7E334",
+    fl: 0.25,
     T(d) {
       d("#15161A", "M-96 0L-96 20L-74 20C-66 12 -66 6 -74 0Z");
       d("#15161A", FWALL);
@@ -167,6 +177,8 @@ export const LIVERIES = {
     mir: "#14161B",
     air: "#FFA414",
     ring: ["#E9EBEE"],
+    disc: "#D5D8DC",
+    nut: "#C81E2C",
     fin: "#E3182D",
     fl: 0,
     T(d) {
@@ -175,7 +187,6 @@ export const LIVERIES = {
       d("#15275F", "M-20 15.500L96 24L96 34L-20 34Z");
       d("#121419", FWALL);
       d("#F4F5F7", "M-77 14C-77 28 -69 46 -60 62L-46 62L-60 14Z");
-      d("#E3182D", "M-71 22C-70 32 -64 44 -59 54L-55 54L-66 22Z");
       d("#F4F5F7", RWM);
       d("#121419", RWF);
     },
@@ -203,9 +214,9 @@ export const LIVERIES = {
     b: "#0B45B5",
     num: "#0B1B45",
     halo: "#FF6FB5",
-    ep: "#14161C",
+    ep: "#FF6FB5",
     mir: "#14161C",
-    fl: 0.8,
+    fl: 0.6,
     T(d, g) {
       d("#0A1F5C", "M-96 0L-96 20L-70 20L-58 0Z");
       d("#FF6FB5", "M-78 13L-60 0L96 0L96 32C50 20 0 13 -40 10.500L-72 13Z");
@@ -246,6 +257,8 @@ export const LIVERIES = {
     ep: "#F3F4F5",
     mir: "#121316",
     air: "#D9141E",
+    nut: "#D9141E",
+    fp: [320, 77],
     fl: 0,
     T(d) {
       d("#D9141E", "M-96 10.500L-60 11.500L20 15L20 34L-96 34Z");
@@ -292,11 +305,12 @@ export const LIVERIES = {
     airIn: "#FF2B14",
     podIn: "#FF2B14",
     fin: "#FF3A1C",
+    fp: [322, 79],
+    nut: "#FF3A1C",
     fl: 0.95,
     T(d) {
       d("#FF3A1C", "M-83 0L-83 7L-81 7L-81 0Z");
-      d("#17191E", FWALL);
-      d("#85888B", "M-77.500 14C-76 28 -69 46 -60 64L-44 64L-58 14Z");
+      d("#17191E", "M-52 12L-40 62L-20 62L-20 12Z");
       d("#121419", RWM + RWF);
       d("#FF3A1C", "M388 6L388 40L390 40L390 6ZM394 6L394 40L396 40L396 6Z");
     },
@@ -319,7 +333,8 @@ export const LIVERIES = {
     ep: "#121419",
     mir: "#1458E0",
     air: "#A5673A",
-    ring: ["#CFC3F2"],
+    ring: Array.from({ length: 16 }, (_, i) => (i % 2 ? "#23202E" : "#C9B4F5")),
+    rg: 5.4,
     fl: 0.6,
     T(d) {
       for (let i = 0; i < 7; i++)
@@ -358,7 +373,8 @@ export const LIVERIES = {
     ep: "#00665C",
     mir: "#00665C",
     air: "#14181A",
-    fl: 1,
+    rg: 3.4,
+    fl: 0.85,
     T(d) {
       d("#101317", FWALL);
       d("#E9EDF0", "M-72 22C-70 34 -65 46 -60 56L-57 56L-68 22Z");
@@ -387,9 +403,10 @@ export const LIVERIES = {
     b: "#F1F2F3",
     num: "#111216",
     halo: "#F1F2F3",
-    ep: "#17191D",
+    ep: "#B4B9BF",
     mir: "#17191D",
     ring: ["#F1F2F3"],
+    rg: 7.2,
     fl: 0.55,
     T(d, g, k) {
       if (k) {

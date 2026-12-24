@@ -1,6 +1,7 @@
 import { AMBIENT_OCCLUSION } from "./ambient-occlusion.mjs";
 import { buildCar } from "./geometry.mjs";
 import { LIVERIES } from "./liveries.mjs";
+import { SPONSORS } from "./sponsors.mjs";
 
 const AO_ALPHABET =
   "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -77,25 +78,30 @@ export class Car3D {
       "attribute vec3 p;attribute vec3 n;attribute vec4 c;attribute float o;uniform mat4 vp;" +
       rot +
       "varying vec3 P;varying vec3 N;varying vec3 M;varying vec4 C;varying vec3 O;varying float A;void main(){vec3 q=r(p-pv)+pv;O=p;P=q;N=r(n);M=n;C=c;A=o;gl_Position=vp*vec4(q,1.);}";
+    // The liveries are drawn from z = -96; the nose reaches -113, so the shader
+    // stretches everything ahead of z = -30 (-190 once centred) over it. The
+    // chassis hidden between the sidepods keeps the colour ahead of them, and
+    // the nose never reads the front wing, painted from x = 12.
     const fs = `precision highp float;varying vec3 P;varying vec3 N;varying vec3 M;varying vec4 C;varying vec3 O;varying float A;uniform vec3 eye,team,cam,sa,sb,sl;uniform sampler2D tex,shm;uniform float al,hi,gr,fl,sw;
     float sd(vec2 u){vec4 v=texture2D(shm,u);return dot(v,vec4(1.,1./255.,1./65025.,1./16581375.));}
     float shade(vec3 p,float rad,float bias){vec2 u=vec2(dot(p,sa),dot(p,sb))/620.+.5;float z=.5-dot(p,sl)/900.-bias;float s=0.;for(int i=0;i<4;i++)for(int j=0;j<4;j++){vec2 o=(vec2(float(i),float(j))-1.5)*rad;s+=step(z,sd(u+o));}return s/16.;}
     float strip(vec2 p,vec2 c,vec2 b,float s){vec2 d=abs(p-c)-b;return (1.-smoothstep(-s,s,d.x))*(1.-smoothstep(-s,s,d.y));}
     vec3 env(vec3 r,float g){float s=mix(.55,.05,g);vec3 c=mix(vec3(.012,.014,.02),vec3(.16,.18,.23),smoothstep(-.12,.55,r.y));c+=vec3(.20,.23,.30)*exp(-abs(r.y-.10)*9.);if(r.y>.02){vec2 p=r.xz/r.y;c+=vec3(2.3,2.25,2.15)*strip(p,vec2(.55,0.),vec2(.20,2.4),s)+vec3(1.5,1.6,1.8)*strip(p,vec2(-.85,0.),vec2(.16,2.6),s)+vec3(.8,.85,.95)*strip(p,vec2(3.6,.2),vec2(.8,4.),s*2.5)+vec3(.8,.9,1.1)*strip(p,vec2(-3.6,-.2),vec2(.7,4.),s*2.5)+vec3(.9)*strip(p,vec2(0.,-3.2),vec2(2.2,.5),s*2.);}return c;}
     void main(){
-      if(gr>.5){vec2 q=abs(P.xz-vec2(0.,-2.))-vec2(58.,200.);float d=length(max(q,0.));vec2 w=vec2(abs(P.x)-79.,min(abs(P.z+160.),abs(P.z-180.)));float cw=(1.-smoothstep(6.,34.,length(max(abs(w)-vec2(12.,4.),0.))));float s=1.-shade(P,.0042,.002);float a=max(max(s*.62,(1.-smoothstep(-6.,60.,d))*.72),cw*.86);float R=length(P.xz);float on=dot(team,team)<.001?0.:1.;float ring=on*(1.-smoothstep(0.,1.4,abs(R-310.)))*.38;float disc=on*(1.-smoothstep(120.,420.,R))*.085;gl_FragColor=vec4(team*(ring+disc)*(1.-a),max(a*(1.-smoothstep(300.,400.,R)),ring*.5+disc));return;}
+      if(gr>.5){vec2 q=abs(P.xz-vec2(0.,-10.))-vec2(58.,208.);float d=length(max(q,0.));vec2 w=vec2(abs(P.x)-79.,min(abs(P.z+160.),abs(P.z-180.)));float cw=(1.-smoothstep(6.,34.,length(max(abs(w)-vec2(12.,4.),0.))));float s=1.-shade(P,.0042,.002);float a=max(max(s*.62,(1.-smoothstep(-6.,60.,d))*.72),cw*.86);float R=length(P.xz);float on=dot(team,team)<.001?0.:1.;float ring=on*(1.-smoothstep(0.,1.4,abs(R-310.)))*.38;float disc=on*(1.-smoothstep(120.,420.,R))*.085;gl_FragColor=vec4(team*(ring+disc)*(1.-a),max(a*(1.-smoothstep(300.,400.,R)),ring*.5+disc));return;}
       vec3 V=normalize(eye-P),n=normalize(N);float ff=gl_FrontFacing?1.:-1.;n*=ff;float my=normalize(M).y*ff;float m=C.a;vec3 b=C.rgb;float g=.9,co=1.,mt=0.,ds=1.,em=0.;
-      if(m<3.5){float z=(O.z+256.)/512.,up=m>2.5?1.:(m>1.5?0.:smoothstep(.60,.74,my)*(O.y<66.&&O.z>-36.&&m<2.5?0.:1.));vec3 t=texture2D(tex,vec2(z,((O.x+64.)*4.)/2048.)).rgb;float fy=(512.+(112.-clamp(O.y,.5,111.5))*4.+(O.x>0.?0.:448.))/2048.;vec3 f=texture2D(tex,vec2(z,fy)).rgb;b=mix(f,t,up);mt=fl;if((m>2.5||m<1.5)&&my<-.35&&(m>2.5||O.y<30.)||m>2.5&&O.y<30.&&abs(O.x)<13.){b=vec3(.075,.08,.09);mt=0.;g=.7;}}
-      else if(m<4.5){g=.62;co=.75;}else if(m<5.5){g=.15;co=.22;b=vec3(.115,.118,.125);}else if(m<6.5){g=.72;mt=1.;}else if(m<7.5){g=.88;}else if(m<8.5){em=1.;}else if(m<9.5){b=O.y>70.&&O.y<92.&&abs(O.x)<2.4&&my>.2?mix(team,vec3(.02),.25):(O.y<72.?vec3(.05,.055,.065):cam);}else if(m<10.5){g=.2;co=.2;}else{g=1.;co=1.8;}
+      float mx=M.x*ff,sx=abs(O.x)>30.&&abs(mx)>.3?mx:O.x;
+      if(m<3.5){if(m<1.5)sx=O.x;float zl=O.z<-190.?-190.+(O.z+190.)*.79:O.z;if(m<1.5&&abs(O.x)<32.&&O.y<50.&&O.z<14.)zl=min(zl,-41.);float z=(zl+256.)/512.,up=m>2.5?1.:(m>1.5?0.:smoothstep(.60,.74,my)*(O.y<66.&&O.z>-36.&&m<2.5?0.:1.));float xl=m<1.5&&O.z<-179.?clamp(O.x,-11.4,11.4):O.x;vec3 t=texture2D(tex,vec2(z,((xl+64.)*4.)/2048.)).rgb;float fy=(512.+(112.-clamp(O.y,.5,111.5))*4.+(sx>0.?0.:448.))/2048.;vec3 f=texture2D(tex,vec2(z,fy)).rgb;b=mix(f,t,up);mt=fl;if((m>2.5||m<1.5)&&my<-.35&&(m>2.5||O.y<30.)||m>2.5&&O.y<30.&&abs(O.x)<13.){b=vec3(.075,.08,.09);mt=0.;g=.7;}}
+      else if(m<4.5){g=.62;co=.75;}else if(m<5.5){g=.15;co=.22;b=vec3(.115,.118,.125);}else if(m<6.5){g=.72;mt=1.;}else if(m<7.5){g=.88;}else if(m<8.5){em=1.;}else if(m<9.5){b=O.y>70.&&O.y<92.&&abs(O.x)<2.4&&my>.2?mix(team,vec3(.02),.25):(O.y<72.?vec3(.05,.055,.065):cam);}else if(m<10.5){g=.2;co=.2;}else if(m<11.5){g=1.;co=1.8;}else{g=.86;b=texture2D(tex,vec2((O.z+256.)/512.,(1408.+(48.-clamp(O.y,.5,47.5))*4.+(sx>0.?0.:192.))/2048.)).rgb;}
       if(hi<0.)b=mix(b,vec3(0.,.90,.82),.75);b=pow(b,vec3(2.2));
       float ao=clamp(A*1.35,0.,1.);ao=mix(ao,1.,.04);float nl=dot(n,sl),s=nl>0.?shade(P+n*1.1,.0011,.0022):0.;vec3 L2=normalize(vec3(-.8,.38,.45));
-      vec3 amb=mix(vec3(.10,.105,.12),vec3(.62,.66,.74),n.y*.5+.5)*ao;float d2=max(dot(n,L2),0.)*ao;
-      vec3 c=b*(1.-mt*.45)*(amb+vec3(1.75,1.68,1.56)*max(nl,0.)*s+vec3(.34,.40,.50)*d2);
+      vec3 amb=mix(vec3(.10,.105,.12),vec3(.50,.53,.60),n.y*.5+.5)*ao;float d2=max(dot(n,L2),0.)*ao;
+      vec3 c=b*(1.-mt*.45)*(amb+vec3(1.18,1.13,1.05)*max(nl,0.)*s+vec3(.34,.40,.50)*d2);
       vec3 H=normalize(sl+V);float nh=max(dot(n,H),0.),nv=max(dot(n,V),0.);vec3 R=reflect(-V,n);
       if(mt>0.)c+=b*mt*(env(R,.1)*.62*ao+vec3(1.4)*pow(nh,14.)*s);
       float F=.045+.72*pow(1.-nv,5.);float occ=ao*mix(.55,1.,ao);c+=env(R,g)*F*co*occ*(g>.5?1.15:.6);c+=vec3(1.)*pow(nh,mix(12.,420.,g*g))*mix(.05,1.3,g*g)*co*s*F*6.;
       c+=b*(hi<0.?.35:hi*.9);
-      float pk=max(c.r,max(c.g,c.b));c*=.98*(pk<.6?1.:(.6+.4*(1.-exp(-(pk-.6)/.4)))/pk);c=mix(c,vec3(max(c.r,max(c.g,c.b))),clamp((pk-1.)*.10,0.,.5));if(em>0.)c=b;c=pow(clamp(c,0.,1.),vec3(1./2.2));
+      float pk=max(c.r,max(c.g,c.b));c*=.98*(pk<.6?1.:(.6+.4*(1.-exp(-(pk-.6)/.4)))/pk);c=mix(c,vec3(max(c.r,max(c.g,c.b))),clamp((pk-1.)*.06,0.,.5));if(em>0.)c=b;c=pow(clamp(c,0.,1.),vec3(1./2.2));
       float a=al;if(al<.99){float e=pow(1.-nv,2.);a=mix(al,min(1.,al+.55),e);}gl_FragColor=vec4(c*a,a);}`;
     const sv =
         "attribute vec3 p;uniform vec3 sa,sb,sl;" +
@@ -234,7 +240,13 @@ export class Car3D {
     if (!gl) return;
     this.shape(key);
     const L = LIVERIES[key],
-      q = this.o.small ? 0.5 : 1,
+      // Partner names need the finer texture on a large screen; phones keep
+      // the light one.
+      q = this.o.small
+        ? 0.5
+        : window.innerWidth >= 768 && gl.getParameter(gl.MAX_TEXTURE_SIZE) >= 4096
+          ? 2
+          : 1,
       c = this.lv;
     c.width = c.height = 2048 * q;
     const x = c.getContext("2d");
@@ -278,13 +290,62 @@ export class Car3D {
         L.F(d, g, s),
       ),
     );
+    // Front endplates and floor boards: two 48 cm high strips, right then left.
+    x.setTransform(q, 0, 0, q, 0, 0);
+    x.fillStyle = L.ep;
+    x.fillRect(0, 1408, 600, 384);
+    x.fillStyle = "#1D2025";
+    x.fillRect(600, 1408, 1448, 384);
+    const name = ([area, s, z, pos, size, col, o = {}]) => {
+      const at = 384 + z * 4,
+        draw = (m, r) => {
+          x.save();
+          x.setTransform(q, 0, 0, q, 0, 0);
+          x.transform(...m);
+          x.rotate(r);
+          if (o.bg) {
+            x.fillStyle = o.bg[0];
+            x.beginPath();
+            x.arc(0, 0, o.bg[1], 0, 7);
+            x.fill();
+          }
+          x.fillStyle = col;
+          // Large type then scaled down: browsers clamp tiny font sizes.
+          x.scale(size / 100, size / 100);
+          x.font =
+            (o.i ? "italic " : "") +
+            "800 100px " +
+            (o.f || this.o.font || "Inter, Arial, sans-serif");
+          x.textAlign = "center";
+          x.textBaseline = "middle";
+          if (o.w) x.fillText(s, 0, 4, (o.w * 100) / size);
+          else x.fillText(s, 0, 4);
+          x.restore();
+        };
+      if (area === "N" || area === "R")
+        draw([0, -4, -4, 0, at, 256 - pos * 4], 0);
+      else if (area === "W")
+        for (const d of [-1, 1])
+          draw([0, -4, -4, 0, 384 - 65 * 4, 256 - d * pos * 4], d * -0.36);
+      else
+        for (const d of [1, 0]) {
+          if (o.o !== undefined && o.o !== d) continue;
+          const y0 = area === "E" ? (d ? 1600 : 1792) : d ? 960 : 1408;
+          draw(
+            [d ? -4 : 4, 0, 0, 4, at, y0 - pos * 4],
+            (o.r || 0) * (d ? -1 : 1),
+          );
+        }
+    };
+    SPONSORS[key].forEach(name);
     if (num) {
       const z = String(num);
-      txt(z, [0, -4, -4, 0, 384 - 40 * 4, 256], 13, 0, L.num);
+      txt(z, [0, -4, -4, 0, 384 - 6 * 4, 256], 13, 0, L.num);
       const fc = L.fin || "#FFFFFF",
-        fl = key === "CAD" ? "#FFFFFF" : fc;
-      txt(z, [-4, 0, 0, 4, 384 + 288 * 4, 960 - 84 * 4], 13, 5, fc);
-      txt(z, [4, 0, 0, 4, 384 + 288 * 4, 1408 - 84 * 4], 13, 5, fl);
+        fl = key === "CAD" ? "#FFFFFF" : fc,
+        [fz, fy] = L.fp || [288, 84];
+      txt(z, [-4, 0, 0, 4, 384 + fz * 4, 960 - fy * 4], 13, 5, fc);
+      txt(z, [4, 0, 0, 4, 384 + fz * 4, 1408 - fy * 4], 13, 5, fl);
     }
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.tx2);
@@ -371,7 +432,7 @@ export class Car3D {
     gl.drawElements(gl.TRIANGLES, m.l, gl.UNSIGNED_SHORT, 0);
   }
   wings(mk) {
-    this.part("fwing", 1, mk, [0, 12, -232], this.flap * 0.34);
+    this.part("fwing", 1, mk, [0, 13, -246], this.flap * 0.34);
     this.part("rwing", 1, mk, [0, 83, 220], this.flap * 0.46);
   }
   use(p) {

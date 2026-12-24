@@ -4,9 +4,16 @@
  *
  * Material ids (4th colour component): 1 livery picked by slope, 2 livery side,
  * 3 livery top, 4 carbon, 5 rubber, 6 metal, 7 solid gloss, 8 light,
- * 9 driver colour, 10 matt dark, 11 glass.
+ * 9 driver colour, 10 matt dark, 11 glass, 12 front endplates and floor boards.
  *
  * Any change to the meshes shifts the vertex ids: run `npm run car:ao` after it.
+ */
+/**
+ * nw/nt/nb: nose half-width, tip height, belly height. pw: sidepod half-width.
+ * dw: sidepod downwash. uc/ue: undercut depth and end. tube: inlet height.
+ * ab: airbox half-width, height, taper. bv: floor board (0 tall panel,
+ * 1 long flared panel, 2 stacked slats). fi: how much the sidepod blends into
+ * the engine cover. rw: width of the bodywork between the rear wheels.
  */
 export const CAR_SHAPES = {
   MER: {
@@ -19,19 +26,23 @@ export const CAR_SHAPES = {
     ue: 400,
     tube: 0,
     ab: [10.5, 21, 0.35],
-    bv: 0,
+    bv: 1,
+    fi: 0.35,
+    rw: 1,
   },
   FER: {
     nw: 11.5,
     nt: -2,
     nb: -1,
-    pw: 64,
+    pw: 67,
     dw: 2,
     uc: 1.05,
     ue: 400,
     tube: -0.5,
     ab: [9.5, 19, 0.85],
     bv: 1,
+    fi: 0.95,
+    rw: 1.15,
   },
   RBR: {
     nw: 14,
@@ -44,6 +55,8 @@ export const CAR_SHAPES = {
     tube: 1,
     ab: [12, 23, 0.1],
     bv: 2,
+    fi: 0.25,
+    rw: 0.85,
   },
   MCL: {
     nw: 12,
@@ -56,6 +69,8 @@ export const CAR_SHAPES = {
     tube: 0.3,
     ab: [10.5, 20, 0],
     bv: 0,
+    fi: 0.15,
+    rw: 0.95,
   },
   RAC: {
     nw: 13.5,
@@ -68,6 +83,8 @@ export const CAR_SHAPES = {
     tube: 0.9,
     ab: [14, 19, 0.3],
     bv: 2,
+    fi: 0.3,
+    rw: 0.9,
   },
   ALP: {
     nw: 12.5,
@@ -79,7 +96,9 @@ export const CAR_SHAPES = {
     ue: 400,
     tube: 0,
     ab: [11.5, 18, 0],
-    bv: 1,
+    bv: 0,
+    fi: 0.6,
+    rw: 1,
   },
   HAA: {
     nw: 12.5,
@@ -92,6 +111,8 @@ export const CAR_SHAPES = {
     tube: 0,
     ab: [13, 19, 0.25],
     bv: 1,
+    fi: 0.8,
+    rw: 1,
   },
   AUD: {
     nw: 12.5,
@@ -103,7 +124,9 @@ export const CAR_SHAPES = {
     ue: 300,
     tube: -0.8,
     ab: [11, 21, 0.2],
-    bv: 0,
+    bv: 2,
+    fi: 0.8,
+    rw: 0.95,
   },
   WIL: {
     nw: 12,
@@ -116,6 +139,8 @@ export const CAR_SHAPES = {
     tube: 0.2,
     ab: [10.5, 18, 0],
     bv: 0,
+    fi: 0.7,
+    rw: 1,
   },
   AST: {
     nw: 14.7,
@@ -128,6 +153,8 @@ export const CAR_SHAPES = {
     tube: 0.8,
     ab: [9.5, 20, 0.1],
     bv: 2,
+    fi: 0.2,
+    rw: 0.85,
   },
   CAD: {
     nw: 12.5,
@@ -140,6 +167,8 @@ export const CAR_SHAPES = {
     tube: 0.3,
     ab: [10.5, 20, 0.15],
     bv: 0,
+    fi: 0.6,
+    rw: 1,
   },
 };
 export function buildCar(key, L) {
@@ -590,29 +619,12 @@ export function buildCar(key, L) {
   loft(
     "body",
     [
-      nose(
-        -94.5,
-        23 + nt,
-        nw * 0.62,
-        nw * 0.66,
-        21 + nt,
-        19.5 + nt * 0.5,
-        nw * 0.5,
-        0.3,
-      ),
-      nose(
-        -93.6,
-        25 + nt,
-        nw * 0.84,
-        nw * 0.88,
-        21.5 + nt,
-        17.6 + nt * 0.5,
-        nw * 0.7,
-        0.5,
-      ),
-      nose(-91, 27 + nt, nw * 0.96, nw, 22 + nt, 16 + nt * 0.5, nw * 0.82, 0.8),
-      nose(-84, 29.6 + nt, nw, nw * 1.05, 23 + nt, 15.8 + nt * 0.5, nw * 0.86),
-      nose(-60, 37.4 + nt, nw * 1.06, nw * 1.12, 28 + nt, 18 + nb, nw * 0.8),
+      nose(-111.5, 17.5 + nt, nw * 0.4, nw * 0.44, 15.6, 14, nw * 0.3, 0.3),
+      nose(-111, 18.8 + nt, nw * 0.62, nw * 0.66, 15.8, 13, nw * 0.5, 0.5),
+      nose(-109, 20.6 + nt, nw * 0.8, nw * 0.84, 16.4, 12.2, nw * 0.66, 0.8),
+      nose(-105, 22.6 + nt, nw * 0.91, nw * 0.96, 17.4, 12, nw * 0.76, 1),
+      nose(-96, 26 + nt, nw * 0.98, nw * 1.04, 19.6 + nt, 13, nw * 0.82, 1.1),
+      nose(-64, 36.4 + nt, nw * 1.05, nw * 1.12, 27 + nt, 17.5 + nb, nw * 0.8),
       nose(
         -30,
         47 + nt * 0.7,
@@ -823,10 +835,11 @@ export function buildCar(key, L) {
     xu = Math.min(xu, xo - 1.2);
     const cap = Math.min(ht, 200),
       th = ht - hl,
-      hb = 7.5;
+      hb = 7.5,
+      fil = S.fi * 11 * st(150, 215, z) * (1 - st(285, 345, z));
     return [
-      [20, cap - 1],
-      [mix(24, xo, 0.45), cap + 0.6],
+      [20, cap - 1 + fil * 1.25],
+      [mix(24, xo, 0.45), cap + 0.6 + fil * 0.5],
       [xo - 7, cap - 0.6],
       [xo - 1.8, cap - th * 0.2],
       [xo, cap - th * 0.5],
@@ -884,10 +897,10 @@ export function buildCar(key, L) {
     loft(
       "body",
       [
-        [108, sh(el(7.5, y - 2.4, y + 2.4), 55)],
-        [109.5, sh(el(8.8, y - 3.4, y + 3.4), 55)],
-        [114, sh(el(9.4, y - 3.8, y + 3.6), 55)],
-        [117, sh(el(9.2, y - 3.6, y + 3.4), 55)],
+        [107, sh(el(9.5, y - 1.6, y + 1.8, 12, 4), 56)],
+        [108.4, sh(el(10.8, y - 2.6, y + 2.8, 12, 4), 56)],
+        [112, sh(el(11.2, y - 3, y + 3, 12, 5), 56)],
+        [115, sh(el(11.2, y - 3, y + 3, 12, 5), 56)],
       ],
       L.mir || K,
       7,
@@ -896,8 +909,8 @@ export function buildCar(key, L) {
     loft(
       "solid",
       [
-        [116.6, sh(el(8.2, y - 2.8, y + 2.6), 55)],
-        [116.9, sh(el(8.2, y - 2.8, y + 2.6), 55)],
+        [115, sh(el(10.2, y - 2.3, y + 2.3, 12, 5), 56)],
+        [115.3, sh(el(10.2, y - 2.3, y + 2.3, 12, 5), 56)],
       ],
       "#9FB3C8",
       6,
@@ -907,34 +920,45 @@ export function buildCar(key, L) {
     arm([s * 52, 63.5, 128], [s * 55, 71, 114], 1.8, 0.5);
     // Front floor boards
     const bv = S.bv,
-      hv = [37, 34, 26][bv];
+      hv = [37, 33, 25][bv],
+      bl = [40, 74, 42][bv];
     sheet(
       "solid",
       (u, v) => {
-        const z = 84 + u * (bv === 0 ? 30 : 17),
-          top = bv === 0 ? mix(hv, 13, st(0.45, 1, u)) : hv;
-        return [s * (70 + 4 * u - 3 * (1 - v) * (1 - u)), mix(6, top, v), z];
+        const top = [
+          mix(hv, 12, st(0.3, 1, u)),
+          mix(hv, 11, st(0.05, 1, u) ** 0.8),
+          mix(hv, 20, u),
+        ][bv];
+        return [
+          s * ([74, 80, 75][bv] - (bv === 1 ? 7 : 1.5) * u - 3 * (1 - v) * (1 - u)),
+          mix(5.5, top, v),
+          80 + u * bl + v * 5 * (1 - u),
+        ];
       },
-      10,
+      14,
       8,
       K,
-      4,
+      12,
       [s * 0.8, 0, 0],
     );
     for (let i = 0; i < 4; i++) {
-      const h0 = 10 + i * [5.5, 6, 6][bv];
+      const h0 = 8.5 + i * 5.2;
       sheet(
         "solid",
-        (u, v) => [
-          s * (54 + 21 * v),
-          h0 + 2.5 * Math.sin(u * PI * 0.5) * (1 - v * 0.4) - 1.6 * v,
-          88 + u * (31 - i * 2) + v * 4,
-        ],
+        (u, v) =>
+          bv === 2
+            ? [
+                s * (56 + 22.5 * v),
+                h0 + 2.5 * Math.sin(u * PI * 0.5) * (1 - v * 0.4) - 1.6 * v,
+                82 + u * (42 - i * 3) + v * 3,
+              ]
+            : [s * (68 + 4 * v), 7 + i * 1.5, 92 + u * 20],
         8,
         4,
         "#2A2E35",
         4,
-        [0, 0.5, 0],
+        [0, 0.7, 0],
       );
     }
     arm([s * 29, 20, 86], [s * 70, 14, 90], 1.6, 0.5);
@@ -1107,12 +1131,13 @@ export function buildCar(key, L) {
         60.5,
       ),
       cov(226, 103.2, aw * 0.54, Math.max(11.8, aw * 0.95), 18.2, 31, 57),
-      cov(243, 101, 5.6, 11.5, 18.5, 31.5, 53),
-      cov(270, 95, 4.6, 10, 17.5, 29, 47),
-      cov(297, 84, 3.8, 8.4, 15, 23.5, 41),
-      cov(322, 71, 3.4, 7, 12, 17, 36),
-      cov(345, 60, 3.6, 6.6, 9.6, 12, 33),
-      cov(362, 54, 4, 6.4, 8, 9, 33),
+      cov(243, 101, 5.6, 11.8, 19 + S.fi * 4, 32 + S.fi * 3, 52),
+      cov(270, 95, 4.8, 10.8, 18.5 + S.fi * 4, 31 + S.fi * 2, 45),
+      cov(297, 85, 4.2, 9.6, 17.5 * S.rw, 29 * S.rw, 39),
+      cov(322, 73.5, 4, 9, 16 * S.rw, 26.5 * S.rw, 34),
+      cov(342, 64, 4.2, 8.6, 13.5 * S.rw, 21 * S.rw, 32),
+      cov(354, 58.5, 4.4, 8, 11, 14, 32),
+      cov(362, 55, 4.4, 7.2, 8.6, 9.5, 33),
     ],
     "#FFFFFF",
     2,
@@ -1227,7 +1252,7 @@ export function buildCar(key, L) {
       [23.4, 76.5, 165],
       [23.5, 71, 171],
     ],
-    2.35,
+    2.6,
     hc,
     7,
     { s: 8, r: 16, fa: 1.2, fb: 0.95 },
@@ -1235,33 +1260,47 @@ export function buildCar(key, L) {
 
   // Front wing
   const q = (x) => Math.abs(x) / 62,
-    le = (x) => -94 + 17 * q(x) ** 1.7,
-    fh = (x) => 7.4 + 7.4 * q(x) ** 2.2;
+    le = (x) => -113.5 + 25 * cl((q(x) - 0.14) / 0.86, 0, 1) ** 1.12,
+    fh = (x) => 7.6 + 1.6 * (1 - st(0.1, 0.4, q(x))) + 4.6 * q(x) ** 2.4;
   wing(
     "solid",
     -62,
     62,
     44,
     le,
-    () => 18,
+    () => 21,
     fh,
-    (x) => 0.1 + 0.05 * q(x),
-    3.2,
+    (x) => 0.1 + 0.04 * q(x),
+    3,
     "#FFFFFF",
     3,
   );
+  // Carbon cradle joining the nose tip to the main plane
+  loft(
+    "solid",
+    [
+      [-113, el(nw * 0.6, 8.4, 11, 12, 3)],
+      [-111, el(nw * 0.9, 7.8, 15, 12, 3.4)],
+      [-104, el(nw * 0.96, 7.6, 17.4, 12, 3.6)],
+      [-92, el(nw * 0.9, 8.4, 18.4 + nt, 12, 3.6)],
+      [-84, el(nw * 0.6, 12, 19 + nt, 12, 3)],
+    ],
+    L.tip || K,
+    4,
+    { step: 4, c0: [K, 4], c1: [K, 4] },
+  );
   for (const s of [-1, 1]) {
-    const a = s < 0 ? -62.5 : nw + 0.5,
-      b = s < 0 ? -nw - 0.5 : 62.5;
+    const a = s < 0 ? -63 : nw + 0.4,
+      b = s < 0 ? -nw - 0.4 : 63;
     wing(
       "fwing",
       a,
       b,
       24,
-      (x) => le(x) + 16.6,
-      () => 12.5,
-      (x) => fh(x) + 3.6,
-      () => 0.4,
+      (x) => le(x) + 18.6,
+      () => 19,
+      (x) => fh(x) + 3.4,
+      (x) => 0.3 - 0.04 * q(x),
       2.5,
       "#FFFFFF",
       3,
@@ -1271,81 +1310,78 @@ export function buildCar(key, L) {
       a,
       b,
       24,
-      (x) => le(x) + 27,
-      () => 11.5,
-      (x) => fh(x) + 9.4,
-      (x) => 0.56 + 0.06 * q(x),
+      (x) => le(x) + 34.6,
+      (x) => 19 - 3 * q(x),
+      (x) => fh(x) + 9.6,
+      (x) => 0.5 - 0.06 * q(x),
       2.1,
       "#FFFFFF",
       3,
     );
     // Endplate, footplate, dive plane
+    const px = (u, v) => 62.5 + 3.4 * u * u + 3.5 * v * v * u;
     sheet(
       "solid",
       (u, v) => {
-        const z = -80 + 44 * u,
-          top = mix(17, 38, st(0, 0.8, u)) - (u > 0.9 ? (u - 0.9) * 30 : 0);
+        const top = mix(15, 39, st(-0.12, 0.72, u)) - 2 * st(0.8, 1, u);
         return [
-          s * (62 + 3 * u * u + 4.5 * v * v + 6 * u * u * v),
+          s * px(u, v),
           mix(6, top, v),
-          z + v * 2,
+          -93 + 53 * u + v * (5 - 8 * u),
         ];
       },
-      16,
+      18,
       10,
       L.ep,
-      7,
+      12,
       [s * 0.7, 0, 0],
     );
     sheet(
       "solid",
-      (u, v) => {
-        const x = 62 + 32 * v;
-        return [
-          s * (x + 1 * u),
-          5.4 +
-            5.6 * Math.exp(-(((v - 0.8) / 0.11) ** 2)) * u -
-            1 * v +
-            (1 - v) * 1,
-          -74 + v * 9 + u * (37 - v * 7),
-        ];
-      },
-      12,
+      (u, v) => [
+        s * (px(u, 0) + v * (30 - 3.4 * u * u)),
+        5.2 +
+          7.5 * Math.sin(PI * Math.min(1, v * 1.12)) * (0.15 + 0.85 * u) +
+          4.5 * st(0.93, 1, v) * (0.3 + 0.7 * u) -
+          1.2 * v * (1 - u),
+        mix(-90 + v * 17, -40 - v * 3, u),
+      ],
+      14,
       22,
       K,
       4,
-      [0, -0.8, 0],
+      [0, -0.9, 0],
     );
     sheet(
       "solid",
       (u, v) => [
-        s * (67 + 21 * v),
-        27 + 1.8 * u - v * 1.2,
-        -52 + v * 4 + u * 13,
+        s * (64.5 + 13 * v),
+        25 + 5 * u - v * 2.5,
+        -68 + v * 5 + u * (18 - v * 6),
       ],
       5,
       6,
       K,
       4,
-      [0, 0.55, 0],
+      [0, 0.6, 0],
     );
     sheet(
       "solid",
       (u, v) => [
-        s * (nw * 0.62),
-        mix(9.5, 18.5 + nt * 0.5, v),
-        -89 + u * 17 + v * 2,
+        s * (nw * 0.72),
+        mix(9.5, 17.5 + nt + 4 * u, v),
+        -100 + u * 26 + v * 2,
       ],
       4,
       3,
       K,
       4,
-      [s * 0.9, 0, 0],
+      [s * 1.1, 0, 0],
     );
-    for (const x of [28, 48])
+    for (const x of [30, 50])
       sheet(
         "solid",
-        (u, v) => [s * x, fh(x) + 1 + v * 5.5 + u * 5, le(x) + 11 + u * 14],
+        (u, v) => [s * x, fh(x) + 1.5 + v * 4.5 + u * 6, le(x) + 13 + u * 15],
         3,
         3,
         K,
@@ -1511,6 +1547,7 @@ export function buildCar(key, L) {
     const h = w / 2,
       r = 35.6,
       rim = 23.4,
+      rg = L.ring ? L.rg || 4.6 : 2.6,
       prof = [[-h * 0.8, rim]];
     for (let i = 0; i <= 5; i++) {
       const t = i / 5;
@@ -1548,53 +1585,34 @@ export function buildCar(key, L) {
       const t = cl((R0 - rim) / (r * 0.9 - rim), 0, 1);
       return h * (0.86 + 0.14 * Math.sin((t * PI) / 2)) + 0.12;
     };
-    const cc = "#FFD21F";
-    for (const o of [0.02, 0.52]) {
+    // Sidewall print: two chequered bands, two rows of blocks, no lettering.
+    const mark = (r0, r1, a0, a1) =>
       lathe(
         "solid",
         s * cx,
         r,
         z,
         [
-          [side(28.6), 28.6],
-          [side(30.6), 30.6],
+          [side(r0), r0],
+          [side(r1), r1],
         ],
-        cc,
+        "#E9EBEE",
         7,
         s,
         84,
-        [o, o + 0.19],
+        [a0, a1],
       );
-      lathe(
-        "solid",
-        s * cx,
-        r,
-        z,
-        [
-          [side(26.2), 26.2],
-          [side(26.9), 26.9],
-        ],
-        cc,
-        7,
-        s,
-        84,
-        [o - 0.02, o + 0.23],
-      );
-      lathe(
-        "solid",
-        s * cx,
-        r,
-        z,
-        [
-          [side(27.4), 27.4],
-          [side(30.6), 30.6],
-        ],
-        "#D9DDE3",
-        7,
-        s,
-        84,
-        [o + 0.3, o + 0.325],
-      );
+    for (const o of [0, 0.5]) {
+      for (let k = 0; k < 3; k++)
+        for (let i = 0; i < 13; i++) {
+          const w0 = 0.0065 * (1 - i * 0.035),
+            a0 = o + 0.03 + i * 0.0165 + (k % 2) * 0.0082;
+          mark(26.6 + k * 1.35, 27.95 + k * 1.35, a0, a0 + w0);
+        }
+      [1.5, 0.6, 1.6, 1.4, 1.2, 1.2, 0.6].reduce((a0, w0) => {
+        mark(27, 30.4, a0, a0 + w0 * 0.0085);
+        return a0 + w0 * 0.0085 + 0.0045;
+      }, o + 0.31);
     }
     lathe(
       "solid",
@@ -1619,7 +1637,7 @@ export function buildCar(key, L) {
       [
         [h * 0.9, rim - 1.3],
         [h * 0.84, rim - 2.2],
-        [h * 0.8, rim - (L.ring ? 5.2 : 2.6)],
+        [h * 0.8, rim - rg],
       ],
       "#23272D",
       6,
@@ -1628,7 +1646,7 @@ export function buildCar(key, L) {
       [0, 1],
     );
     const rc = [].concat(L.ring || "#23272D");
-    for (let i = 0; i < 4; i++)
+    for (let i = 0; i < 16; i++)
       lathe(
         "solid",
         s * cx,
@@ -1637,13 +1655,13 @@ export function buildCar(key, L) {
         [
           [h * 0.905, rim - 1.3],
           [h * 0.85, rim - 2.2],
-          [h * 0.81, rim - (L.ring ? 5.2 : 2.6)],
+          [h * 0.81, rim - rg],
         ],
-        rc[i % rc.length],
+        rc[Math.floor((i * rc.length) / 16)],
         L.ring ? 7 : 6,
         s,
         72,
-        [i / 4, i / 4 + 0.25],
+        [i / 16, (i + 1) / 16],
       );
     lathe(
       "solid",
@@ -1651,7 +1669,7 @@ export function buildCar(key, L) {
       r,
       z,
       [
-        [h * 0.8, rim - (L.ring ? 5.2 : 2.6)],
+        [h * 0.8, rim - rg],
         [h * 0.2, rim - 3.6],
         [-h * 0.7, rim - 3],
       ],
@@ -1690,6 +1708,25 @@ export function buildCar(key, L) {
       10,
       s,
       48,
+    );
+    // Full wheel cover, hidden behind the spokes of the teams without one
+    const dx = L.disc ? 0.94 : 0.1;
+    lathe(
+      "solid",
+      s * cx,
+      r,
+      z,
+      [
+        [h * (dx - 0.06), rim - rg],
+        [h * dx, rim - rg - 1.5],
+        [h * (dx + 0.03), 12],
+        [h * dx, 5.5],
+        [h * (dx - 0.1), 5],
+      ],
+      L.disc || "#15181C",
+      L.disc ? 7 : 10,
+      s,
+      60,
     );
     for (let i = 0; i < 10; i++) {
       const a = (i / 10) * 2 * PI + (z ? 0.2 : 0),

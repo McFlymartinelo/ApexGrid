@@ -14,7 +14,7 @@ type Shot = {
 export const CARD_SHOT = {
   width: 150,
   height: 86,
-  view: { yaw: 0.82, pitch: 0.2, dist: 0.62, ty: 30 },
+  view: { yaw: 0.82, pitch: 0.2, dist: 0.635, ty: 30, tz: -9 },
   accents: [DRIVER_ACCENTS[0]],
 } as const satisfies Shot;
 
@@ -22,7 +22,7 @@ export const CARD_SHOT = {
 export const GRID_SHOT = {
   width: 48,
   height: 110,
-  view: { yaw: Math.PI, pitch: 1.5, dist: 0.345, ty: 0 },
+  view: { yaw: Math.PI, pitch: 1.5, dist: 0.36, ty: 0, tz: -10 },
   accents: DRIVER_ACCENTS,
 } as const satisfies Shot;
 
