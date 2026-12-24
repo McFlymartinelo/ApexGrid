@@ -33,6 +33,10 @@ function tyreAgeForLap(lap: number): number {
 function enrich(snapshot: LiveReplaySnapshot): LiveReplaySnapshot {
   return {
     ...snapshot,
+    currentLap: Math.max(
+      ...snapshot.drivers.map((driver) => driver.lapsCompleted ?? 0),
+    ),
+    totalLaps: 58,
     drivers: snapshot.drivers.map((driver) => {
       const position = driver.position;
       const lap = driver.lapsCompleted ?? 0;

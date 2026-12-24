@@ -8,6 +8,9 @@ import type { LiveDriverState } from "./types";
 export type LiveReplaySnapshot = {
   drivers: LiveDriverState[];
   safetyCarDeployed: boolean;
+  /** Lap being raced by the leader, null or absent when unknown. */
+  currentLap?: number | null;
+  totalLaps?: number | null;
 };
 
 export type LiveReplayFixture = {
@@ -35,8 +38,8 @@ export function createReplaySource(fixture: LiveReplayFixture): LiveSource {
       index += 1;
       return snapshot
         ? {
+            ...snapshot,
             drivers: snapshot.drivers.map((driver) => ({ ...driver })),
-            safetyCarDeployed: snapshot.safetyCarDeployed,
           }
         : null;
     },

@@ -368,6 +368,8 @@ export function toLiveSnapshot(
   const leader = state.cars[0]!;
 
   return {
+    currentLap: lapNumber,
+    totalLaps: race.laps.length,
     safetyCarDeployed: race.laps
       .slice(0, lapNumber)
       .some((lap) => lap.safetyCarOnTrack),

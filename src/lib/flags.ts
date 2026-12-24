@@ -21,9 +21,10 @@ export function openF1HistoryEnabled(): boolean {
 }
 
 /**
- * V3 — real live OpenF1 feed. Paid tier, off by default. The replay pipeline
- * is independent of this flag and remains available in development.
+ * Official F1 live timing (free, no account, but undocumented). Off by
+ * default. The replay pipeline is independent of this flag and remains
+ * available in development.
  */
-export function openF1LiveEnabled(): boolean {
-  return process.env.OPENF1_LIVE_ENABLED === "1";
+export function f1LiveEnabled(): boolean {
+  return process.env.F1_LIVE_ENABLED === "1";
 }

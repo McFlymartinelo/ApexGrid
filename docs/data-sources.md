@@ -11,7 +11,7 @@ ApexGrid sépare strictement deux usages :
 |---|---|---|---|
 | Résultats, calendrier, classements | Jolpica (Ergast) | Gratuit | `src/lib/jolpica` |
 | Météo, relais, arrêts, grille, drapeaux, dépassements | OpenF1 historique | Gratuit (2023+) | `src/lib/openf1`, `src/lib/race-intelligence` |
-| Direct réel (écarts, carte, classement en course) | OpenF1 Sponsor | 9,90 €/mois | Désactivé par défaut |
+| Direct réel (positions, écarts, pneus, tours) | Chronométrage officiel F1 | Gratuit, sans compte | `src/lib/live/f1`, désactivé par défaut |
 
 Le direct réel n'est **pas** utilisé. Le pipeline de rejeu
 (`LIVE_REPLAY_FIXTURE`) alimente les mêmes composants en développement.
@@ -40,6 +40,22 @@ d'un circuit (météo, pneus, dépassements, arrêts).
 | `/{season}/{round}/pitstops.json` | `PIT` (fallback) | `PitStopTable` ou `RaceTable`. |
 | `circuits/{id}/results/1.json` | Briefing | 3 derniers vainqueurs + dates. |
 
+### Direct F1 (`livetiming.formula1.com`)
+
+- Une connexion WebSocket (SignalR Core, JSON) par séance, ouverte par le
+  worker : jamais par le navigateur. Aucun identifiant n'est envoyé.
+- Le flux envoie un état complet, puis des mises à jour partielles fusionnées
+  dans `src/lib/live/f1/state.ts`. Publication toutes les 5 s.
+- `SessionInfo.Key` est identique au `session_key` d'OpenF1.
+- Les pilotes sont reconnus par leur code (`NOR`), pas par leur numéro.
+- Certains abandons ne portent que `Stopped`, sans `Retired`.
+- `Position.z` et `CarData.z` (carte, télémétrie) sont absents sans compte.
+- Flux **non documenté** : il peut changer ou fermer sans préavis. Dans ce cas
+  la séance suit son cours habituel et Jolpica donne le résultat.
+- Vérifié le 24 décembre 2026 sur l'état final du GP d'Abou Dabi ; **reste à
+  valider pendant une vraie séance**. Conditions d'utilisation de la F1 non
+  vérifiées : à lire avant toute ouverture au public.
+
 ### OpenF1
 
 | Endpoint | Bloc | Remarque |
@@ -51,7 +67,7 @@ d'un circuit (météo, pneus, dépassements, arrêts).
 | `/starting_grid?session_key=` | `GRID` | Peut renvoyer 404 : repli sur les qualifications Jolpica. |
 | `/race_control?session_key=` | `RACE_CONTROL` | SC réel vs VSC vs drapeau rouge. |
 | `/overtakes?session_key=` | `OVERTAKES` | Comptage indicatif (inclut les changements aux stands). |
-| `/intervals`, `/location`, `/championship_*` | live/replay | Uniquement replay ou `OPENF1_LIVE_ENABLED=1`. |
+| `/intervals`, `/location`, `/championship_*` | live/replay | Non utilisés : le direct passe par le flux F1. |
 
 ## Quotas et bonnes pratiques
 
@@ -87,11 +103,14 @@ npm run demo:live-replay -- --cleanup
 | Variable | Défaut | Effet |
 |---|---|---|
 | `OPENF1_HISTORY_ENABLED` | `1` | `0` désactive tous les appels OpenF1 (les blocs restent masqués). |
-| `OPENF1_LIVE_ENABLED` | `0` | Réservé au direct payant ; le rejeu fonctionne sans. |
+| `F1_LIVE_ENABLED` | `0` | `1` = le worker suit la course ou le sprint en cours ; le rejeu fonctionne sans. |
 
 ## Limites connues
 
-- Le direct réel nécessite l'abonnement OpenF1 Sponsor.
+- Le direct réel ne donne pas la position des voitures : la carte n'apparaît
+  qu'en rejeu.
+- Le statut « en direct » s'arrête 10 min après la fin prévue de la séance (2 h
+  pour une course), même si une course interrompue dure plus longtemps.
 - `starting_grid` est absent pour certaines séances : repli sur les
   qualifications Jolpica (les pénalités de grille ne sont pas appliquées).
 - `overtakes` compte aussi les changements de position aux stands.

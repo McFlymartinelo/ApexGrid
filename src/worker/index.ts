@@ -1,6 +1,7 @@
 import cron, { type ScheduledTask } from "node-cron";
 
 import { closeDb } from "@/lib/db";
+import { f1LiveEnabled } from "@/lib/flags";
 import {
   closeAdvisoryLockClient,
   withAdvisoryLock,
@@ -8,6 +9,7 @@ import {
 import { runCircuitInsightsJob } from "@/lib/jobs/insights";
 import { runCircuitBriefingJob } from "@/lib/jobs/briefing";
 import { runSessionEnrichmentJob } from "@/lib/jobs/enrichment";
+import { runF1LiveJob } from "@/lib/jobs/f1-live";
 import { runLiveJob } from "@/lib/jobs/live";
 import { runLockJob } from "@/lib/jobs/lock";
 import { purgeExpiredAuthData } from "@/lib/jobs/purge";
@@ -27,6 +29,7 @@ const LOCKS = {
   practice: 1007,
   enrichment: 1008,
   briefing: 1009,
+  f1Live: 1010,
 } as const;
 
 async function calendarTask(): Promise<void> {
@@ -126,6 +129,31 @@ async function liveTask(): Promise<void> {
   });
 }
 
+const f1LiveAbort = new AbortController();
+let f1LiveRunning: Promise<void> | null = null;
+
+/** Lasts as long as the race: the next minutes must not start it again. */
+function f1LiveTask(): void {
+  if (!f1LiveEnabled() || f1LiveRunning || f1LiveAbort.signal.aborted) return;
+  f1LiveRunning = withAdvisoryLock(LOCKS.f1Live, "F1 live", async () => {
+    const result = await runF1LiveJob(f1LiveAbort.signal);
+    if (!result) return;
+    console.info(`[worker] F1 live ${result.sessionId}: ${result.outcome}.`);
+  })
+    .then(
+      () => undefined,
+      (error: unknown) => {
+        console.error(
+          "[worker] F1 live failed:",
+          error instanceof Error ? error.message : "unknown error",
+        );
+      },
+    )
+    .finally(() => {
+      f1LiveRunning = null;
+    });
+}
+
 async function practiceTask(): Promise<void> {
   await withAdvisoryLock(LOCKS.practice, "practice results", async () => {
     const result = await runPracticeJob();
@@ -181,6 +209,7 @@ const tasks: ScheduledTask[] = [
   cron.schedule("*/15 * * * *", remindersTask, { timezone: "UTC" }),
   cron.schedule("0 4 * * 1", insightsTask, { timezone: "UTC" }),
   cron.schedule("*/15 * * * *", liveTask, { timezone: "UTC" }),
+  cron.schedule("* * * * *", f1LiveTask, { timezone: "UTC" }),
   cron.schedule("*/30 * * * *", practiceTask, { timezone: "UTC" }),
   cron.schedule("*/20 * * * *", enrichmentTask, { timezone: "UTC" }),
   cron.schedule("0 5 * * *", briefingTask, { timezone: "UTC" }),
@@ -188,6 +217,9 @@ const tasks: ScheduledTask[] = [
 
 console.info(
   "[worker] started — calendar daily 03:00 UTC, lock every minute, results/reminders/live replay every 15 min, practice results every 30 min, race-intel enrichment every 20 min, circuit insights weekly (Monday 04:00 UTC), briefing daily 05:00 UTC.",
+);
+console.info(
+  `[worker] F1 live timing ${f1LiveEnabled() ? "enabled, checked every minute" : "disabled (F1_LIVE_ENABLED)"}.`,
 );
 
 // Catch up on a fresh install (calendar), on sessions that may have locked
@@ -198,6 +230,7 @@ setTimeout(() => {
   void practiceTask();
   void enrichmentTask();
   void briefingTask();
+  f1LiveTask();
 }, 1500);
 
 let stopping = false;
@@ -207,6 +240,8 @@ async function shutdown(signal: string): Promise<void> {
   stopping = true;
   console.info(`[worker] ${signal} received, shutting down.`);
   for (const task of tasks) task.stop();
+  f1LiveAbort.abort();
+  await f1LiveRunning;
   await closeAdvisoryLockClient();
   await closeDb();
   process.exit(0);

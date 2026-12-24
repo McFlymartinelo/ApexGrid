@@ -11,6 +11,7 @@ describe("live pipeline guard", () => {
   const files = [
     "src/lib/live/service.ts",
     "src/lib/live/provisional.ts",
+    "src/lib/live/f1/runner.ts",
   ];
 
   it.each(files)("%s never writes session_scores", (file) => {

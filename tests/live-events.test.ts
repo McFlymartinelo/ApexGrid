@@ -41,6 +41,8 @@ function snapshot(
     version: 1,
     capturedAtUtc: null,
     safetyCarDeployed: false,
+    currentLap: null,
+    totalLaps: null,
     members: [],
     drivers: [
       driver(1, 1),

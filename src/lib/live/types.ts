@@ -16,8 +16,8 @@ export const liveDriverStateSchema = z.object({
   bestLapSec: z.number().positive().nullable(),
   retired: z.boolean(),
   /**
-   * V3 — optional live enrichment. Replay fixtures provide them; a real feed
-   * fills them from `/intervals`, `/stints` and `/location`.
+   * V3 — optional live enrichment. Replay fixtures provide them; the F1
+   * feed fills them all except `trackProgress`.
    */
   gapToLeader: z.string().nullish(),
   interval: z.string().nullish(),
@@ -35,6 +35,9 @@ export const liveStatePayloadSchema = z.object({
   openf1SessionKey: z.number().int().nullable(),
   drivers: z.array(liveDriverStateSchema),
   safetyCarDeployed: z.boolean().nullable(),
+  /** Absent from the states stored before the lap counter existed. */
+  currentLap: z.number().int().positive().nullish(),
+  totalLaps: z.number().int().positive().nullish(),
 });
 
 export type LiveDriverState = z.infer<typeof liveDriverStateSchema>;
