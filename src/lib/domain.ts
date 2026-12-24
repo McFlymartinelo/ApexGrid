@@ -3,10 +3,11 @@
  * The rules themselves (scoring, classification, odds) land in Phase 2.
  */
 
+/** In weekend order; without a sprint: qualifying, then race. */
 export const SESSION_TYPES = [
   "SPRINT_QUALIFYING",
-  "QUALIFYING",
   "SPRINT",
+  "QUALIFYING",
   "RACE",
 ] as const;
 export type SessionType = (typeof SESSION_TYPES)[number];

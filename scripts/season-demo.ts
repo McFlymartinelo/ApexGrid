@@ -283,13 +283,13 @@ async function createDemoSeason(): Promise<void> {
         lockAtUtc: new Date(base.getTime() - 3 * HOUR_MS),
       },
       {
-        type: "QUALIFYING",
+        type: "SPRINT",
         startsAtUtc: base,
         endsAtUtc: new Date(base.getTime() + HOUR_MS),
         lockAtUtc: base,
       },
       {
-        type: "SPRINT",
+        type: "QUALIFYING",
         startsAtUtc: new Date(base.getTime() + 2 * HOUR_MS),
         endsAtUtc: new Date(base.getTime() + 3 * HOUR_MS),
         lockAtUtc: new Date(base.getTime() + 2 * HOUR_MS),

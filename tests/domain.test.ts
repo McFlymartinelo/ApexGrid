@@ -15,8 +15,8 @@ describe("session × bet matrix (§2.2)", () => {
   it("exposes the four session types", () => {
     expect(SESSION_TYPES).toEqual([
       "SPRINT_QUALIFYING",
-      "QUALIFYING",
       "SPRINT",
+      "QUALIFYING",
       "RACE",
     ]);
   });
