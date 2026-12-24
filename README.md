@@ -110,7 +110,9 @@ npm run db:enrich -- --season 2026 --round 23 --limit 1
 npm run db:enrich -- --briefing
 ```
 
-Le direct réel reste désactivé par défaut (`OPENF1_LIVE_ENABLED=0`). Le mode
+Le direct réel vient du chronométrage officiel de la F1 (gratuit, sans compte).
+Il reste désactivé par défaut : mettre `F1_LIVE_ENABLED=1` et redémarrer le
+worker, qui suit alors chaque course et chaque sprint en continu. Le mode
 rejeu (`npm run demo:live-replay`) alimente les mêmes écrans (écarts, pneus,
 carte) sans abonnement. Détails : `docs/data-sources.md`.
 

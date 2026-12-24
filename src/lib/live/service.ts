@@ -368,11 +368,13 @@ async function scoreAndRank(input: {
 
 /**
  * Ingests one normalised snapshot. Incomplete or unmapped states never
- * overwrite the last valid scoring state.
+ * overwrite the last valid scoring state. `rescore: false` keeps the stored
+ * points and ranks, for an update that cannot change them (gaps, tyres, laps).
  */
 export async function ingestLiveSnapshot(input: {
   sessionId: string;
   snapshot: LiveSnapshot;
+  rescore?: boolean;
 }): Promise<LiveIngestResult> {
   const session = await loadLiveSession(input.sessionId);
   if (!session) {
@@ -435,6 +437,8 @@ export async function ingestLiveSnapshot(input: {
     openf1SessionKey: session.openf1SessionKey,
     drivers: input.snapshot.drivers,
     safetyCarDeployed: input.snapshot.safetyCarDeployed,
+    currentLap: input.snapshot.currentLap ?? null,
+    totalLaps: input.snapshot.totalLaps ?? null,
   };
 
   const parsed = liveStatePayloadSchema.safeParse(state);
@@ -515,12 +519,15 @@ export async function ingestLiveSnapshot(input: {
   }
 
   const version = await upsertLiveState(session.id, state, "OK");
-  const scored = await scoreAndRank({
-    session,
-    state,
-    official: provisional.result,
-    externalById,
-  });
+  const scored =
+    input.rescore === false
+      ? { scored: 0, leagues: 0 }
+      : await scoreAndRank({
+          session,
+          state,
+          official: provisional.result,
+          externalById,
+        });
   await notifyLiveUpdate({
     sessionId: session.id,
     version: version.getTime(),

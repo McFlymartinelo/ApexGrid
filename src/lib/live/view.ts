@@ -66,6 +66,9 @@ export type LiveLeaderboardSnapshot = {
   version: number;
   capturedAtUtc: string | null;
   safetyCarDeployed: boolean | null;
+  /** Lap being raced by the leader, null when the source does not give it. */
+  currentLap: number | null;
+  totalLaps: number | null;
   members: LiveMemberView[];
   drivers: LiveDriverView[];
 };
@@ -340,6 +343,8 @@ export async function getLiveLeaderboardView(input: {
       version: stateRow.updatedAt.getTime(),
       capturedAtUtc: state.capturedAtUtc,
       safetyCarDeployed: state.safetyCarDeployed,
+      currentLap: state.currentLap ?? null,
+      totalLaps: state.totalLaps ?? null,
       members,
       drivers: driversView,
     },

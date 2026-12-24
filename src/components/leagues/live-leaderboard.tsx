@@ -267,6 +267,14 @@ export function LiveLeaderboard({
             <span className="text-sm font-extrabold text-textMain">
               {sessionLabel}
             </span>
+            {snapshot.currentLap !== null && (
+              <span className="rounded-full border border-borderSubtle bg-bgMain px-2.5 py-1 font-mono text-[11px] font-extrabold tabular-nums text-textMain">
+                Tour {snapshot.currentLap}
+                {snapshot.totalLaps !== null && (
+                  <span className="text-textMuted">/{snapshot.totalLaps}</span>
+                )}
+              </span>
+            )}
             <span className="font-mono text-[11px] text-textMuted">
               estimation non officielle
             </span>
@@ -382,7 +390,7 @@ export function LiveLeaderboard({
               </span>
             </div>
             <ul className="mt-2 space-y-1">
-              {activeDrivers.slice(0, 10).map((driver) => (
+              {activeDrivers.map((driver) => (
                 <li
                   key={driver.driverNumber}
                   className="flex items-center gap-2 text-[11px]"

@@ -139,6 +139,9 @@ réponse. Trois options :
 > Aucun abonnement Sponsor, aucun appel live. C1 → C4 sont livrés avec
 > `LIVE_REPLAY_FIXTURE` ; l'ingestion réelle reste désactivée par défaut.
 
+> **Mise à jour (24 décembre 2026) :** le direct réel utilise le flux officiel
+> gratuit de la F1 à la place d'OpenF1. Voir `docs/data-sources.md`.
+
 1. **Continuer avec un abonnement Sponsor** (9,90 €/mois) : tu fournis les
    identifiants OpenF1, j'implémente C1 → C4 et je valide l'ingestion réelle
    (REST ou MQTT/WS selon ton choix).
