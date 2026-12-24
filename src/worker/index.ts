@@ -174,9 +174,9 @@ async function remindersTask(): Promise<void> {
       console.warn("[worker] reminders skipped: VAPID keys are not configured.");
       return;
     }
-    if (result.sent > 0) {
+    if (result.morning + result.starts + result.scores > 0) {
       console.info(
-        `[worker] reminders: ${result.sent} push(es) for ${result.sessions} session(s).`,
+        `[worker] reminders: ${result.morning} morning, ${result.starts} start, ${result.scores} score push(es).`,
       );
     }
   });
@@ -206,17 +206,18 @@ const tasks: ScheduledTask[] = [
   cron.schedule("0 3 * * *", calendarTask, { timezone: "UTC" }),
   cron.schedule("* * * * *", lockTask, { timezone: "UTC" }),
   cron.schedule("*/15 * * * *", resultsTask, { timezone: "UTC" }),
-  cron.schedule("*/15 * * * *", remindersTask, { timezone: "UTC" }),
+  cron.schedule("*/5 * * * *", remindersTask, { timezone: "UTC" }),
   cron.schedule("0 4 * * 1", insightsTask, { timezone: "UTC" }),
   cron.schedule("*/15 * * * *", liveTask, { timezone: "UTC" }),
   cron.schedule("* * * * *", f1LiveTask, { timezone: "UTC" }),
-  cron.schedule("*/30 * * * *", practiceTask, { timezone: "UTC" }),
+  // Just before the results job, which scores sprint qualifying from it.
+  cron.schedule("10-59/15 * * * *", practiceTask, { timezone: "UTC" }),
   cron.schedule("*/20 * * * *", enrichmentTask, { timezone: "UTC" }),
   cron.schedule("0 5 * * *", briefingTask, { timezone: "UTC" }),
 ];
 
 console.info(
-  "[worker] started — calendar daily 03:00 UTC, lock every minute, results/reminders/live replay every 15 min, practice results every 30 min, race-intel enrichment every 20 min, circuit insights weekly (Monday 04:00 UTC), briefing daily 05:00 UTC.",
+  "[worker] started — calendar daily 03:00 UTC, lock every minute, results/live replay every 15 min, reminders every 5 min, practice results every 15 min, race-intel enrichment every 20 min, circuit insights weekly (Monday 04:00 UTC), briefing daily 05:00 UTC.",
 );
 console.info(
   `[worker] F1 live timing ${f1LiveEnabled() ? "enabled, checked every minute" : "disabled (F1_LIVE_ENABLED)"}.`,

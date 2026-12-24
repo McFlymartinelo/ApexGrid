@@ -31,6 +31,7 @@ const bytea = customType<{ data: Buffer; driverData: Buffer }>({
 /* -------------------------------------------------------------------------- */
 
 export const sessionTypeEnum = pgEnum("session_type", [
+  "SPRINT_QUALIFYING",
   "QUALIFYING",
   "SPRINT",
   "RACE",
@@ -46,7 +47,11 @@ export const sessionStatusEnum = pgEnum("session_status", [
 
 export const scoreStatusEnum = pgEnum("score_status", ["PROVISIONAL", "FINAL"]);
 
-export const resultSourceEnum = pgEnum("result_source", ["JOLPICA", "MANUAL"]);
+export const resultSourceEnum = pgEnum("result_source", [
+  "JOLPICA",
+  "MANUAL",
+  "OPENF1",
+]);
 
 /* -------------------------------------------------------------------------- */
 /* V1.5 enums                                                                  */
@@ -1310,9 +1315,9 @@ export const scoreAdjustments = pgTable(
 );
 
 /**
- * V1.5 §2.4 — deduplicates push notifications (e.g. one `SCORE_CHANGE` per
- * player and per results hash). Also covers reminders if `reminder_log` is
- * migrated later.
+ * V1.5 §2.4 — deduplicates push notifications: `SCORE_CHANGE` per results
+ * hash, `MORNING_PICKS` per season and day, `SESSION_START` per session start,
+ * `SCORE_READY` per session.
  */
 export const notificationLog = pgTable(
   "notification_log",
@@ -1353,7 +1358,7 @@ export const pushSubscriptions = pgTable(
   ],
 );
 
-/** Guarantees one reminder per user and session. */
+/** No longer written: reminders are deduplicated by `notification_log`. */
 export const reminderLog = pgTable(
   "reminder_log",
   {

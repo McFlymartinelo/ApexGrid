@@ -109,7 +109,7 @@ export function parseJolpicaUtc(
   return Number.isNaN(parsed.getTime()) ? null : parsed;
 }
 
-/** Calendar → GP + sessions, with the documented lock rules (§2.2). */
+/** Calendar → GP + sessions, each grid locking when its own session starts. */
 export function normalizeCalendar(
   races: readonly CalendarRaceJson[],
   season: number,
@@ -135,7 +135,7 @@ export function normalizeCalendar(
       : null;
     if (!qualifyingStart) {
       warnings.push(
-        `Missing qualifying time for ${race.raceName} (race lock falls back to the start).`,
+        `Missing qualifying time for ${race.raceName} (the race pole bet stays open until the start).`,
       );
     }
 
@@ -150,6 +150,10 @@ export function normalizeCalendar(
       });
     }
 
+    // Practices first, then sprint qualifying.
+    const extraSessions: CalendarExtraSession[] = [];
+    let sprintQualifying: CalendarExtraSession | null = null;
+
     if (race.Sprint) {
       const sprintStart = parseJolpicaUtc(race.Sprint.date, race.Sprint.time);
       if (!sprintStart) {
@@ -159,21 +163,29 @@ export function normalizeCalendar(
         const shootoutStart = shootout
           ? parseJolpicaUtc(shootout.date, shootout.time)
           : null;
-        if (!shootoutStart) {
+        if (shootoutStart) {
+          const timing = {
+            type: "SPRINT_QUALIFYING",
+            startsAtUtc: shootoutStart,
+            endsAtUtc: addHours(shootoutStart, 1),
+          } as const;
+          sessions.push({ ...timing, lockAtUtc: shootoutStart });
+          // Also kept here: this entry receives the OpenF1 lap times.
+          sprintQualifying = timing;
+        } else {
           warnings.push(
-            `Missing shootout time for ${race.raceName}; sprint lock falls back to the sprint start.`,
+            `Missing shootout time for ${race.raceName}; no sprint qualifying grid.`,
           );
         }
         sessions.push({
           type: "SPRINT",
           startsAtUtc: sprintStart,
           endsAtUtc: addHours(sprintStart, 1),
-          lockAtUtc: shootoutStart ?? sprintStart,
+          lockAtUtc: sprintStart,
         });
       }
     }
 
-    const extraSessions: CalendarExtraSession[] = [];
     const practiceFeeds = [
       ["FP1", race.FirstPractice],
       ["FP2", race.SecondPractice],
@@ -190,25 +202,13 @@ export function normalizeCalendar(
       });
     }
 
-    // The shootout is a real weekend session even though predictions open on
-    // the sprint itself (§2.2).
-    const shootoutFeed = race.SprintShootout ?? race.SprintQualifying;
-    if (race.Sprint && shootoutFeed) {
-      const startsAtUtc = parseJolpicaUtc(shootoutFeed.date, shootoutFeed.time);
-      if (startsAtUtc) {
-        extraSessions.push({
-          type: "SPRINT_QUALIFYING",
-          startsAtUtc,
-          endsAtUtc: addHours(startsAtUtc, 1),
-        });
-      }
-    }
+    if (sprintQualifying) extraSessions.push(sprintQualifying);
 
     sessions.push({
       type: "RACE",
       startsAtUtc: raceStart,
       endsAtUtc: addHours(raceStart, 2),
-      lockAtUtc: qualifyingStart ?? raceStart,
+      lockAtUtc: raceStart,
     });
 
     const circuit = race.Circuit;
@@ -411,7 +411,8 @@ export function normalizeSprint(race: SprintRaceJson): NormalizedFeedResult {
         lapsCompleted: parseLaps(entry.laps),
       })),
     ),
-    // The shootout result is not exposed by Jolpica; the admin enters it.
+    // The shootout result is not exposed by Jolpica: the pole comes from the
+    // sprint qualifying session, or from the admin.
     poleDriverExternalId: null,
     fastestLapDataAvailable: false,
   };

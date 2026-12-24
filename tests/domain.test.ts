@@ -12,11 +12,17 @@ import {
 } from "@/lib/domain";
 
 describe("session × bet matrix (§2.2)", () => {
-  it("exposes the three session types", () => {
-    expect(SESSION_TYPES).toEqual(["QUALIFYING", "SPRINT", "RACE"]);
+  it("exposes the four session types", () => {
+    expect(SESSION_TYPES).toEqual([
+      "SPRINT_QUALIFYING",
+      "QUALIFYING",
+      "SPRINT",
+      "RACE",
+    ]);
   });
 
-  it("only offers the top 3 during qualifying", () => {
+  it("only offers the top 3 during both qualifyings", () => {
+    expect(SESSION_BETS.SPRINT_QUALIFYING).toEqual(["p1", "p2", "p3"]);
     expect(SESSION_BETS.QUALIFYING).toEqual(["p1", "p2", "p3"]);
     expect(isBetAvailable("QUALIFYING", "pole")).toBe(false);
     expect(isBetAvailable("QUALIFYING", "dnf")).toBe(false);

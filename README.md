@@ -155,6 +155,7 @@ Variables indispensables dans `.env` :
 | `BREVO_API_KEY` | envoi réel des codes OTP |
 | `ADMIN_EMAILS` | liste séparée par virgules des admins |
 | `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` / `VAPID_SUBJECT` | Web Push |
+| `NOTIFICATIONS_TIMEZONE` | fuseau du rappel de 9 h et des heures affichées dans les notifications (défaut `Europe/Paris`) |
 | `SEASON_YEAR` | saison synchronisée et seedée |
 
 ```bash
@@ -197,7 +198,7 @@ Compter ≈ 40 s par Grand Prix (limite OpenF1 de 3 req/s). Redispatcher
 ### Tester toute l'app avec un GP complet (local)
 
 `demo:gp` joue un Grand Prix fictif de bout en bout sur la base locale, avec
-les vrais services de l'app : essais, Sprint, qualifications, échange tardif,
+les vrais services de l'app : essais, Sprint, qualifications,
 course en direct (58 tours, Safety Car, abandons), résultat provisoire, pénalité
 après course et scores définitifs. Sept bots remplissent une ligue `GP de test`
 que tous les comptes de la base locale rejoignent.
@@ -225,6 +226,7 @@ ensuite une séance, quand tout le monde est prêt :
 
 ```bash
 docker compose exec app node dist/weekend-demo.cjs               # créer / réinitialiser
+docker compose exec app node dist/weekend-demo.cjs --sprint-qualifying  # Qualifications sprint (2 min) + résultat
 docker compose exec app node dist/weekend-demo.cjs --qualifying  # Qualifications (2 min) + résultat
 docker compose exec app node dist/weekend-demo.cjs --sprint      # Sprint en direct (5 min) + résultat
 docker compose exec app node dist/weekend-demo.cjs --race        # Course en direct (10 min) + résultat
@@ -238,12 +240,10 @@ docker compose exec app node dist/weekend-demo.cjs --cleanup     # supprimer le 
   `/leagues?segment=live`.
 - Chaque séance se verrouille à son propre départ et les suivantes restent
   ouvertes. La commande donne le départ ; sans elle, le verrouillage tombe
-  24 h (Qualifications), 28 h (Sprint) et 48 h (Course) après la création. Le
-  résultat n'est jamais automatique.
-- Sur le vrai calendrier, la Course se verrouille au début des Qualifications.
-  Ici elle reste ouverte jusqu'au départ : l'échange tardif ne s'ouvre donc pas.
-- Les qualifications sprint ne se pronostiquent pas : leur classement s'affiche
-  au départ du Sprint.
+  20 h (Qualifications sprint), 24 h (Qualifications), 28 h (Sprint) et 48 h
+  (Course) après la création. Le résultat n'est jamais automatique.
+- C'est la règle du vrai calendrier. L'échange tardif ne s'ouvre donc plus : le
+  podium reste modifiable jusqu'au départ.
 - `--minutes=N` change la durée de la séance. Si `--sprint` ou `--race` est
   coupée, la relancer reprend au tour suivant.
 - Les résultats sont tirés au sort à partir de l'identifiant du GP : ils
@@ -433,6 +433,17 @@ Podium ≤ pole ≤ meilleur tour pour chaque rang ; la cote DNF décroît quand
 pilote est plus fiable. L'admin pourra surcharger chaque valeur avant
 publication.
 
+**Règle de fermeture** : chaque grille se ferme au départ de sa propre séance.
+Seul le pari pole est gelé plus tôt, au début de la séance qui le décide
+(`src/lib/pole-lock.ts`) : qualifications pour la course, qualifications sprint
+pour le sprint. Sans cela, la réponse serait connue avant la fermeture.
+
+**Qualifications sprint** : chaque week-end sprint a quatre grilles. Celle-ci
+demande un top 3, comme les qualifications. Jolpica ne publie pas ce résultat :
+il vient d'OpenF1 (`src/lib/results/sprint-qualifying.ts`), donne aussi la pole
+du sprint, et reste corrigeable dans l'admin. Il est relu le lendemain pour
+prendre en compte une décision des commissaires.
+
 **Verrouillage** : `getEffectiveStatus` promeut une séance `OPEN` en `LOCKED`
 dès `now >= lock_at_utc`, même si le worker est en retard. `checkPredictionWrite`
 refuse toute écriture à l'instant exact du verrouillage et pour tout statut
@@ -484,7 +495,7 @@ Le week-end affiché est le prochain Grand Prix dont la course n'est pas
 terminée, sinon la dernière manche de la saison active.
 
 - **Statut par séance** : chaque séance a son propre statut effectif, calculé
-  avec `getEffectiveStatus` ; les pastilles Qualifs / Sprint / Course et le
+  avec `getEffectiveStatus` ; les pastilles Q. Sprint / Qualifs / Sprint / Course et le
   compte à rebours lisent la séance sélectionnée.
 - **Heures locales** : les instants UTC sont convertis dans le fuseau du
   navigateur par un composant client, sans divergence d'hydratation.
@@ -557,7 +568,7 @@ circuits (absents de Jolpica) et les couleurs d'écuries viennent de
 | Calendrier + purge | quotidien 03:00 UTC | GP, séances, pilotes, OTP/rate limits expirés |
 | Verrouillage | chaque minute | `OPEN` → `LOCKED` dès `lock_at_utc` |
 | Résultats & scores | toutes les 15 min | Jolpica, hash, recalcul, FINAL |
-| Rappels push | toutes les 15 min | séances verrouillées dans 30–60 min |
+| Notifications push | toutes les 5 min | pronos du matin, 1 h avant chaque départ, score disponible |
 
 Chaque job prend un verrou consultatif PostgreSQL (`pg_try_advisory_lock`)
 sur une connexion dédiée : un second worker ou un chevauchement ne rejoue pas
@@ -597,11 +608,18 @@ stable ; l'admin peut aussi forcer `FINAL`.
 - **Service worker** `public/sw.js` : gère aussi le cache PWA et le repli hors
   ligne depuis la Phase 7. Le clic de notification ouvre la grille de la
   séance concernée avec le contexte `gp` + type.
-- **Rappels** : uniquement pour une séance `OPEN` dont le verrouillage tombe
-  dans 30 à 60 minutes, pour les membres de ligue de la saison qui n'ont pas
-  encore de grille et n'ont jamais reçu ce rappel. Un `ON CONFLICT DO NOTHING`
-  sur `reminder_log` garantit l'unicité ; les abonnements morts (404/410) sont
-  supprimés.
+- **Notifications du week-end**, une seule fois par joueur (`notification_log`) :
+  - **9 h** (`NOTIFICATIONS_TIMEZONE`) : membres de ligue à qui il manque une
+    grille `OPEN` ou une pole qui se ferme d'ici le lendemain matin. Des
+    qualifications à 6 h sont donc annoncées la veille ;
+  - **1 h avant** les qualifications, les qualifications sprint, le sprint et la
+    course : tous les membres, avec la grille ou la pole manquante qui se ferme
+    à ce départ ;
+  - **score disponible** : joueurs dont le score officiel vient d'être calculé,
+    pour une séance terminée depuis moins de 48 h.
+
+  Un envoi échoué est retenté au passage suivant ; les abonnements morts
+  (404/410) sont supprimés.
 - **iOS** : l'interface explique d'installer la PWA sur l'écran d'accueil
   (iOS 16.4+) avant d'activer les notifications.
 - **Sans clés VAPID** : le worker saute les rappels et l'interface l'indique.

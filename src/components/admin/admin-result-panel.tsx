@@ -21,7 +21,7 @@ import {
 } from "@/app/(app)/admin/actions";
 import { Toast, type ToastMessage } from "@/components/ui/toast";
 import type { AdminResultView } from "@/lib/admin-types";
-import type { SessionType } from "@/lib/domain";
+import { isQualifyingSession, type SessionType } from "@/lib/domain";
 import type { WeekendDriver } from "@/lib/weekend-types";
 
 type Busy =
@@ -126,9 +126,9 @@ export function AdminResultPanel({
   const podium = [p1, p2, p3];
   const distinctPodium =
     p1 !== "" && p2 !== "" && p3 !== "" && new Set(podium).size === 3;
-  const supportsPole = sessionType !== "QUALIFYING";
+  const supportsPole = !isQualifyingSession(sessionType);
   const supportsFastestLap = sessionType === "RACE";
-  const supportsDnf = sessionType !== "QUALIFYING";
+  const supportsDnf = !isQualifyingSession(sessionType);
 
   function toggleDnf(driverId: string) {
     if (podium.includes(driverId) || driverId === fastestLap) return;

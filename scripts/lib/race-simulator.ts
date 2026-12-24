@@ -1,5 +1,4 @@
 import type { NormalizedResultRow } from "../../src/lib/classification";
-import type { SessionType } from "../../src/lib/domain";
 import type { LiveSnapshot } from "../../src/lib/live/replay";
 import type {
   GridRow,
@@ -437,9 +436,10 @@ export function toRacePayload(
 
 export function toQualifyingPayload(
   order: readonly TimedDriver[],
+  sessionType: "QUALIFYING" | "SPRINT_QUALIFYING" = "QUALIFYING",
 ): StoredResultPayload {
   return {
-    sessionType: "QUALIFYING" satisfies SessionType,
+    sessionType,
     rows: order.map((entry, index) => ({
       driverExternalId: entry.driver.externalId,
       position: index + 1,
@@ -506,6 +506,7 @@ export type WeekendSimulation<T extends SimDriver = SimDriver> = {
   sprint: RaceSimulation;
   race: RaceSimulation;
   payloads: {
+    SPRINT_QUALIFYING: StoredResultPayload;
     QUALIFYING: StoredResultPayload;
     SPRINT: StoredResultPayload;
     /** Provisional race result, before the penalty. */
@@ -564,6 +565,10 @@ export function simulateWeekend<T extends SimDriver>(
     sprint,
     race,
     payloads: {
+      SPRINT_QUALIFYING: toQualifyingPayload(
+        sprintQualifying,
+        "SPRINT_QUALIFYING",
+      ),
       QUALIFYING: toQualifyingPayload(qualifying),
       SPRINT: toRacePayload(sprint, sprintQualifying[0]!.driver.externalId),
       RACE: racePayload,

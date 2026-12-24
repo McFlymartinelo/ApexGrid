@@ -100,8 +100,8 @@ export default async function LeaguesPage({ searchParams }: PageProps) {
           </h2>
           <p className="mt-1 max-w-lg text-[11px] leading-relaxed text-textMuted">
             Crée une ligue privée ou rejoins tes amis avec un code à 8
-            caractères. Les grilles des membres sont masquées avant le
-            verrouillage.
+            caractères. Les grilles des membres sont masquées
+            jusqu&apos;au départ de chaque séance.
           </p>
           <div className="mt-4">
             <LeagueActions />
@@ -302,9 +302,7 @@ export default async function LeaguesPage({ searchParams }: PageProps) {
                 </h2>
                 <p className="mt-0.5 text-[11px] leading-relaxed text-textMuted">
                   {new Date(selectedSession.revealAtUtc).getTime() > Date.now()
-                    ? selectedSession.type === "RACE"
-                      ? "Les grilles des autres seront visibles 5 minutes avant le départ."
-                      : "Les grilles des autres seront visibles à la fermeture des pronostics."
+                    ? "Les grilles des autres seront visibles au départ de la séance."
                     : "Toutes les grilles et les jokers sont visibles."}
                 </p>
               </div>

@@ -602,8 +602,8 @@ function PwaInstallGuide({ onBack }: { onBack: () => void }) {
               3. Activer les rappels
             </span>
             <span className="mt-0.5 block text-[11px] leading-relaxed text-textMuted">
-              une notification unique si ta grille n&apos;est pas validée avant
-              le verrouillage.
+              pour tes pronos, 1 h avant chaque départ et quand ton score est
+              disponible.
             </span>
           </div>
         </li>

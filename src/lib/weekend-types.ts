@@ -123,6 +123,8 @@ export type WeekendSessionView = {
   startsAtUtc: string;
   endsAtUtc: string;
   lockAtUtc: string;
+  /** Instant when the pole pick is frozen, null without a pole bet. */
+  poleLockAtUtc: string | null;
   /** V1.5 §1.3 — instant when other members may see the grid and jokers. */
   revealAtUtc: string;
   /** Effective status derived from the stored one and the clock. */

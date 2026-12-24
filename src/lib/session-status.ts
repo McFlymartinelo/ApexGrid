@@ -85,7 +85,8 @@ export function isPredictionWindowOpen(
  * V1.5 §1.3 — instant when grids, jokers and late swaps become visible to the
  * other league members:
  * - QUALIFYING and SPRINT: at lock time;
- * - RACE: 5 minutes before the start (late-swap window close).
+ * - RACE: 5 minutes before the start, never before the lock. Races now lock at
+ *   the start, so they are revealed at the start.
  */
 export function computeRevealAtUtc(input: {
   type: SessionType;

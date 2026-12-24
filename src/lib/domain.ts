@@ -3,8 +3,18 @@
  * The rules themselves (scoring, classification, odds) land in Phase 2.
  */
 
-export const SESSION_TYPES = ["QUALIFYING", "SPRINT", "RACE"] as const;
+export const SESSION_TYPES = [
+  "SPRINT_QUALIFYING",
+  "QUALIFYING",
+  "SPRINT",
+  "RACE",
+] as const;
 export type SessionType = (typeof SESSION_TYPES)[number];
+
+/** Timed sessions: a top 3 to predict, no pole, retirement or fastest lap. */
+export function isQualifyingSession(type: SessionType): boolean {
+  return type === "QUALIFYING" || type === "SPRINT_QUALIFYING";
+}
 
 export const SESSION_STATUSES = [
   "OPEN",
@@ -80,11 +90,12 @@ export const PADDOCK_CONSTANTS = {
 
 /**
  * §2.2 — Available bets per session type.
- * QUALIFYING: top 3 only.
+ * QUALIFYING and SPRINT_QUALIFYING: top 3 only.
  * SPRINT: top 10 + pole (shootout P1) + DNF, never fastest lap.
  * RACE: top 10 + every fact bet.
  */
 export const SESSION_BETS: Record<SessionType, readonly BetKey[]> = {
+  SPRINT_QUALIFYING: ["p1", "p2", "p3"],
   QUALIFYING: ["p1", "p2", "p3"],
   SPRINT: [
     "p1",
@@ -119,7 +130,7 @@ export const SESSION_BETS: Record<SessionType, readonly BetKey[]> = {
 
 /** Number of ordered positions expected for each session type. */
 export function requiredPositionCount(sessionType: SessionType): number {
-  return sessionType === "QUALIFYING" ? 3 : 10;
+  return isQualifyingSession(sessionType) ? 3 : 10;
 }
 
 export function requiredPositionBets(
@@ -129,21 +140,23 @@ export function requiredPositionBets(
 }
 
 export const SESSION_LABELS: Record<SessionType, string> = {
+  SPRINT_QUALIFYING: "Qualifications sprint",
   QUALIFYING: "Qualifications",
   SPRINT: "Course Sprint",
   RACE: "Course Principale",
 };
 
 export const SESSION_SHORT_LABELS: Record<SessionType, string> = {
+  SPRINT_QUALIFYING: "Q. Sprint",
   QUALIFYING: "Qualifs",
   SPRINT: "Sprint",
   RACE: "Course",
 };
 
 /**
- * Sessions that are part of the weekend but never open for predictions:
- * free practices and the sprint shootout. They are displayed as read-only
- * information in the weekend schedule.
+ * Timed sessions whose OpenF1 classification is stored on the Grand Prix.
+ * Free practices are read-only information. Sprint qualifying is also a real
+ * session with its own grid: its entry here only carries the lap times.
  */
 export const EXTRA_SESSION_TYPES = [
   "FP1",
@@ -172,18 +185,23 @@ export const SESSION_RULES: Record<
   SessionType,
   { lockRule: string; resultReference: string; poleReference: string }
 > = {
+  SPRINT_QUALIFYING: {
+    lockRule: "Verrouillage au début des qualifications sprint",
+    resultReference: "Classement officiel des qualifications sprint",
+    poleReference: "P1 des qualifications sprint",
+  },
   QUALIFYING: {
     lockRule: "Verrouillage au début des qualifications",
     resultReference: "Classement officiel des qualifications",
     poleReference: "P1 des qualifications",
   },
   SPRINT: {
-    lockRule: "Verrouillage au début de la qualification sprint (shootout)",
+    lockRule: "Verrouillage au départ du sprint, pole au début des qualifications sprint",
     resultReference: "Classement de la course sprint",
     poleReference: "P1 des qualifications sprint",
   },
   RACE: {
-    lockRule: "Verrouillage au début des qualifications du week-end",
+    lockRule: "Verrouillage au départ de la course, pole au début des qualifications",
     resultReference: "Classement officiel de la course",
     poleReference: "P1 des qualifications",
   },

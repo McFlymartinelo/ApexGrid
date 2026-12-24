@@ -7,6 +7,7 @@ import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { createDrizzleRateLimiter } from "@/lib/auth/rate-limit";
 import { getDb } from "@/lib/db";
+import { isPoleLocked, poleLockAt } from "@/lib/pole-lock";
 import {
   driverOdds,
   drivers,
@@ -16,7 +17,7 @@ import {
   predictions,
   sessions,
 } from "@/lib/db/schema";
-import { PADDOCK_DNF_BUCKETS } from "@/lib/domain";
+import { PADDOCK_DNF_BUCKETS, isQualifyingSession } from "@/lib/domain";
 import {
   hasAnyPaddockPick,
   validatePaddockWrite,
@@ -102,7 +103,10 @@ export async function savePrediction(
         }
 
         const [grandPrix] = await tx
-          .select({ seasonId: grandsPrix.seasonId })
+          .select({
+            seasonId: grandsPrix.seasonId,
+            extraSessionsJson: grandsPrix.extraSessionsJson,
+          })
           .from(grandsPrix)
           .where(eq(grandsPrix.id, session.grandPrixId))
           .limit(1);
@@ -110,6 +114,16 @@ export async function savePrediction(
         if (!grandPrix) {
           return { ok: false, error: "SESSION_NOT_FOUND" };
         }
+
+        const weekendSessions = await tx
+          .select({ type: sessions.type, startsAtUtc: sessions.startsAtUtc })
+          .from(sessions)
+          .where(eq(sessions.grandPrixId, session.grandPrixId));
+        const poleLock = poleLockAt({
+          type: session.type,
+          sessions: weekendSessions,
+          extraSessionsJson: grandPrix.extraSessionsJson,
+        });
 
         const activeDrivers = await tx
           .select({ id: drivers.id, externalId: drivers.externalId })
@@ -128,6 +142,7 @@ export async function savePrediction(
           .where(eq(driverOdds.sessionId, session.id));
 
         const now = new Date();
+        const poleLocked = isPoleLocked(poleLock, now);
         const validation = validatePredictionWrite({
           sessionType: session.type,
           timing: {
@@ -137,7 +152,10 @@ export async function savePrediction(
             endsAtUtc: session.endsAtUtc,
             liveEnabled: session.openf1SessionKey !== null,
           },
-          picks: parsed.data.picks,
+          // Once decided, the stored pole is kept whatever the client sends.
+          picks: poleLocked
+            ? { ...parsed.data.picks, pole: null }
+            : parsed.data.picks,
           oddsPublished: session.oddsPublishedAt !== null,
           allowedDriverIds: new Set(
             activeDrivers.map((driver) => driver.externalId),
@@ -186,8 +204,22 @@ export async function savePrediction(
           externalId ? (driverIdByExternal.get(externalId) ?? null) : null;
 
         const picks = validation.picks;
-        // RACE/SPRINT require P1–P10; QUALIFYING only P1–P3.
-        const top10Required = session.type !== "QUALIFYING";
+        let poleDriverId = optionalDriverId(picks.pole);
+        if (poleLocked) {
+          const [stored] = await tx
+            .select({ poleDriverId: predictions.poleDriverId })
+            .from(predictions)
+            .where(
+              and(
+                eq(predictions.userId, user.id),
+                eq(predictions.sessionId, session.id),
+              ),
+            )
+            .limit(1);
+          poleDriverId = stored?.poleDriverId ?? null;
+        }
+        // RACE/SPRINT require P1–P10; both qualifyings only P1–P3.
+        const top10Required = !isQualifyingSession(session.type);
         const positionDriverId = (
           externalId: string | null,
           required: boolean,
@@ -209,7 +241,7 @@ export async function savePrediction(
           p8DriverId: positionDriverId(picks.p8, top10Required),
           p9DriverId: positionDriverId(picks.p9, top10Required),
           p10DriverId: positionDriverId(picks.p10, top10Required),
-          poleDriverId: optionalDriverId(picks.pole),
+          poleDriverId,
           fastestLapDriverId: optionalDriverId(picks.fastest_lap),
           dnfDriverId: optionalDriverId(picks.dnf),
         };

@@ -18,7 +18,7 @@ export function closedGridMessage(input: {
   /** The player was still editing when the session closed. */
   unsavedChanges: boolean;
 }): { title: string; text: string } {
-  if (!input.oddsPublished) {
+  if (!input.oddsPublished && !input.hasResult) {
     return {
       title: "Bientôt ouvert.",
       text: "Tu pourras faire ta grille dès que les cotes seront publiées.",

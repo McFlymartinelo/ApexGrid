@@ -201,6 +201,29 @@ export function parseExtraSessionsJson(value: unknown): ExtraSessionJson[] {
   return sessions.sort((a, b) => a.startsAtUtc.localeCompare(b.startsAtUtc));
 }
 
+const HOUR_MS = 60 * 60_000;
+
+/**
+ * True when a finished session must be read from OpenF1. Sprint qualifying is
+ * read again the next day: it gives points, and stewards may delete a lap or
+ * exclude a driver after the first publication.
+ */
+export function needsPracticeSync(
+  session: ExtraSessionJson,
+  now: Date,
+): boolean {
+  const endsAt = new Date(session.endsAtUtc).getTime();
+  const age = now.getTime() - endsAt;
+  if (age < 0) return false;
+  if (!session.result) return true;
+  return (
+    session.type === "SPRINT_QUALIFYING" &&
+    age >= 12 * HOUR_MS &&
+    age < 72 * HOUR_MS &&
+    Date.parse(session.result.fetchedAtUtc) < endsAt + 12 * HOUR_MS
+  );
+}
+
 /**
  * Rebuilds the schedule while keeping already-synced results. `syncCalendar`
  * runs daily and must never wipe practice classifications.

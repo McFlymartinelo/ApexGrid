@@ -7,6 +7,7 @@ import {
   sessionDataBlocks,
   sessions,
 } from "../db/schema";
+import type { SessionType } from "../domain";
 import { openF1HistoryEnabled } from "../flags";
 import { fetchSessionLaps, fetchSessionPitStops } from "../race-intelligence/jolpica-blocks";
 import {
@@ -36,7 +37,7 @@ const CORE_BLOCKS = ["LAPS", "STINTS", "PIT"] as const;
 
 type Candidate = {
   id: string;
-  type: "SPRINT" | "RACE" | "QUALIFYING";
+  type: SessionType;
   status: "PROVISIONAL" | "FINAL" | "LOCKED" | "LIVE" | "OPEN";
   startsAtUtc: Date;
   openf1SessionKey: number | null;

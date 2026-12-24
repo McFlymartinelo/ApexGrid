@@ -32,6 +32,7 @@ import { circuitMediaFor } from "@/lib/circuit-media";
 import { countryIso } from "@/lib/country-flags";
 import {
   EXTRA_SESSION_TYPES,
+  isQualifyingSession,
   type ExtraSessionType,
 } from "@/lib/domain";
 import { devToolsEnabled } from "@/lib/flags";
@@ -143,9 +144,21 @@ export default async function GrandPrixPage({ searchParams }: PageProps) {
       ? (requestedPractice as ExtraSessionType)
       : null;
   const practiceSession = selectedPractice
-    ? (view.extraSessions.find((item) => item.type === selectedPractice) ??
-      null)
+    ? (view.extraSessions.find(
+        (item) =>
+          item.type === selectedPractice && item.type !== session.type,
+      ) ?? null)
     : null;
+  // Sprint qualifying is a session with its own card: only its lap times come
+  // from the extra sessions, shown below the official result.
+  const sessionTypes = new Set<string>(view.sessions.map((item) => item.type));
+  const infoSessions = view.extraSessions.filter(
+    (item) => !sessionTypes.has(item.type),
+  );
+  const sessionTimes =
+    view.extraSessions.find(
+      (item) => item.type === session.type && item.result,
+    ) ?? null;
 
   const gpQuery = `gp=${view.grandPrix.id}`;
 
@@ -190,7 +203,7 @@ export default async function GrandPrixPage({ searchParams }: PageProps) {
   });
 
   const remainingPicks =
-    session.type === "QUALIFYING"
+    isQualifyingSession(session.type)
       ? []
       : POINTS_SLOTS.flatMap((bet) => {
           const driverId = prediction?.[bet];
@@ -306,7 +319,7 @@ export default async function GrandPrixPage({ searchParams }: PageProps) {
 
         <WeekendSessionRail
           sessions={view.sessions}
-          extraSessions={view.extraSessions}
+          extraSessions={infoSessions}
           selectedType={session.type}
           selectedPractice={selectedPractice}
           grandPrixId={view.grandPrix.id}
@@ -386,7 +399,7 @@ export default async function GrandPrixPage({ searchParams }: PageProps) {
             </div>
 
             <div className="flex flex-wrap gap-1.5 border-t border-borderSubtle pt-2">
-              {session.type !== "QUALIFYING" && officialResult.poleDriver && (
+              {!isQualifyingSession(session.type) && officialResult.poleDriver && (
                 <span className="flex items-center gap-1.5 rounded-lg border border-borderSubtle bg-bgMain px-2 py-1 font-mono text-[10px]">
                   <span className="text-textMuted">POLE</span>
                   <strong className="text-textMain">
@@ -456,6 +469,8 @@ export default async function GrandPrixPage({ searchParams }: PageProps) {
             )}
           </section>
         )}
+
+        {sessionTimes && <PracticeSessionPanel extra={sessionTimes} />}
 
         {session.analysis && (
           <SessionAnalysis analysis={session.analysis} />

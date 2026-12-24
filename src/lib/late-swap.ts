@@ -17,6 +17,9 @@ export function lateSwapCloseAt(startsAtUtc: Date): Date {
 /**
  * The window is `[lock_at_utc, starts_at_utc − 5 min]`, both bounds included.
  * The race must effectively be LOCKED: a PROVISIONAL/FINAL race is closed.
+ *
+ * Races now lock at their start, so this window never opens on the calendar:
+ * the podium stays freely editable instead.
  */
 export function isLateSwapWindowOpen(input: {
   sessionType: SessionType;
@@ -37,6 +40,14 @@ export function isLateSwapWindowOpen(input: {
       input.now,
     ) === "LOCKED"
   );
+}
+
+/** False when the race locks too late for a swap window to exist. */
+export function hasLateSwapWindow(input: {
+  lockAtUtc: Date;
+  startsAtUtc: Date;
+}): boolean {
+  return input.lockAtUtc <= lateSwapCloseAt(input.startsAtUtc);
 }
 
 export type LateSwapError =

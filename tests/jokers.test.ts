@@ -15,7 +15,7 @@ const AFTER = new Date(LOCK.getTime() + 60_000);
 
 function activation(overrides: {
   jokerType?: JokerType;
-  sessionType?: "QUALIFYING" | "SPRINT" | "RACE";
+  sessionType?: "SPRINT_QUALIFYING" | "QUALIFYING" | "SPRINT" | "RACE";
   status?: "OPEN" | "LOCKED" | "PROVISIONAL" | "FINAL";
   now?: Date;
   hasPrediction?: boolean;
@@ -36,7 +36,7 @@ function activation(overrides: {
 
 describe("joker matrix (§1.2)", () => {
   it("allows DRS on qualifying, sprint and race", () => {
-    for (const type of ["QUALIFYING", "SPRINT", "RACE"] as const) {
+    for (const type of ["SPRINT_QUALIFYING", "QUALIFYING", "SPRINT", "RACE"] as const) {
       expect(isJokerAllowedForSession("DRS_DOUBLE", type)).toBe(true);
     }
   });

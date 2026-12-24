@@ -33,13 +33,13 @@ import {
 import {
   POSITION_BETS,
   SESSION_LABELS,
+  isQualifyingSession,
   type PaddockDnfBucket,
   type SessionType,
 } from "../src/lib/domain";
 import { EMPTY_PICKS, type DraftPicks } from "../src/lib/grid-picks";
 import { activateJoker } from "../src/lib/jokers-service";
 import type { JokerType } from "../src/lib/jokers";
-import { applyLateSwap } from "../src/lib/late-swap-service";
 import { getLeaguesView } from "../src/lib/leagues";
 import { generateDefaultOdds } from "../src/lib/odds";
 import { ensurePaddockDuelForSession } from "../src/lib/paddock-service";
@@ -75,7 +75,7 @@ import {
 
 /**
  * Plays one complete, fictional Grand Prix on the LOCAL database, through the
- * application's own services: practice, Sprint, Qualifying, late swap, live
+ * application's own services: practice, Sprint Qualifying, Sprint, Qualifying, live
  * race, results, post-race penalty, final scores. Bots fill a test league so
  * every screen has something to show, and each step is checked.
  *
@@ -101,11 +101,19 @@ const BOTS = {
   second: "Éternel 2e (bot)",
   blackCat: "Chat noir (bot)",
   drs: "Turbo DRS (bot)",
-  swapper: "Undercut (bot)",
+  swapper: "Presque (bot)",
   paddock: "Paddock seul (bot)",
   absent: "Absent (bot)",
 } as const;
 type BotKey = keyof typeof BOTS;
+
+/** Real 2026 sprint format, in playing order. */
+const PLAY_ORDER = [
+  "SPRINT_QUALIFYING",
+  "SPRINT",
+  "QUALIFYING",
+  "RACE",
+] as const satisfies readonly SessionType[];
 
 type Player = { id: string; displayName: string; email: string };
 
@@ -205,12 +213,13 @@ async function createWeekend(
   const now = Date.now();
   const at = (minutes: number) => new Date(now + minutes * MINUTE);
 
-  // Real 2026 sprint format: the Sprint comes first, and the race predictions
-  // lock when Qualifying starts. The script moves the clock itself.
+  // Real 2026 sprint format: the Sprint comes before Qualifying. Each grid locks when its
+  // own session starts. The script moves the clock itself.
   const plan = [
-    { type: "SPRINT", start: 24 * 60, end: 25 * 60, lock: 23 * 60 },
+    { type: "SPRINT_QUALIFYING", start: 20 * 60, end: 21 * 60, lock: 20 * 60 },
+    { type: "SPRINT", start: 24 * 60, end: 25 * 60, lock: 24 * 60 },
     { type: "QUALIFYING", start: 28 * 60, end: 29 * 60, lock: 28 * 60 },
-    { type: "RACE", start: 48 * 60, end: 50 * 60, lock: 28 * 60 },
+    { type: "RACE", start: 48 * 60, end: 50 * 60, lock: 48 * 60 },
   ] as const;
 
   const [grandPrix] = await db
@@ -232,13 +241,6 @@ async function createWeekend(
           script.practice,
           entrants,
           at(-180),
-          LIVE_KEYS.RACE,
-        ),
-        practiceJson(
-          "SPRINT_QUALIFYING",
-          script.sprintQualifying,
-          entrants,
-          at(-90),
           LIVE_KEYS.RACE,
         ),
       ],
@@ -263,7 +265,9 @@ async function createWeekend(
           // The Paddock duel can only be created on LOCKED, unpublished races.
           status: "LOCKED" as const,
           openf1SessionKey:
-            item.type === "QUALIFYING" ? null : LIVE_KEYS[item.type],
+            item.type === "SPRINT" || item.type === "RACE"
+              ? LIVE_KEYS[item.type]
+              : null,
         };
       }),
     )
@@ -418,12 +422,12 @@ function picksFrom(
   facts: Pick<DraftPicks, "pole" | "fastest_lap" | "dnf">,
 ): DraftPicks {
   const picks: DraftPicks = { ...EMPTY_PICKS };
-  POSITION_BETS.slice(0, type === "QUALIFYING" ? 3 : 10).forEach(
+  POSITION_BETS.slice(0, isQualifyingSession(type) ? 3 : 10).forEach(
     (bet, index) => {
       picks[bet] = order[index]!;
     },
   );
-  if (type !== "QUALIFYING") {
+  if (!isQualifyingSession(type)) {
     picks.pole = facts.pole;
     picks.dnf = facts.dnf;
   }
@@ -526,7 +530,7 @@ async function fillBots(
   const db = getDb();
   const { bots } = weekend;
 
-  for (const type of ["SPRINT", "QUALIFYING", "RACE"] as const) {
+  for (const type of PLAY_ORDER) {
     const truth = truthOf(
       type === "RACE" ? script.payloads.RACE_FINAL : script.payloads[type],
     );
@@ -546,7 +550,7 @@ async function fillBots(
           { ...truth.facts, fastest_lap: p2 },
         )),
       await fillPlausible(weekend, type, bots.drs.id, random),
-      // P3 is wrong until the late swap fixes it.
+      // Only P3 is wrong.
       await savePicks(weekend, type, bots.swapper.id,
         picksFrom(
           type,
@@ -919,10 +923,31 @@ async function run(prompt: Interface | null): Promise<void> {
 
   await pause(
     prompt,
-    "Remplis tes grilles Sprint, Qualifications et Course, le Paddock, un joker et ton défi (page Jeux).",
+    "Remplis tes grilles Qualifications sprint, Sprint, Qualifications et Course, le Paddock, un joker et ton défi (page Jeux).",
   );
 
-  title("2. Sprint");
+  title("2. Qualifications sprint (la grille Sprint reste ouverte)");
+  await fillHumans("SPRINT_QUALIFYING");
+  await lockSession(weekend, "SPRINT_QUALIFYING", 0);
+  await checkGridVisibility(weekend, "SPRINT", "masquées");
+  await publishResult(
+    weekend,
+    "SPRINT_QUALIFYING",
+    script.payloads.SPRINT_QUALIFYING,
+  );
+  const [openSprint] = await db
+    .select({ status: sessions.status })
+    .from(sessions)
+    .where(eq(sessions.id, weekend.sessionIds.SPRINT));
+  check("La grille Sprint est encore ouverte", openSprint?.status === "OPEN");
+  await checkPages(weekend, "SPRINT_QUALIFYING");
+
+  await pause(
+    prompt,
+    "Tu peux encore modifier ta grille Sprint, sauf la pole. Ensuite, départ du Sprint.",
+  );
+
+  title("3. Sprint");
   await fillHumans("SPRINT");
   await lockSession(weekend, "SPRINT", 0);
   await checkGridVisibility(weekend, "SPRINT", "révélées");
@@ -933,11 +958,28 @@ async function run(prompt: Interface | null): Promise<void> {
 
   await pause(
     prompt,
-    "Regarde le résultat du Sprint. Dernière chance pour les grilles Qualifications et Course.",
+    "Regarde le résultat du Sprint. Dernière chance pour la grille Qualifications.",
   );
 
-  title("3. Qualifications (verrouille aussi la course)");
+  title("4. Qualifications (la grille Course reste ouverte)");
   await fillHumans("QUALIFYING");
+  await lockSession(weekend, "QUALIFYING", 0);
+  await publishResult(weekend, "QUALIFYING", script.payloads.QUALIFYING);
+  await checkGridVisibility(weekend, "RACE", "masquées");
+
+  const [openRace] = await db
+    .select({ status: sessions.status })
+    .from(sessions)
+    .where(eq(sessions.id, weekend.sessionIds.RACE));
+  check("La grille Course est encore ouverte", openRace?.status === "OPEN");
+  await checkPages(weekend, "QUALIFYING");
+
+  await pause(
+    prompt,
+    "Tu peux encore modifier ta grille Course, sauf la pole. Ensuite, départ de la course.",
+  );
+
+  title("5. Course en direct");
   await fillHumans("RACE");
   await answerPendingChallenges(
     weekend,
@@ -945,26 +987,7 @@ async function run(prompt: Interface | null): Promise<void> {
       ? [...Object.values(weekend.bots), ...weekend.humans]
       : Object.values(weekend.bots),
   );
-  await lockSession(weekend, "QUALIFYING", 0);
-  await lockSession(weekend, "RACE", 24 * 60);
-  await publishResult(weekend, "QUALIFYING", script.payloads.QUALIFYING);
-  await checkGridVisibility(weekend, "RACE", "masquées");
-
-  const swap = await applyLateSwap({
-    userId: weekend.bots.swapper.id,
-    sessionId: weekend.sessionIds.RACE,
-    slot: "p3",
-    newDriverExternalId: truthOf(script.payloads.RACE_FINAL).order[2]!,
-  });
-  check("Échange tardif appliqué", swap.ok, swap.ok ? undefined : swap.error);
-  await checkPages(weekend, "QUALIFYING");
-
-  await pause(
-    prompt,
-    "Fenêtre d'échange tardif ouverte : tu peux remplacer un pilote de ton podium. Ensuite, départ de la course.",
-  );
-
-  title("4. Course en direct");
+  await lockSession(weekend, "RACE", 0);
   if (prompt) console.log(`   Direct : ${leagueLink}&segment=live`);
   await playLive(weekend, "RACE", script.race, lapMs);
   await checkGridVisibility(weekend, "RACE", "révélées");
@@ -974,7 +997,7 @@ async function run(prompt: Interface | null): Promise<void> {
     .where(eq(liveSessionScores.sessionId, weekend.sessionIds.RACE));
   await checkPages(weekend, "RACE");
 
-  title("5. Résultat provisoire");
+  title("6. Résultat provisoire");
   await storeRaceAnalysis(weekend.sessionIds.RACE, script.race, random);
   await publishResult(weekend, "RACE", script.payloads.RACE);
   const provisional = await scoresOf(weekend.sessionIds.RACE);
@@ -994,7 +1017,7 @@ async function run(prompt: Interface | null): Promise<void> {
     "Regarde le résultat, l'arrivée animée et la course de ligue. Ensuite, les commissaires pénalisent le vainqueur.",
   );
 
-  title("6. Pénalité après course");
+  title("7. Pénalité après course");
   await publishResult(weekend, "RACE", script.payloads.RACE_FINAL);
   const adjustments = await db
     .select({ userId: scoreAdjustments.userId })
@@ -1006,8 +1029,8 @@ async function run(prompt: Interface | null): Promise<void> {
     `${adjustments.length} ajustement(s)`,
   );
 
-  title("7. Résultats définitifs");
-  for (const type of ["SPRINT", "QUALIFYING", "RACE"] as const) {
+  title("8. Résultats définitifs");
+  for (const type of PLAY_ORDER) {
     await finalizeSession(weekend.sessionIds[type]);
   }
   await finalChecks(weekend);
@@ -1026,8 +1049,8 @@ async function finalChecks(weekend: Weekend): Promise<void> {
     weekend.gpId,
   );
   check(
-    "Les 3 séances sont FINAL",
-    view?.sessions.length === 3 &&
+    "Les 4 séances sont FINAL",
+    view?.sessions.length === 4 &&
       view.sessions.every((session) => session.status === "FINAL"),
   );
   const raceView = view?.sessions.find((session) => session.type === "RACE");
@@ -1076,10 +1099,10 @@ async function finalChecks(weekend: Weekend): Promise<void> {
 
 async function printRanking(weekend: Weekend): Promise<void> {
   const totals = new Map<string, number[]>();
-  const types = ["SPRINT", "QUALIFYING", "RACE"] as const;
+  const types = PLAY_ORDER;
   for (const [index, type] of types.entries()) {
     for (const [userId, points] of await scoresOf(weekend.sessionIds[type])) {
-      const row = totals.get(userId) ?? [0, 0, 0];
+      const row = totals.get(userId) ?? PLAY_ORDER.map(() => 0);
       row[index] = points;
       totals.set(userId, row);
     }
@@ -1093,7 +1116,7 @@ async function printRanking(weekend: Weekend): Promise<void> {
   const sum = (row: number[]) => row.reduce((total, points) => total + points, 0);
 
   title("Classement du week-end");
-  console.log(`   ${"".padEnd(24)}Sprint  Qualif  Course   Total`);
+  console.log(`   ${"".padEnd(24)}Q.Spr.  Sprint  Qualif  Course   Total`);
   for (const [userId, row] of [...totals].sort((a, b) => sum(b[1]) - sum(a[1]))) {
     console.log(
       `   ${(names.get(userId) ?? "?").padEnd(22)}${[...row, sum(row)].map((points) => String(points).padStart(8)).join("")}`,
