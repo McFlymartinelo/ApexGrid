@@ -11,6 +11,7 @@ import {
   sessions,
 } from "../../src/lib/db/schema";
 import { ingestLiveSnapshot } from "../../src/lib/live/service";
+import type { ExtraSessionJson } from "../../src/lib/practice-types";
 import { upsertBlock } from "../../src/lib/race-intelligence/service";
 import {
   simulateWeather,
@@ -18,6 +19,7 @@ import {
   type RaceSimulation,
   type Random,
   type SimDriver,
+  type TimedDriver,
 } from "./race-simulator";
 
 /** Database side shared by `demo:gp` (local) and `demo:weekend` (production). */
@@ -218,4 +220,43 @@ export async function storeRaceAnalysis(
   for (const [block, payload] of blocks) {
     await upsertBlock({ sessionId, block, payload, source: "DERIVED" });
   }
+}
+
+/** A timed session shown as read-only information on the weekend page. */
+export function practiceJson(
+  type: ExtraSessionJson["type"],
+  order: readonly TimedDriver[],
+  entrants: readonly Entrant[],
+  startsAt: Date,
+  sessionKey: number,
+): ExtraSessionJson {
+  const byNumber = new Map(entrants.map((driver) => [driver.number, driver]));
+  const best = order[0]!.lapSec;
+  return {
+    type,
+    startsAtUtc: startsAt.toISOString(),
+    endsAtUtc: new Date(startsAt.getTime() + 60 * 60_000).toISOString(),
+    result: {
+      sessionKey,
+      fetchedAtUtc: new Date().toISOString(),
+      rows: order.map(({ driver, lapSec }, index) => {
+        const meta = byNumber.get(driver.number)!;
+        return {
+          position: index + 1,
+          driverNumber: driver.number,
+          code: meta.code,
+          fullName: meta.fullName,
+          teamName: meta.teamName,
+          teamColorHex: meta.teamColorHex,
+          bestLapSeconds: lapSec,
+          gapSeconds: Math.round((lapSec - best) * 1000) / 1000,
+          laps: 18 + (driver.number % 8),
+          compounds: [
+            { compound: "MEDIUM" as const, laps: 12 },
+            { compound: "SOFT" as const, laps: 6 },
+          ],
+        };
+      }),
+    },
+  };
 }

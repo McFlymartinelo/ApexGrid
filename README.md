@@ -223,8 +223,8 @@ ensuite une séance, quand tout le monde est prêt :
 
 ```bash
 docker compose exec app node dist/weekend-demo.cjs               # créer / réinitialiser
+docker compose exec app node dist/weekend-demo.cjs --qualifying  # Qualifications (2 min) + résultat
 docker compose exec app node dist/weekend-demo.cjs --sprint      # Sprint en direct (5 min) + résultat
-docker compose exec app node dist/weekend-demo.cjs --qualifying  # Qualifications, Course verrouillée
 docker compose exec app node dist/weekend-demo.cjs --race        # Course en direct (10 min) + résultat
 docker compose exec app node dist/weekend-demo.cjs --penalty     # vainqueur pénalisé, scores corrigés
 docker compose exec app node dist/weekend-demo.cjs --final       # figer en FINAL
@@ -234,22 +234,27 @@ docker compose exec app node dist/weekend-demo.cjs --cleanup     # supprimer le 
 - Les amis créent leur compte, rejoignent la ligue, puis ouvrent le lien
   `/gp?gp=<id>&session=RACE` affiché par le script. Le direct se suit dans
   `/leagues?segment=live`.
-- Sans intervention, le Sprint se verrouille 23 h après la création, les
-  Qualifications et la Course après 28 h. Les commandes peuvent avancer ces
-  heures ; seul le verrouillage est automatique, jamais le résultat.
-- Entre `--qualifying` et `--race`, l'échange tardif est ouvert.
-- `--minutes=N` change la durée du direct. Si `--sprint` ou `--race` est
+- Chaque séance se verrouille à son propre départ et les suivantes restent
+  ouvertes. La commande donne le départ ; sans elle, le verrouillage tombe
+  24 h (Qualifications), 28 h (Sprint) et 48 h (Course) après la création. Le
+  résultat n'est jamais automatique.
+- Sur le vrai calendrier, la Course se verrouille au début des Qualifications.
+  Ici elle reste ouverte jusqu'au départ : l'échange tardif ne s'ouvre donc pas.
+- Les qualifications sprint ne se pronostiquent pas : leur classement s'affiche
+  au départ du Sprint.
+- `--minutes=N` change la durée de la séance. Si `--sprint` ou `--race` est
   coupée, la relancer reprend au tour suivant.
 - Les résultats sont tirés au sort à partir de l'identifiant du GP : ils
   changent à chaque création.
-- `--lock` puis `--result` déroulent tout d'un coup, sans direct.
+- Sans direct : `--lock` verrouille la prochaine séance, `--result` publie son
+  résultat. À répéter pour chaque séance.
 
 La commande sans option supprime et recrée le week-end : les grilles sont
 perdues. Le GP est visible par tous les comptes et ses points comptent dans la
 saison active jusqu'au `--cleanup`. En pleine saison, les pages Ligues et Jeux
 suivent le vrai GP à venir : le direct de la démo n'y apparaît pas, et le script
 le signale. Le calendrier Jolpica n'est pas touché, le worker ignore ce GP et le
-script n'expose aucune route HTTP. En local, `npm run demo:weekend -- --sprint`
+script n'expose aucune route HTTP. En local, `npm run demo:weekend -- --qualifying`
 fonctionne de la même façon.
 
 ### Mini saison de démonstration

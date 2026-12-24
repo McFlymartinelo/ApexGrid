@@ -43,7 +43,6 @@ import { applyLateSwap } from "../src/lib/late-swap-service";
 import { getLeaguesView } from "../src/lib/leagues";
 import { generateDefaultOdds } from "../src/lib/odds";
 import { ensurePaddockDuelForSession } from "../src/lib/paddock-service";
-import type { ExtraSessionJson } from "../src/lib/practice-types";
 import {
   validatePredictionWrite,
   type PredictionWriteReason,
@@ -60,6 +59,7 @@ import {
   deleteDemoGrandPrix,
   loadEntrants,
   playLaps,
+  practiceJson,
   requireActiveSeason,
   storeRaceAnalysis,
   unfinishedRealRaces,
@@ -196,43 +196,6 @@ async function cleanup(): Promise<boolean> {
 /* Setup                                                                      */
 /* -------------------------------------------------------------------------- */
 
-function practiceJson(
-  type: ExtraSessionJson["type"],
-  order: readonly TimedDriver[],
-  entrants: readonly Entrant[],
-  startsAt: Date,
-): ExtraSessionJson {
-  const byNumber = new Map(entrants.map((driver) => [driver.number, driver]));
-  const best = order[0]!.lapSec;
-  return {
-    type,
-    startsAtUtc: startsAt.toISOString(),
-    endsAtUtc: new Date(startsAt.getTime() + 60 * MINUTE).toISOString(),
-    result: {
-      sessionKey: LIVE_KEYS.RACE,
-      fetchedAtUtc: new Date().toISOString(),
-      rows: order.map(({ driver, lapSec }, index) => {
-        const meta = byNumber.get(driver.number)!;
-        return {
-          position: index + 1,
-          driverNumber: driver.number,
-          code: meta.code,
-          fullName: meta.fullName,
-          teamName: meta.teamName,
-          teamColorHex: meta.teamColorHex,
-          bestLapSeconds: lapSec,
-          gapSeconds: Math.round((lapSec - best) * 1000) / 1000,
-          laps: 18 + (driver.number % 8),
-          compounds: [
-            { compound: "MEDIUM" as const, laps: 12 },
-            { compound: "SOFT" as const, laps: 6 },
-          ],
-        };
-      }),
-    },
-  };
-}
-
 async function createWeekend(
   entrants: Entrant[],
   seasonId: string,
@@ -264,12 +227,19 @@ async function createWeekend(
       startsAtUtc: at(-180),
       endsAtUtc: at(50 * 60),
       extraSessionsJson: [
-        practiceJson("FP1", script.practice, entrants, at(-180)),
+        practiceJson(
+          "FP1",
+          script.practice,
+          entrants,
+          at(-180),
+          LIVE_KEYS.RACE,
+        ),
         practiceJson(
           "SPRINT_QUALIFYING",
           script.sprintQualifying,
           entrants,
           at(-90),
+          LIVE_KEYS.RACE,
         ),
       ],
     })

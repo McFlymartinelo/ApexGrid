@@ -1,6 +1,6 @@
 import "dotenv/config";
 
-import { and, asc, eq } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 
 import { closeDb, getDb } from "../src/lib/db";
 import {
@@ -35,6 +35,7 @@ import {
   deleteDemoGrandPrix,
   loadEntrants,
   playLaps,
+  practiceJson,
   requireActiveSeason,
   storeRaceAnalysis,
   unfinishedRealRaces,
@@ -49,7 +50,9 @@ import {
 /**
  * Production-safe demo weekend, to play a whole Grand Prix with friends. It
  * creates a fake Grand Prix that never collides with the real calendar, then
- * each command plays one session: Sprint, Qualifying, race, penalty, final.
+ * each command plays one session: Qualifying, Sprint, race, penalty, final.
+ * A session locks at its own start and never closes the following ones (the
+ * real calendar locks the race at the start of Qualifying instead).
  *
  * The GP external id does not start with `jolpica:` so the results worker
  * never tries to fetch it, and it is not a `seed-%` id so the daily calendar
@@ -60,7 +63,7 @@ import {
  * without storing the results anywhere before they are public.
  *
  * See `--help` for the commands. In Docker:
- *   docker compose exec app node dist/weekend-demo.cjs --sprint
+ *   docker compose exec app node dist/weekend-demo.cjs --qualifying
  */
 
 const DEMO_EXTERNAL_ID = "demo:weekend";
@@ -71,16 +74,22 @@ const DEMO_COUNTRY = "France";
 const DEMO_TIMEZONE = "Europe/Paris";
 /** Any value enables the live status; far above real OpenF1 keys. */
 const LIVE_KEYS = { SPRINT: 990_000_011, RACE: 990_000_012 } as const;
-/** Default length of the live sessions, in minutes. */
-const LIVE_MINUTES = { SPRINT: 5, RACE: 10 } as const;
+/** Default length of each session, in minutes. */
+const SESSION_MINUTES = { QUALIFYING: 2, SPRINT: 5, RACE: 10 } as const;
+/** Playing order, with the command of each session. */
+const STEPS = [
+  { type: "QUALIFYING", command: "--qualifying" },
+  { type: "SPRINT", command: "--sprint" },
+  { type: "RACE", command: "--race" },
+] as const;
 /** PostgreSQL advisory lock: two commands never play the weekend at once. */
 const DEMO_LOCK = 1099;
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 
 const COMMANDS = [
-  "--sprint",
   "--qualifying",
+  "--sprint",
   "--race",
   "--penalty",
   "--final",
@@ -177,20 +186,29 @@ async function hasResult(session: SessionRow): Promise<boolean> {
   return (await getLatestStoredResult(session.id)) !== null;
 }
 
-/** Commands follow the weekend: each one needs the previous result. */
+/** Commands follow the weekend: each one needs the previous results. */
 async function assertPlayable(
   weekend: DemoWeekend,
   type: SessionType,
-  previous?: { type: SessionType; command: Command },
 ): Promise<void> {
   if (await hasResult(weekend.sessions[type])) {
     throw new Error(`${SESSION_LABELS[type]} : séance déjà jouée.`);
   }
-  if (previous && !(await hasResult(weekend.sessions[previous.type]))) {
-    throw new Error(
-      `Joue d'abord ${SESSION_LABELS[previous.type]} avec ${previous.command}.`,
-    );
+  for (const step of STEPS) {
+    if (step.type === type) return;
+    if (!(await hasResult(weekend.sessions[step.type]))) {
+      throw new Error(
+        `Joue d'abord ${SESSION_LABELS[step.type]} avec ${step.command}.`,
+      );
+    }
   }
+}
+
+async function nextStep(weekend: DemoWeekend) {
+  for (const step of STEPS) {
+    if (!(await hasResult(weekend.sessions[step.type]))) return step;
+  }
+  return null;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -219,13 +237,12 @@ async function createDemoWeekend(): Promise<void> {
   const now = new Date();
   const at = (hours: number) => new Date(now.getTime() + hours * HOUR);
 
-  // Real 2026 sprint format: the Sprint comes first, and the race predictions
-  // lock when Qualifying starts, which opens the late-swap window. The
-  // commands move the clock forward on demand.
+  // Each session locks at its own start. The commands move the clock forward
+  // on demand.
   const plan = [
-    { type: "SPRINT", start: 24, end: 25, lock: 23 },
-    { type: "QUALIFYING", start: 28, end: 29, lock: 28 },
-    { type: "RACE", start: 48, end: 50, lock: 28 },
+    { type: "QUALIFYING", start: 24, end: 25 },
+    { type: "SPRINT", start: 28, end: 29 },
+    { type: "RACE", start: 48, end: 50 },
   ] as const;
 
   const [grandPrix] = await db
@@ -253,7 +270,7 @@ async function createDemoWeekend(): Promise<void> {
           type: item.type,
           startsAtUtc: at(item.start),
           endsAtUtc: at(item.end),
-          lockAtUtc: at(item.lock),
+          lockAtUtc: at(item.start),
         };
         return {
           ...timing,
@@ -313,13 +330,13 @@ async function createDemoWeekend(): Promise<void> {
     .where(eq(sessions.grandPrixId, grandPrix.id));
 
   log(`${DEMO_NAME} créé pour la saison ${season.year} (round ${DEMO_ROUND}).`);
-  printLinks(grandPrix.id);
-  console.log("  Sprint, Qualifications et Course sont OPEN, cotes publiées.");
+  printLinks(grandPrix.id, "QUALIFYING");
+  console.log("  Qualifications, Sprint et Course sont OPEN, cotes publiées.");
   console.log(
-    "  Verrouillage automatique : Sprint dans 23 h, Qualifications et Course dans 28 h.",
+    "  Verrouillage au départ de chaque séance : Qualifications dans 24 h, Sprint dans 28 h, Course dans 48 h.",
   );
   console.log(
-    "  Étapes : --sprint, --qualifying, --race, --penalty, --final ; --cleanup pour supprimer.",
+    "  Étapes : --qualifying, --sprint, --race, --penalty, --final ; --cleanup pour supprimer.",
   );
   const older = await unfinishedRealRaces(season.id, DEMO_EXTERNAL_ID);
   if (older.length > 0) {
@@ -378,6 +395,62 @@ async function storeAnalysis(
   );
 }
 
+/**
+ * Gives the start: the session locks and its grids are revealed. The other
+ * sessions are left untouched, so their predictions stay open.
+ */
+async function startSession(
+  weekend: DemoWeekend,
+  simulation: WeekendSimulation<Entrant>,
+  type: SessionType,
+): Promise<void> {
+  const db = getDb();
+  const session = weekend.sessions[type];
+  const now = new Date();
+  await db
+    .update(sessions)
+    .set({
+      status: "LOCKED",
+      lockAtUtc: earliest(session.lockAtUtc, now),
+      revealAtUtc: now,
+      startsAtUtc: now,
+      endsAtUtc: new Date(now.getTime() + HOUR),
+    })
+    .where(eq(sessions.id, session.id));
+  if (type === "SPRINT") await publishSprintQualifying(weekend, simulation, now);
+}
+
+/** Read-only in the app: no predictions, only the Sprint starting order. */
+async function publishSprintQualifying(
+  weekend: DemoWeekend,
+  simulation: WeekendSimulation<Entrant>,
+  sprintStart: Date,
+): Promise<void> {
+  await getDb()
+    .update(grandsPrix)
+    .set({
+      extraSessionsJson: [
+        practiceJson(
+          "SPRINT_QUALIFYING",
+          simulation.sprintQualifying,
+          simulation.entrants,
+          new Date(sprintStart.getTime() - HOUR),
+          LIVE_KEYS.SPRINT,
+        ),
+      ],
+    })
+    .where(eq(grandsPrix.id, weekend.id));
+}
+
+async function printNextStep(weekend: DemoWeekend): Promise<void> {
+  const next = await nextStep(weekend);
+  console.log(
+    next
+      ? `  Ensuite  : ${SESSION_LABELS[next.type]}, avec ${next.command}.`
+      : "  Ensuite  : --penalty (facultatif), puis --final.",
+  );
+}
+
 function earliest(a: Date, b: Date): Date {
   return a < b ? a : b;
 }
@@ -392,13 +465,7 @@ async function liveCommand(
 ): Promise<void> {
   const db = getDb();
   const weekend = await requireDemoWeekend();
-  await assertPlayable(
-    weekend,
-    type,
-    type === "RACE"
-      ? { type: "QUALIFYING", command: "--qualifying" }
-      : undefined,
-  );
+  await assertPlayable(weekend, type);
   const simulation = await loadSimulation(weekend);
   const race = type === "RACE" ? simulation.race : simulation.sprint;
   const session = weekend.sessions[type];
@@ -427,6 +494,9 @@ async function liveCommand(
       endsAtUtc: new Date(now.getTime() + minutes * MINUTE + HOUR),
     })
     .where(eq(sessions.id, session.id));
+  if (type === "SPRINT") {
+    await publishSprintQualifying(weekend, simulation, startsAtUtc);
+  }
 
   log(
     lapsDone > 0
@@ -452,58 +522,25 @@ async function liveCommand(
   await storeAnalysis(weekend, simulation, type);
   await publish(session, simulation.payloads[type]);
   printLinks(weekend.id, type);
+  await printNextStep(weekend);
 }
 
-/** Publishes Qualifying, locks the race and leaves the late-swap window open. */
-async function qualifyingCommand(): Promise<void> {
-  const db = getDb();
+/** Locks Qualifying, lets it run, then publishes its provisional result. */
+async function qualifyingCommand(minutes: number): Promise<void> {
   const weekend = await requireDemoWeekend();
-  await assertPlayable(weekend, "QUALIFYING", {
-    type: "SPRINT",
-    command: "--sprint",
-  });
+  await assertPlayable(weekend, "QUALIFYING");
   const simulation = await loadSimulation(weekend);
-  const { QUALIFYING: qualifying, RACE: race } = weekend.sessions;
-  const now = new Date();
-  const lockAtUtc = earliest(qualifying.lockAtUtc, now);
 
-  await db
-    .update(sessions)
-    .set({
-      status: "LOCKED",
-      lockAtUtc,
-      revealAtUtc: lockAtUtc,
-      startsAtUtc: now,
-      endsAtUtc: new Date(now.getTime() + HOUR),
-    })
-    .where(eq(sessions.id, qualifying.id));
-
-  // Keep the planned start when it leaves time for a late swap.
-  const raceStart =
-    race.startsAtUtc.getTime() - now.getTime() > HOUR
-      ? race.startsAtUtc
-      : new Date(now.getTime() + 24 * HOUR);
-  const raceLock = earliest(race.lockAtUtc, now);
-  await db
-    .update(sessions)
-    .set({
-      status: "LOCKED",
-      lockAtUtc: raceLock,
-      startsAtUtc: raceStart,
-      endsAtUtc: new Date(raceStart.getTime() + 2 * HOUR),
-      revealAtUtc: computeRevealAtUtc({
-        type: "RACE",
-        startsAtUtc: raceStart,
-        lockAtUtc: raceLock,
-      }),
-    })
-    .where(eq(sessions.id, race.id));
-
-  await publish(qualifying, simulation.payloads.QUALIFYING);
+  await startSession(weekend, simulation, "QUALIFYING");
   log(
-    "Course verrouillée. L'échange tardif est ouvert jusqu'au départ, que tu donnes avec --race.",
+    `Qualifications : départ, grilles verrouillées, résultat dans ${minutes} min.`,
   );
-  printLinks(weekend.id);
+  console.log("  Si la commande est coupée, relance-la.");
+  await new Promise((resolve) => setTimeout(resolve, minutes * MINUTE));
+
+  await publish(weekend.sessions.QUALIFYING, simulation.payloads.QUALIFYING);
+  printLinks(weekend.id, "QUALIFYING");
+  await printNextStep(weekend);
 }
 
 /** Post-race decision: the winner drops behind the runner-up. */
@@ -538,7 +575,7 @@ async function penaltyCommand(): Promise<void> {
 
 async function finalCommand(): Promise<void> {
   const weekend = await requireDemoWeekend();
-  const types = ["SPRINT", "QUALIFYING", "RACE"] as const;
+  const types = STEPS.map((step) => step.type);
   for (const type of types) {
     if (!(await hasResult(weekend.sessions[type]))) {
       throw new Error(
@@ -554,65 +591,43 @@ async function finalCommand(): Promise<void> {
 }
 
 /* -------------------------------------------------------------------------- */
-/* Shortcuts, all sessions at once                                            */
+/* Shortcuts, one session at a time, without the live                         */
 /* -------------------------------------------------------------------------- */
 
-/** Locks every demo session that is still open, and reveals the grids. */
-async function lockOpenSessions(weekend: DemoWeekend): Promise<number> {
-  const now = new Date();
-  const open = Object.values(weekend.sessions).filter(
-    (session) => session.status === "OPEN",
-  );
-  for (const session of open) {
-    const startsAtUtc =
-      session.startsAtUtc > now
-        ? session.startsAtUtc
-        : new Date(now.getTime() + HOUR);
-    await getDb()
-      .update(sessions)
-      .set({
-        status: "LOCKED",
-        lockAtUtc: now,
-        revealAtUtc: now,
-        startsAtUtc,
-        endsAtUtc:
-          session.endsAtUtc > startsAtUtc
-            ? session.endsAtUtc
-            : new Date(startsAtUtc.getTime() + HOUR),
-      })
-      .where(and(eq(sessions.id, session.id), eq(sessions.status, "OPEN")));
+async function requireNextStep(weekend: DemoWeekend) {
+  const next = await nextStep(weekend);
+  if (!next) {
+    throw new Error("Les 3 séances sont déjà jouées : termine avec --final.");
   }
-  return open.length;
+  return next;
 }
 
+/** Locks the next session only. */
 async function lockCommand(): Promise<void> {
   const weekend = await requireDemoWeekend();
-  const locked = await lockOpenSessions(weekend);
-  log(
-    locked > 0
-      ? `${locked} séance(s) verrouillée(s), grilles révélées.`
-      : "aucune séance OPEN à verrouiller.",
-  );
-  printLinks(weekend.id);
+  const { type } = await requireNextStep(weekend);
+  const session = weekend.sessions[type];
+  if (session.status !== "OPEN") {
+    throw new Error(
+      `${SESSION_LABELS[type]} : déjà verrouillée, publie son résultat avec --result.`,
+    );
+  }
+  await startSession(weekend, await loadSimulation(weekend), type);
+  log(`${SESSION_LABELS[type]} : verrouillée, grilles révélées.`);
+  printLinks(weekend.id, type);
+  console.log("  Ensuite  : --result pour publier son résultat.");
 }
 
-/** Publishes every missing result at once, without the live. */
+/** Publishes the result of the next session only, locking it if needed. */
 async function resultCommand(): Promise<void> {
   const weekend = await requireDemoWeekend();
+  const { type } = await requireNextStep(weekend);
   const simulation = await loadSimulation(weekend);
-  const locked = await lockOpenSessions(weekend);
-  if (locked > 0) log(`${locked} séance(s) verrouillée(s) avant scoring.`);
-
-  for (const type of ["SPRINT", "QUALIFYING", "RACE"] as const) {
-    const session = weekend.sessions[type];
-    if (await hasResult(session)) {
-      log(`${SESSION_LABELS[type]} : déjà jouée, résultat conservé.`);
-      continue;
-    }
-    if (type !== "QUALIFYING") await storeAnalysis(weekend, simulation, type);
-    await publish(session, simulation.payloads[type]);
-  }
-  printLinks(weekend.id);
+  await startSession(weekend, simulation, type);
+  if (type !== "QUALIFYING") await storeAnalysis(weekend, simulation, type);
+  await publish(weekend.sessions[type], simulation.payloads[type]);
+  printLinks(weekend.id, type);
+  await printNextStep(weekend);
 }
 
 /* -------------------------------------------------------------------------- */
@@ -621,22 +636,23 @@ function printHelp(): void {
   console.log(`Week-end de GP fictif, à jouer à plusieurs.
 
   (sans option)   crée le week-end, ou le recrée en effaçant les grilles
-  --sprint        Sprint en direct, puis résultat provisoire
-  --qualifying    résultat des Qualifications ; verrouille la Course et ouvre
-                  l'échange tardif
-  --race          Course en direct, puis résultat provisoire
+  --qualifying    verrouille les Qualifications, puis publie leur résultat
+  --sprint        verrouille le Sprint, le joue en direct, puis résultat
+  --race          verrouille la Course, la joue en direct, puis résultat
   --penalty       pénalise le vainqueur et recalcule les scores
   --final         fige les 3 séances en FINAL
   --cleanup       supprime le week-end et ses points
 
-  --minutes=N     durée du direct (Sprint ${LIVE_MINUTES.SPRINT}, Course ${LIVE_MINUTES.RACE} par défaut)
+Chaque séance se verrouille à son départ ; les suivantes restent ouvertes.
 
-Raccourcis, sans direct :
-  --lock          verrouille les 3 séances et révèle les grilles
-  --result        publie d'un coup tous les résultats manquants
+  --minutes=N     durée de la séance (Qualifications ${SESSION_MINUTES.QUALIFYING}, Sprint ${SESSION_MINUTES.SPRINT}, Course ${SESSION_MINUTES.RACE} par défaut)
 
-En local : npm run demo:weekend -- --sprint
-En Docker : docker compose exec app node dist/weekend-demo.cjs --sprint`);
+Raccourcis, sans direct, pour la prochaine séance seulement :
+  --lock          la verrouille et révèle ses grilles
+  --result        publie son résultat
+
+En local : npm run demo:weekend -- --qualifying
+En Docker : docker compose exec app node dist/weekend-demo.cjs --qualifying`);
 }
 
 function parseArguments(args: readonly string[]): {
@@ -656,8 +672,10 @@ function parseArguments(args: readonly string[]): {
 
   if (!minutesArg) return { command, minutes: undefined };
   // Without this, a forgotten step would silently reset the weekend.
-  if (command !== "--sprint" && command !== "--race") {
-    throw new Error("--minutes s'utilise avec --sprint ou --race.");
+  if (!STEPS.some((step) => step.command === command)) {
+    throw new Error(
+      "--minutes s'utilise avec --qualifying, --sprint ou --race.",
+    );
   }
   const minutes = Number(minutesArg.slice("--minutes=".length));
   if (!(minutes > 0 && minutes <= 180)) {
@@ -674,11 +692,11 @@ async function runCommand(
     case undefined:
       return createDemoWeekend();
     case "--sprint":
-      return liveCommand("SPRINT", minutes ?? LIVE_MINUTES.SPRINT);
+      return liveCommand("SPRINT", minutes ?? SESSION_MINUTES.SPRINT);
     case "--qualifying":
-      return qualifyingCommand();
+      return qualifyingCommand(minutes ?? SESSION_MINUTES.QUALIFYING);
     case "--race":
-      return liveCommand("RACE", minutes ?? LIVE_MINUTES.RACE);
+      return liveCommand("RACE", minutes ?? SESSION_MINUTES.RACE);
     case "--penalty":
       return penaltyCommand();
     case "--final":
