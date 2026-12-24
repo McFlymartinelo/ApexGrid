@@ -50,7 +50,7 @@ import {
 /**
  * Production-safe demo weekend, to play a whole Grand Prix with friends. It
  * creates a fake Grand Prix that never collides with the real calendar, then
- * each command plays one session: Sprint Qualifying, Qualifying, Sprint, race,
+ * each command plays one session: Sprint Qualifying, Sprint, Qualifying, race,
  * then penalty and final. As in the real calendar, a session locks at its own
  * start and never closes the following ones.
  *
@@ -84,8 +84,8 @@ const SESSION_MINUTES = {
 /** Playing order, with the command of each session. */
 const STEPS = [
   { type: "SPRINT_QUALIFYING", command: "--sprint-qualifying" },
-  { type: "QUALIFYING", command: "--qualifying" },
   { type: "SPRINT", command: "--sprint" },
+  { type: "QUALIFYING", command: "--qualifying" },
   { type: "RACE", command: "--race" },
 ] as const;
 /** PostgreSQL advisory lock: two commands never play the weekend at once. */
@@ -253,8 +253,8 @@ async function createDemoWeekend(): Promise<void> {
   // on demand.
   const plan = [
     { type: "SPRINT_QUALIFYING", start: 20, end: 21 },
-    { type: "QUALIFYING", start: 24, end: 25 },
-    { type: "SPRINT", start: 28, end: 29 },
+    { type: "SPRINT", start: 24, end: 25 },
+    { type: "QUALIFYING", start: 28, end: 29 },
     { type: "RACE", start: 48, end: 50 },
   ] as const;
 
@@ -346,10 +346,10 @@ async function createDemoWeekend(): Promise<void> {
   printLinks(grandPrix.id, "SPRINT_QUALIFYING");
   console.log("  Les 4 grilles sont OPEN, cotes publiées.");
   console.log(
-    "  Verrouillage au départ de chaque séance : Qualifications sprint dans 20 h, Qualifications dans 24 h, Sprint dans 28 h, Course dans 48 h.",
+    "  Verrouillage au départ de chaque séance : Qualifications sprint dans 20 h, Sprint dans 24 h, Qualifications dans 28 h, Course dans 48 h.",
   );
   console.log(
-    "  Étapes : --sprint-qualifying, --qualifying, --sprint, --race, --penalty, --final ; --cleanup pour supprimer.",
+    "  Étapes : --sprint-qualifying, --sprint, --qualifying, --race, --penalty, --final ; --cleanup pour supprimer.",
   );
   const older = await unfinishedRealRaces(season.id, DEMO_EXTERNAL_ID);
   if (older.length > 0) {
@@ -661,8 +661,8 @@ function printHelp(): void {
 
   (sans option)   crée le week-end, ou le recrée en effaçant les grilles
   --sprint-qualifying  verrouille les Qualifications sprint, puis résultat
-  --qualifying    verrouille les Qualifications, puis publie leur résultat
   --sprint        verrouille le Sprint, le joue en direct, puis résultat
+  --qualifying    verrouille les Qualifications, puis publie leur résultat
   --race          verrouille la Course, la joue en direct, puis résultat
   --penalty       pénalise le vainqueur et recalcule les scores
   --final         fige les 4 séances en FINAL
@@ -676,8 +676,8 @@ Raccourcis, sans direct, pour la prochaine séance seulement :
   --lock          la verrouille et révèle ses grilles
   --result        publie son résultat
 
-En local : npm run demo:weekend -- --qualifying
-En Docker : docker compose exec app node dist/weekend-demo.cjs --qualifying`);
+En local : npm run demo:weekend -- --sprint-qualifying
+En Docker : docker compose exec app node dist/weekend-demo.cjs --sprint-qualifying`);
 }
 
 function parseArguments(args: readonly string[]): {

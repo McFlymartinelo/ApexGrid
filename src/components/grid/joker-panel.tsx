@@ -30,7 +30,7 @@ const ICONS: Record<JokerType, LucideIcon> = {
 };
 
 const SESSION_SHORT: Record<JokerType, string> = {
-  DRS_DOUBLE: "QS · Q · S · C",
+  DRS_DOUBLE: "QS · S · Q · C",
   SUPER_SOFT_DNF_SHIELD: "S · C",
   UNDERCUT_LATE_SWAP: "C",
 };

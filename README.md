@@ -227,8 +227,8 @@ ensuite une séance, quand tout le monde est prêt :
 ```bash
 docker compose exec app node dist/weekend-demo.cjs               # créer / réinitialiser
 docker compose exec app node dist/weekend-demo.cjs --sprint-qualifying  # Qualifications sprint (2 min) + résultat
-docker compose exec app node dist/weekend-demo.cjs --qualifying  # Qualifications (2 min) + résultat
 docker compose exec app node dist/weekend-demo.cjs --sprint      # Sprint en direct (5 min) + résultat
+docker compose exec app node dist/weekend-demo.cjs --qualifying  # Qualifications (2 min) + résultat
 docker compose exec app node dist/weekend-demo.cjs --race        # Course en direct (10 min) + résultat
 docker compose exec app node dist/weekend-demo.cjs --penalty     # vainqueur pénalisé, scores corrigés
 docker compose exec app node dist/weekend-demo.cjs --final       # figer en FINAL
@@ -240,7 +240,7 @@ docker compose exec app node dist/weekend-demo.cjs --cleanup     # supprimer le 
   `/leagues?segment=live`.
 - Chaque séance se verrouille à son propre départ et les suivantes restent
   ouvertes. La commande donne le départ ; sans elle, le verrouillage tombe
-  20 h (Qualifications sprint), 24 h (Qualifications), 28 h (Sprint) et 48 h
+  20 h (Qualifications sprint), 24 h (Sprint), 28 h (Qualifications) et 48 h
   (Course) après la création. Le résultat n'est jamais automatique.
 - C'est la règle du vrai calendrier. L'échange tardif ne s'ouvre donc plus : le
   podium reste modifiable jusqu'au départ.
@@ -495,7 +495,7 @@ Le week-end affiché est le prochain Grand Prix dont la course n'est pas
 terminée, sinon la dernière manche de la saison active.
 
 - **Statut par séance** : chaque séance a son propre statut effectif, calculé
-  avec `getEffectiveStatus` ; les pastilles Q. Sprint / Qualifs / Sprint / Course et le
+  avec `getEffectiveStatus` ; les pastilles Q. Sprint / Sprint / Qualifs / Course et le
   compte à rebours lisent la séance sélectionnée.
 - **Heures locales** : les instants UTC sont convertis dans le fuseau du
   navigateur par un composant client, sans divergence d'hydratation.
