@@ -2,6 +2,7 @@ import type { BadgeType } from "./badges";
 import type { DraftPicks } from "./grid-picks";
 import type { JokerType } from "./jokers";
 import type { LeagueRace } from "./league-race";
+import type { MemberRide } from "./member-ride";
 import type { LiveLeaderboardSnapshot } from "./live/view";
 import type { TeamDraftReason, TeamStanding } from "./teams";
 import type { WeekendSessionView, WeekendView } from "./weekend-types";
@@ -24,6 +25,8 @@ export type RankedLeagueMember = {
   totalPoints: number;
   lastFinalPoints: number;
   provisional: boolean;
+  /** Favourite team and driver; null when none is set. */
+  ride: MemberRide | null;
 };
 
 export type MemberGrid = {
