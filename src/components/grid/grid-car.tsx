@@ -22,14 +22,17 @@ export function GridCar({
   car,
   accent = 0,
   color,
+  raceNumber = null,
 }: {
   car: CarKey | null;
   /** 0 or 1: tells the two cars of a team apart. */
   accent?: number;
   /** Team colour; omitted for an empty place. */
   color?: string;
+  /** Painted on the car. */
+  raceNumber?: number | null;
 }) {
-  const src = useCarImage(gridImages, car, accent);
+  const src = useCarImage(gridImages, car, accent, raceNumber);
 
   return (
     <span

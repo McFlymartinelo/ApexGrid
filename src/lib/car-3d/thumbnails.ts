@@ -30,10 +30,24 @@ type Images = readonly string[] | null;
 
 const pause = () => new Promise((resolve) => setTimeout(resolve, 16));
 
-/** Renders each car once per page load with a single shared WebGL context. */
-function createStudio(shot: Shot): (car: CarKey) => Promise<Images> {
-  const images = new Map<CarKey, Promise<Images>>();
-  let queue: { car: CarKey; resolve: (images: Images) => void }[] = [];
+export type CarImages = (
+  car: CarKey,
+  /** Race number painted on the car; null leaves it blank. */
+  raceNumber?: number | null,
+) => Promise<Images>;
+
+/**
+ * Renders each car and number once per page load with a single shared WebGL
+ * context.
+ */
+function createStudio(shot: Shot): CarImages {
+  const images = new Map<string, Promise<Images>>();
+  let queue: {
+    id: string;
+    car: CarKey;
+    raceNumber: number | null;
+    resolve: (images: Images) => void;
+  }[] = [];
   let running = false;
 
   async function run() {
@@ -49,16 +63,17 @@ function createStudio(shot: Shot): (car: CarKey) => Promise<Images> {
         w: shot.width,
         h: shot.height,
         dpr: 3,
+        font: getComputedStyle(document.body).fontFamily,
       };
       const viewer = new Car3D(canvas, options);
       if (viewer.gl) {
         viewer.go(shot.view, true);
         // One car per tick, so the page stays responsive on a phone.
         for (let job = queue.shift(); job; job = queue.shift()) {
-          const { car, resolve } = job;
+          const { car, raceNumber, resolve } = job;
           resolve(
             shot.accents.map((accent) => {
-              viewer.paint(car, null, accent);
+              viewer.paint(car, raceNumber, accent);
               viewer.draw();
               return canvas.toDataURL("image/webp", 0.92);
             }),
@@ -74,19 +89,20 @@ function createStudio(shot: Shot): (car: CarKey) => Promise<Images> {
       const missed = queue;
       queue = [];
       for (const job of missed) {
-        images.delete(job.car);
+        images.delete(job.id);
         job.resolve(null);
       }
     }
   }
 
-  return (car) => {
-    const known = images.get(car);
+  return (car, raceNumber = null) => {
+    const id = `${car}:${raceNumber ?? ""}`;
+    const known = images.get(id);
     if (known) return known;
     const image = new Promise<Images>((resolve) => {
-      queue.push({ car, resolve });
+      queue.push({ id, car, raceNumber, resolve });
     });
-    images.set(car, image);
+    images.set(id, image);
     void run();
     return image;
   };

@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Crown, Users } from "lucide-react";
+import { Users } from "lucide-react";
 
 import { AwardPanel } from "@/components/leagues/award-panel";
 import { CopyInviteCode } from "@/components/leagues/copy-invite-code";
 import { LeagueActions } from "@/components/leagues/league-actions";
+import { LeagueRanking } from "@/components/leagues/league-ranking";
 import { LiveLeaderboard } from "@/components/leagues/live-leaderboard";
 import { MemberGridCard } from "@/components/leagues/member-grid-card";
 import { TeamsPanel } from "@/components/leagues/teams-panel";
@@ -13,7 +14,6 @@ import { SeasonRefresh } from "@/components/live/season-refresh";
 import { LeagueRaceReplay } from "@/components/results/league-race-replay";
 import { SessionPills } from "@/components/grid/session-pills";
 import { StatusBadge } from "@/components/grid/status-badge";
-import { UserAvatar } from "@/components/ui/user-avatar";
 import { PageHeader } from "@/components/ui/page-header";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { getLeaguesView } from "@/lib/leagues";
@@ -220,70 +220,10 @@ export default async function LeaguesPage({ searchParams }: PageProps) {
       {segment === "ranking" && (
         <>
 
-      <section className="overflow-hidden rounded-2xl border border-borderSubtle bg-surface">
-        <div className="flex items-center justify-between gap-2 border-b border-borderSubtle bg-bgMain/80 px-4 py-2.5 font-mono text-[11px] uppercase text-textMuted">
-          <span>Classement</span>
-          <span>Points saison</span>
-        </div>
-        <div className="divide-y divide-borderSubtle">
-          {view.ranking.map((member, index) => (
-            <div
-              key={member.userId}
-              className={`flex items-center justify-between gap-2 px-4 py-3 ${
-                member.isMe ? "bg-racingRed/10" : ""
-              }`}
-            >
-              <div className="flex min-w-0 items-center gap-2.5">
-                <span
-                  className={`w-5 font-mono text-xs font-black ${
-                    index === 0 ? "text-amber-400" : "text-textMuted"
-                  }`}
-                >
-                  {index + 1}
-                </span>
-                <UserAvatar
-                  userId={member.userId}
-                  seed={member.avatarSeed}
-                  color={member.avatarColor}
-                  version={member.avatarVersion}
-                  size={32}
-                  className={member.isMe ? "ring-2 ring-racingRed" : ""}
-                />
-                <div className="min-w-0">
-                  <span className="flex items-center gap-1.5">
-                    <span className="truncate text-xs font-extrabold text-textMain">
-                      {member.displayName}
-                    </span>
-                    {member.isMe && (
-                      <span className="rounded bg-telemetry/15 px-1.5 py-0.5 font-mono text-[11px] font-bold text-telemetry">
-                        Moi
-                      </span>
-                    )}
-                    {member.isOwner && (
-                      <Crown
-                        className="h-3.5 w-3.5 shrink-0 text-amber-400"
-                        aria-label="Propriétaire de la ligue"
-                      />
-                    )}
-                  </span>
-                  <span className="mt-0.5 block font-mono text-[11px] text-textMuted">
-                    Dernière séance : {member.lastFinalPoints} pts
-                    {member.provisional && " · provisoire"}
-                  </span>
-                </div>
-              </div>
-              <span className="shrink-0 font-mono text-sm font-black text-textMain">
-                {member.totalPoints} pts
-              </span>
-            </div>
-          ))}
-        </div>
-        {view.hasProvisionalScores && (
-          <p className="border-t border-borderSubtle bg-bgMain/60 px-4 py-2 text-[11px] text-amber-300/80">
-            Certains points sont provisoires et peuvent encore changer.
-          </p>
-        )}
-      </section>
+      <LeagueRanking
+        ranking={view.ranking}
+        hasProvisionalScores={view.hasProvisionalScores}
+      />
 
       {selectedSession && view.weekend ? (
         <>

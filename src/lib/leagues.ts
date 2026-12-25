@@ -3,6 +3,7 @@ import { and, asc, eq, inArray } from "drizzle-orm";
 import { getDb } from "./db";
 import { getSeasonVersion } from "./season-version";
 import {
+  drivers,
   grandsPrix,
   leagueAwards,
   leagueMembers,
@@ -29,6 +30,7 @@ import type {
   RankedLeagueMember,
 } from "./league-types";
 import { getLiveLeaderboardView } from "./live/view";
+import { memberRide } from "./member-ride";
 import {
   canEditLeagueTeams,
   computeTeamStandings,
@@ -110,17 +112,26 @@ export async function getLeaguesView(
     leagueSummaries.find((league) => league.id === selectedRow.id) ??
     leagueSummaries[0]!;
 
-  const memberRows = await db
-    .select({
-      userId: leagueMembers.userId,
-      displayName: users.displayName,
-      avatarSeed: users.avatarSeed,
-      avatarColor: users.avatarColor,
-      avatarUpdatedAt: users.avatarUpdatedAt,
-    })
-    .from(leagueMembers)
-    .innerJoin(users, eq(users.id, leagueMembers.userId))
-    .where(eq(leagueMembers.leagueId, selectedRow.id));
+  const [memberRows, driverRows] = await Promise.all([
+    db
+      .select({
+        userId: leagueMembers.userId,
+        displayName: users.displayName,
+        avatarSeed: users.avatarSeed,
+        avatarColor: users.avatarColor,
+        avatarUpdatedAt: users.avatarUpdatedAt,
+        favoriteDriver: users.favoriteDriver,
+        favoriteTeam: users.favoriteTeam,
+      })
+      .from(leagueMembers)
+      .innerJoin(users, eq(users.id, leagueMembers.userId))
+      .where(eq(leagueMembers.leagueId, selectedRow.id)),
+    db
+      .select()
+      .from(drivers)
+      .where(eq(drivers.seasonId, selectedRow.seasonId))
+      .orderBy(asc(drivers.fullName)),
+  ]);
 
   const memberIds = memberRows.map((member) => member.userId);
 
@@ -192,6 +203,7 @@ export async function getLeaguesView(
       totalPoints: totals.get(member.userId) ?? 0,
       lastFinalPoints: lastFinal.get(member.userId)?.points ?? 0,
       provisional: provisionalUsers.has(member.userId),
+      ride: memberRide(member, driverRows, season.year),
     })),
   );
 
