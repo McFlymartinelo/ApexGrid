@@ -1,3 +1,4 @@
+import type { FlapZone } from "./flap-zones";
 import type { Car3D, CarOptions } from "./renderer.mjs";
 
 /** The part of Car3D that the constructor sheet drives. */
@@ -14,7 +15,11 @@ export class DetailedCar implements CarViewer {
   sel: string;
   mark: number;
   /** Rejects when the file is missing or unreadable. */
-  open(url: string, signal?: AbortSignal): Promise<void>;
+  open(
+    url: string,
+    signal?: AbortSignal,
+    flaps?: readonly FlapZone[],
+  ): Promise<void>;
   paint: Car3D["paint"];
   go: Car3D["go"];
   wake(): void;

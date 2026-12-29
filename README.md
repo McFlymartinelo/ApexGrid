@@ -189,6 +189,9 @@ npm run car:models -- "F:/Modeles 3D/F1/2026"        # allège les .glb (≈ 3,5
 scp -r car-models utilisateur@serveur:chemin/ApexGrid/   # copie sur le serveur
 ```
 
+Les ailerons mobiles sont découpés à l'ouverture du modèle, d'après les zones de
+`src/lib/car-3d/flap-zones.ts` (Ferrari pour l'instant).
+
 Le dossier doit exister avant `docker compose up -d`. Un fichier manquant ou
 supprimé fait revenir la voiture dessinée par l'app, sans redémarrage. Pour une
 nouvelle écurie, compléter `src/lib/car-3d/external-models.ts` et

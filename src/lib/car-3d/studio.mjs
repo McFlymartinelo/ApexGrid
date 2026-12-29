@@ -6,6 +6,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { carDetails } from "./details.mjs";
+import { cutFlaps } from "./flaps.mjs";
 import { AMBIENT_OCCLUSION } from "./ambient-occlusion.mjs";
 import { buildCar } from "./geometry.mjs";
 import { LIVERIES } from "./liveries.mjs";
@@ -273,7 +274,8 @@ export class ThreeCar {
     r.toneMapping = THREE.CustomToneMapping;
     r.shadowMap.enabled = true;
     r.shadowMap.type = THREE.PCFShadowMap;
-    // The car never moves relative to the light: one shadow pass per livery.
+    // Only the flaps move relative to the light: one shadow pass per livery,
+    // then one per openFlaps().
     r.shadowMap.autoUpdate = false;
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(
@@ -394,9 +396,10 @@ export class ThreeCar {
 
   /**
    * Shows an external GLB in the same studio, brought to the size of our car:
-   * centred, wheels on the ground, nose towards -z. `turn` adds half a turn.
+   * centred, wheels on the ground, nose towards -z. `turn` adds half a turn;
+   * `flaps` are the zones that openFlaps() moves.
    */
-  async load(buffer, { turn = false } = {}) {
+  async load(buffer, { turn = false, flaps = [] } = {}) {
     const { scene: model } = await new GLTFLoader()
       // Files must be quantized, not meshopt: the CSP forbids WebAssembly.
       // Images through <img>: the app's CSP forbids fetching blob: URLs.
@@ -449,8 +452,17 @@ export class ThreeCar {
     });
     this.car.clear();
     this.car.add(holder);
+    holder.updateMatrixWorld(true);
+    this.flapTint = { value: 0 };
+    this.flaps = cutFlaps(model, this.car, flaps, this.flapTint);
     this.renderer.shadowMap.needsUpdate = true;
     return { triangles, size: box.getSize(new THREE.Vector3()).toArray() };
+  }
+
+  /** From 0, closed, to 1. */
+  openFlaps(amount) {
+    for (const { hinge, angle } of this.flaps) hinge.rotation.x = angle * amount;
+    this.renderer.shadowMap.needsUpdate = true;
   }
 
   /** Same camera as Car3D.mat(). */

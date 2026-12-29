@@ -15,8 +15,8 @@ export class DetailedCar extends ThreeCar {
     this.gl = this.renderer.getContext();
     this.view = { yaw: 0, pitch: 0.3, dist: 1, tx: 0, ty: 30, tz: 0 };
     this.target = { ...this.view };
-    // Written by the sheet; the model has neither power unit nor moving flaps.
-    this.tg = this.tf = this.mark = 0;
+    // Written by the sheet; the model has no power unit.
+    this.tg = this.tf = this.mark = this.flap = 0;
     this.sel = "";
     canvas.addEventListener("webglcontextlost", (e) => {
       e.preventDefault();
@@ -26,10 +26,10 @@ export class DetailedCar extends ThreeCar {
     });
   }
 
-  async open(url, signal) {
+  async open(url, signal, flaps) {
     const response = await fetch(url, { signal });
     if (!response.ok) throw new Error(`${url}: ${response.status}`);
-    await this.load(await response.arrayBuffer());
+    await this.load(await response.arrayBuffer(), { flaps });
   }
 
   /** The livery and race number belong to the model. */
@@ -64,6 +64,13 @@ export class DetailedCar extends ThreeCar {
         moving += Math.abs(delta) / (key[0] === "t" ? 100 : 1);
         this.view[key] += delta * ease;
       }
+      const swing = this.tf - this.flap;
+      if (swing) {
+        moving += Math.abs(swing);
+        this.flap = Math.abs(swing) < 0.0008 ? this.tf : this.flap + swing * ease;
+        this.openFlaps(this.flap);
+      }
+      this.flapTint.value = this.mark ? 1 : 0;
       this.draw(this.view);
       if (moving > 0.0008) this.raf = requestAnimationFrame(frame);
     };

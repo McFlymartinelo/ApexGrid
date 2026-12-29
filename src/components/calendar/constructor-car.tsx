@@ -9,6 +9,7 @@ import {
   MODEL_AUTHOR,
   MODEL_LICENSE,
 } from "@/lib/car-3d/external-models";
+import { FLAP_ZONES, type FlapZone } from "@/lib/car-3d/flap-zones";
 import type { CarOptions, CarView } from "@/lib/car-3d/renderer.mjs";
 import {
   DRIVER_ACCENTS,
@@ -33,6 +34,11 @@ const HOME_VIEWS: Record<Mode, CarView> = {
   body: { yaw: 0.78, pitch: 0.24, dist: 0.75, tx: 0, ty: 12, tz: -18 },
   engine: { yaw: -2, pitch: 0.62, dist: 0.44, tx: 0, ty: 10, tz: 70 },
   aero: { yaw: 1.05, pitch: 0.3, dist: 0.86, tx: 0, ty: 14, tz: -32 },
+};
+
+/** Higher up: the endplates of the external models hide the front flaps. */
+const MODEL_AERO_VIEW: CarView = {
+  yaw: 0.62, pitch: 0.5, dist: 0.8, tx: 0, ty: 14, tz: -25,
 };
 
 const VIEWS: readonly { id: ViewId; label: string; view: CarView }[] = [
@@ -63,12 +69,13 @@ async function createViewer(
   options: CarOptions,
   model: string | undefined,
   signal: AbortSignal,
+  flaps: readonly FlapZone[] | undefined,
 ): Promise<CarViewer> {
   if (model) {
     const { DetailedCar } = await import("@/lib/car-3d/detailed.mjs");
     const viewer = new DetailedCar(canvas, options);
     try {
-      await viewer.open(model, signal);
+      await viewer.open(model, signal, flaps);
       return viewer;
     } catch (error) {
       viewer.stop();
@@ -112,10 +119,11 @@ export function ConstructorCar({
   /** Bumped to rebuild the viewer after the browser dropped its context. */
   const [attempt, setAttempt] = useState(0);
 
-  /** External model, on the body tab only: the other tabs need our own car. */
+  /** External model, except on the tabs that need the parts of our own car. */
   const source = EXTERNAL_MODELS[spec.key];
-  const model =
-    mode === "body" && source ? carModelUrl(spec.key) : undefined;
+  const flaps = FLAP_ZONES[spec.key];
+  const modelled = mode === "body" || (mode === "aero" && flaps !== undefined);
+  const model = modelled && source ? carModelUrl(spec.key) : undefined;
   const [missingModel, setMissingModel] = useState<string | null>(null);
   const shownModel = model === missingModel ? undefined : model;
 
@@ -164,6 +172,7 @@ export function ConstructorCar({
       },
       shownModel,
       download.signal,
+      flaps,
     )
       .then((created) => {
         if (cancelled) {
@@ -195,7 +204,7 @@ export function ConstructorCar({
       canvas.remove();
       setCar(null);
     };
-  }, [attempt, shownModel]);
+  }, [attempt, shownModel, flaps]);
 
   useEffect(() => {
     car?.paint(
@@ -207,8 +216,8 @@ export function ConstructorCar({
   }, [car, spec.key, raceNumber, driverIndex, teamColor]);
 
   useEffect(() => {
-    car?.go(HOME_VIEWS[mode]);
-  }, [car, mode]);
+    car?.go(mode === "aero" && shownModel ? MODEL_AERO_VIEW : HOME_VIEWS[mode]);
+  }, [car, mode, shownModel]);
 
   useEffect(() => {
     if (!car) return;
@@ -230,6 +239,22 @@ export function ConstructorCar({
     canvas.setAttribute("aria-label", label);
     canvas.style.cssText = "cursor:grab;touch-action:pan-y;outline-offset:-3px";
   }, [car, label]);
+
+  const credit = shownModel && source && (
+    <Note>
+      Modèle 3D :{" "}
+      <CreditLink href={source}>{spec.chassis}</CreditLink> par{" "}
+      <CreditLink href={MODEL_AUTHOR.url}>
+        {MODEL_AUTHOR.name}
+      </CreditLink>
+      , licence{" "}
+      <CreditLink href={MODEL_LICENSE.url}>
+        {MODEL_LICENSE.name}
+      </CreditLink>
+      . Fichier allégé, couleurs ajustées{flaps && " et ailerons animés"} pour
+      l&apos;app.
+    </Note>
+  );
 
   return (
     <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_360px]">
@@ -369,20 +394,7 @@ export function ConstructorCar({
                 ["Base", spec.base],
               ]}
             />
-            {shownModel && source && (
-              <Note>
-                Modèle 3D :{" "}
-                <CreditLink href={source}>{spec.chassis}</CreditLink> par{" "}
-                <CreditLink href={MODEL_AUTHOR.url}>
-                  {MODEL_AUTHOR.name}
-                </CreditLink>
-                , licence{" "}
-                <CreditLink href={MODEL_LICENSE.url}>
-                  {MODEL_LICENSE.name}
-                </CreditLink>
-                . Fichier allégé et couleurs ajustées pour l&apos;app.
-              </Note>
-            )}
+            {credit}
             <Box title="Gabarit 2026">
               <dl className="grid grid-cols-3 gap-2">
                 {[
@@ -535,6 +547,7 @@ export function ConstructorCar({
               dépassement : à moins d&apos;une seconde de la voiture devant, le
               pilote dispose de plus de puissance électrique.
             </Note>
+            {credit}
           </>
         )}
       </div>
