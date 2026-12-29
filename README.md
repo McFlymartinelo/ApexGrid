@@ -190,7 +190,9 @@ scp -r car-models utilisateur@serveur:chemin/ApexGrid/   # copie sur le serveur
 ```
 
 Les ailerons mobiles sont découpés à l'ouverture du modèle, d'après les zones de
-`src/lib/car-3d/flap-zones.ts`.
+`src/lib/car-3d/flap-zones.ts`. L'onglet Moteur rend la carrosserie transparente
+et complète le moteur du modèle avec les pièces de l'app, d'après
+`src/lib/car-3d/engine-views.ts`.
 
 Le dossier doit exister avant `docker compose up -d`. Un fichier manquant ou
 supprimé fait revenir la voiture dessinée par l'app, sans redémarrage. Pour une

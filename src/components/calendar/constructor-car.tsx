@@ -9,6 +9,7 @@ import {
   MODEL_AUTHOR,
   MODEL_LICENSE,
 } from "@/lib/car-3d/external-models";
+import { ENGINE_VIEWS, type EngineView } from "@/lib/car-3d/engine-views";
 import { FLAP_ZONES, type FlapZone } from "@/lib/car-3d/flap-zones";
 import type { CarOptions, CarView } from "@/lib/car-3d/renderer.mjs";
 import {
@@ -77,12 +78,13 @@ async function createViewer(
   model: string | undefined,
   signal: AbortSignal,
   flaps: readonly FlapZone[] | undefined,
+  engine: EngineView | undefined,
 ): Promise<CarViewer> {
   if (model) {
     const { DetailedCar } = await import("@/lib/car-3d/detailed.mjs");
     const viewer = new DetailedCar(canvas, options);
     try {
-      await viewer.open(model, signal, flaps);
+      await viewer.open(model, signal, flaps, engine);
       return viewer;
     } catch (error) {
       viewer.stop();
@@ -126,11 +128,10 @@ export function ConstructorCar({
   /** Bumped to rebuild the viewer after the browser dropped its context. */
   const [attempt, setAttempt] = useState(0);
 
-  /** External model, except on the tabs that need the parts of our own car. */
   const source = EXTERNAL_MODELS[spec.key];
   const flaps = FLAP_ZONES[spec.key];
-  const modelled = mode === "body" || (mode === "aero" && flaps !== undefined);
-  const model = modelled && source ? carModelUrl(spec.key) : undefined;
+  const engine = ENGINE_VIEWS[spec.key];
+  const model = source ? carModelUrl(spec.key) : undefined;
   const [missingModel, setMissingModel] = useState<string | null>(null);
   const shownModel = model === missingModel ? undefined : model;
 
@@ -172,7 +173,9 @@ export function ConstructorCar({
           ENGINE_PARTS.forEach((entry, index) => {
             const pin = pins[index];
             if (!(pin instanceof HTMLElement)) return;
-            const [x, y] = current.proj(entry.point, width, height);
+            const point =
+              (shownModel && engine?.points[entry.id]) || entry.point;
+            const [x, y] = current.proj(point, width, height);
             pin.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
           });
         },
@@ -180,6 +183,7 @@ export function ConstructorCar({
       shownModel,
       download.signal,
       flaps,
+      engine,
     )
       .then((created) => {
         if (cancelled) {
@@ -211,7 +215,7 @@ export function ConstructorCar({
       canvas.remove();
       setCar(null);
     };
-  }, [attempt, shownModel, flaps]);
+  }, [attempt, shownModel, flaps, engine]);
 
   useEffect(() => {
     car?.paint(
@@ -258,8 +262,8 @@ export function ConstructorCar({
       <CreditLink href={MODEL_LICENSE.url}>
         {MODEL_LICENSE.name}
       </CreditLink>
-      . Fichier allégé, couleurs ajustées{flaps && " et ailerons animés"} pour
-      l&apos;app.
+      . Fichier allégé, couleurs ajustées, ailerons animés et moteur complété
+      pour l&apos;app.
     </Note>
   );
 
@@ -504,9 +508,10 @@ export function ConstructorCar({
             </Box>
             <Note>
               Plafonds du règlement. Les écuries ne publient pas leur puissance
-              réelle, et l&apos;intérieur est un schéma de principe commun à
-              toutes.
+              réelle, et l&apos;intérieur est une illustration, pas le vrai
+              moteur de l&apos;écurie.
             </Note>
+            {credit}
           </>
         )}
 

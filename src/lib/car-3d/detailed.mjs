@@ -4,7 +4,8 @@
  */
 import * as THREE from "three";
 
-import { ThreeCar } from "./studio.mjs";
+import { PowerUnit } from "./power-unit.mjs";
+import { carMeshes, ThreeCar } from "./studio.mjs";
 
 const VIEW = ["yaw", "pitch", "dist", "tx", "ty", "tz"];
 /** Slower than the real 0.4 s, to let the movement be seen. */
@@ -17,8 +18,8 @@ export class DetailedCar extends ThreeCar {
     this.gl = this.renderer.getContext();
     this.view = { yaw: 0, pitch: 0.3, dist: 1, tx: 0, ty: 30, tz: 0 };
     this.target = { ...this.view };
-    // Written by the sheet; the model has no power unit.
-    this.tg = this.tf = this.mark = this.flap = 0;
+    // Written by the sheet, like on Car3D.
+    this.tg = this.tf = this.mark = this.flap = this.ghost = 0;
     this.sel = "";
     canvas.addEventListener("webglcontextlost", (e) => {
       e.preventDefault();
@@ -28,14 +29,38 @@ export class DetailedCar extends ThreeCar {
     });
   }
 
-  async open(url, signal, flaps) {
+  async open(url, signal, flaps, engine) {
+    this.engine = engine;
     const response = await fetch(url, { signal });
     if (!response.ok) throw new Error(`${url}: ${response.status}`);
     await this.load(await response.arrayBuffer(), { flaps });
   }
 
+  /** Built on the first visit: our own parts take a moment to generate. */
+  showEngine(amount) {
+    this.powerUnit ??= new PowerUnit(
+      this.model,
+      this.car,
+      this.engine,
+      carMeshes(this.key3d, this.engine.own).map(({ name, kind, geometry }) => ({
+        name,
+        geometry,
+        material: this.materials[kind],
+      })),
+    );
+    this.powerUnit.select(this.sel);
+    if (this.powerUnit.show(amount)) this.renderer.shadowMap.needsUpdate = true;
+  }
+
+  /** Projects a point of the scene to CSS pixels. */
+  proj(point, w, h) {
+    const p = new THREE.Vector3(...point).project(this.camera);
+    return [(p.x * 0.5 + 0.5) * w, (0.5 - p.y * 0.5) * h];
+  }
+
   /** The livery and race number belong to the model. */
-  paint(_car, _raceNumber, _accent, teamColor) {
+  paint(car, _raceNumber, _accent, teamColor) {
+    this.key3d = car;
     if (teamColor) this.uniforms.team.value.set(teamColor);
     this.wake();
   }
@@ -74,7 +99,14 @@ export class DetailedCar extends ThreeCar {
         this.openFlaps(THREE.MathUtils.smoothstep(this.flap, 0, 1));
       }
       this.flapTint.value = this.mark ? 1 : 0;
+      if (this.engine && (this.tg || this.powerUnit)) {
+        const gap = this.tg - this.ghost;
+        this.ghost = Math.abs(gap) < 0.004 ? this.tg : this.ghost + gap * ease;
+        moving += Math.abs(this.tg - this.ghost);
+        this.showEngine(this.ghost);
+      }
       this.draw(this.view);
+      this.o.onDraw?.(this, this.canvas.clientWidth, this.canvas.clientHeight);
       if (moving > 0.0008) this.raf = requestAnimationFrame(frame);
     };
     this.raf = requestAnimationFrame(frame);

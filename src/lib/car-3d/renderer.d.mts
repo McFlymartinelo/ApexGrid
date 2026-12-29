@@ -22,7 +22,7 @@ export type CarOptions = {
   dpr?: number;
   /** CSS font-family of the race number. */
   font?: string;
-  onDraw?: (car: Car3D, width: number, height: number) => void;
+  onDraw?: (car: Pick<Car3D, "proj">, width: number, height: number) => void;
   /** The user turned the car by hand. */
   onTurn?: () => void;
   /** The browser dropped the WebGL context: create a new viewer. */

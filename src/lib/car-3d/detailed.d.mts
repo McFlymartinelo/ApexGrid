@@ -1,10 +1,11 @@
+import type { EngineView } from "./engine-views";
 import type { FlapZone } from "./flap-zones";
 import type { Car3D, CarOptions } from "./renderer.mjs";
 
 /** The part of Car3D that the constructor sheet drives. */
 export type CarViewer = Pick<
   Car3D,
-  "tg" | "tf" | "sel" | "mark" | "paint" | "go" | "wake" | "bind" | "stop"
+  "tg" | "tf" | "sel" | "mark" | "paint" | "proj" | "go" | "wake" | "bind" | "stop"
 > & { readonly gl: unknown };
 
 export class DetailedCar implements CarViewer {
@@ -19,8 +20,10 @@ export class DetailedCar implements CarViewer {
     url: string,
     signal?: AbortSignal,
     flaps?: readonly FlapZone[],
+    engine?: EngineView,
   ): Promise<void>;
   paint: Car3D["paint"];
+  proj: Car3D["proj"];
   go: Car3D["go"];
   wake(): void;
   bind(): void;

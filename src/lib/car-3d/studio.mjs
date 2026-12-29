@@ -17,7 +17,7 @@ const AO_VALUES = Float32Array.from(
   AMBIENT_OCCLUSION,
   (c) => (AO_ALPHABET.indexOf(c) / 63) ** 2,
 );
-/** Exterior mesh groups; the engine parts are left out of the prototype. */
+/** Exterior mesh groups. */
 const GROUPS = ["body", "solid", "fwing", "rwing"];
 /** Nose to rear wing, in centimetres. */
 const CAR_LENGTH = 520;
@@ -228,13 +228,13 @@ function studio() {
   return scene;
 }
 
-function carMeshes(key) {
+export function carMeshes(key, names = GROUPS) {
   const groups = buildCar(key, LIVERIES[key]);
   const kindOf = [];
   Object.entries(KINDS).forEach(([kind, { ids }]) =>
     ids.forEach((id) => (kindOf[id] = kind)),
   );
-  return GROUPS.flatMap((name) => {
+  return names.flatMap((name) => {
     const s = groups[name];
     const attributes = {
       position: new THREE.BufferAttribute(new Float32Array(s.p), 3),
@@ -256,7 +256,7 @@ function carMeshes(key) {
       const geometry = new THREE.BufferGeometry();
       for (const a in attributes) geometry.setAttribute(a, attributes[a]);
       geometry.setIndex(index);
-      return { kind, geometry };
+      return { name, kind, geometry };
     });
   });
 }
@@ -450,6 +450,7 @@ export class ThreeCar {
       for (const key of ["map", "normalMap", "roughnessMap", "metalnessMap"])
         if (mesh.material[key]) mesh.material[key].anisotropy = 8;
     });
+    this.model = model;
     this.car.clear();
     this.car.add(holder);
     holder.updateMatrixWorld(true);
