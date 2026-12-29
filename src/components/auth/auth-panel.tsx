@@ -41,6 +41,8 @@ const ERROR_MESSAGES: Record<string, string> = {
     "L'envoi de l'e-mail a échoué. Réessaie dans un instant.",
   INVALID_TICKET:
     "La vérification a expiré. Recommence depuis l'adresse e-mail.",
+  SIGNUP_CLOSED:
+    "Les inscriptions sont sur invitation. Demande à l'administrateur d'ajouter ton adresse.",
   INVALID_DISPLAY_NAME: "Choisis un nom entre 2 et 32 caractères.",
   INVALID_INPUT: "Vérifie les informations saisies.",
   FORBIDDEN_ORIGIN: "Requête refusée. Recharge la page et réessaie.",

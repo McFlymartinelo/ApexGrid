@@ -12,7 +12,7 @@ import {
 import { sessionSecret } from "@/lib/auth/secrets";
 import { completeSignup } from "@/lib/auth/service";
 import { getDb } from "@/lib/db";
-import { serverEnv } from "@/lib/env";
+import { maySignUp, serverEnv } from "@/lib/env";
 import {
   ensureSameOrigin,
   handleApiError,
@@ -48,6 +48,7 @@ export async function POST(request: Request): Promise<NextResponse> {
         repo: createAuthRepository(db),
         rateLimiter: createDrizzleRateLimiter(db),
         now,
+        maySignUp,
       },
       {
         email: ticket.email,

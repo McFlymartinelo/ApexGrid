@@ -21,7 +21,7 @@ import {
   parseBody,
 } from "@/lib/http/api";
 import { getClientIp, trustedProxyHeaders } from "@/lib/http/client-ip";
-import { serverEnv } from "@/lib/env";
+import { maySignUp, serverEnv } from "@/lib/env";
 
 const bodySchema = z.object({
   email: z.string().trim().toLowerCase().email().max(EMAIL_MAX_LENGTH),
@@ -43,6 +43,7 @@ export async function POST(request: Request): Promise<NextResponse> {
         repo: createAuthRepository(db),
         rateLimiter: createDrizzleRateLimiter(db),
         now,
+        maySignUp,
         otpSecret: otpSecret(),
       },
       {

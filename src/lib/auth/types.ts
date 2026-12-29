@@ -86,11 +86,17 @@ export type RequestOtpDeps = AuthBaseDeps & {
   codeGenerator?: () => string;
 };
 
-export type VerifyOtpDeps = AuthBaseDeps & {
-  otpSecret: string;
+type SignupGate = {
+  /** Decides whether a new account may be created for a verified e-mail. */
+  maySignUp: (email: string) => boolean;
 };
 
-export type CompleteSignupDeps = AuthBaseDeps;
+export type VerifyOtpDeps = AuthBaseDeps &
+  SignupGate & {
+    otpSecret: string;
+  };
+
+export type CompleteSignupDeps = AuthBaseDeps & SignupGate;
 
 export type VerifyOtpResult =
   | { kind: "session"; user: AuthUser }
@@ -103,7 +109,8 @@ export type AuthErrorCode =
   | "TOO_MANY_ATTEMPTS"
   | "SEND_FAILED"
   | "INVALID_DISPLAY_NAME"
-  | "INVALID_TICKET";
+  | "INVALID_TICKET"
+  | "SIGNUP_CLOSED";
 
 export class AuthError extends Error {
   constructor(

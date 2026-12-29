@@ -154,6 +154,7 @@ Variables indispensables dans `.env` :
 | `OTP_HMAC_SECRET` | ≥ 32 octets, HMAC des codes OTP (valeur différente) |
 | `BREVO_API_KEY` | envoi réel des codes OTP |
 | `ADMIN_EMAILS` | liste séparée par virgules des admins |
+| `SIGNUP_EMAILS` | adresses autorisées à créer un compte, séparées par virgules ; vide = inscription ouverte à tous. Les comptes existants et les admins ne sont pas concernés |
 | `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` / `VAPID_SUBJECT` | Web Push |
 | `NOTIFICATIONS_TIMEZONE` | fuseau du rappel de 9 h et des heures affichées dans les notifications (défaut `Europe/Paris`) |
 | `SEASON_YEAR` | saison synchronisée et seedée |

@@ -161,6 +161,11 @@ export async function verifyOtp(
     if (user) return { kind: "session", user };
   }
 
+  // Only said once the e-mail is verified: a stranger cannot probe the list.
+  if (!deps.maySignUp(challenge.email)) {
+    throw new AuthError("SIGNUP_CLOSED", 403);
+  }
+
   return { kind: "signup", email: challenge.email };
 }
 
@@ -184,6 +189,9 @@ export async function completeSignup(
 
   const existing = await deps.repo.findUserByEmail(email);
   if (existing) return existing;
+
+  // The list may have changed since the ticket was issued.
+  if (!deps.maySignUp(email)) throw new AuthError("SIGNUP_CLOSED", 403);
 
   return deps.repo.createUser({
     email,
