@@ -4,8 +4,8 @@
  */
 import * as THREE from "three";
 
-/** Pieces of a mesh as a root per vertex, joined by position within `span`. */
-function pieces(index, position, world, span) {
+/** Pieces of a mesh as a root per vertex, joined by position except where `cut`. */
+function pieces(index, position, cut) {
   const parent = Int32Array.from({ length: position.count }, (_, i) => i);
   const root = (i) => {
     while (parent[i] !== i) i = parent[i] = parent[parent[i]];
@@ -16,7 +16,7 @@ function pieces(index, position, world, span) {
   const seen = new Map();
   const step = (v) => Math.round((v + 1) * 32767);
   for (let i = 0; i < position.count; i++) {
-    if (Math.abs(world[3 * i]) > span) continue;
+    if (cut(i)) continue;
     const key =
       (step(position.getX(i)) * 65536 + step(position.getY(i))) * 65536 +
       step(position.getZ(i));
@@ -26,7 +26,7 @@ function pieces(index, position, world, span) {
   }
   for (let t = 0; t < index.count; t += 3) {
     const [a, b, c] = [index.getX(t), index.getX(t + 1), index.getX(t + 2)];
-    if ([a, b, c].some((i) => Math.abs(world[3 * i]) > span)) continue;
+    if (cut(a) || cut(b) || cut(c)) continue;
     parent[root(a)] = root(b);
     parent[root(b)] = root(c);
   }
@@ -37,18 +37,20 @@ function pieces(index, position, world, span) {
 function split(mesh, zone) {
   const { index, attributes } = mesh.geometry;
   const { position } = attributes;
-  const span = zone.span ?? Infinity;
+  const { span = Infinity, core = 0 } = zone;
   const world = new Float32Array(position.count * 3);
   const p = new THREE.Vector3();
   for (let i = 0; i < position.count; i++)
     p.fromBufferAttribute(position, i).applyMatrix4(mesh.matrixWorld).toArray(world, 3 * i);
 
-  const root = pieces(index, position, world, span);
+  const cut = (i) => Math.abs(world[3 * i]) > span || Math.abs(world[3 * i]) < core;
+  const root = pieces(index, position, cut);
   const outside = new Set();
   for (let i = 0; i < position.count; i++) {
-    const [x, y, z] = world.subarray(3 * i, 3 * i + 3);
+    const y = world[3 * i + 1],
+      z = world[3 * i + 2];
     if (
-      Math.abs(x) > span ||
+      cut(i) ||
       y < zone.y[0] || y > zone.y[1] || z < zone.z[0] || z > zone.z[1]
     )
       outside.add(root(i));

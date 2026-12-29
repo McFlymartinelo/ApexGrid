@@ -25,11 +25,11 @@ function model(quads: [number, number, number, number, number][]) {
   return mesh;
 }
 
-const cut = (mesh: unknown, span?: number) =>
+const cut = (mesh: unknown, span?: number, core?: number) =>
   cutFlaps(
     mesh,
     new THREE.Group(),
-    [{ y: [1, 3], z: [90, 110], span, hinge: [2, 105], angle: 0.5 }],
+    [{ y: [1, 3], z: [90, 110], span, core, hinge: [2, 105], angle: 0.5 }],
     { value: 0 },
   )[0].hinge;
 
@@ -69,6 +69,20 @@ describe("cutFlaps", () => {
     const flap = cut(model(quads), 6).children[0];
     // Along with the strip that leads to the endplate.
     expect(flap.geometry.index.count).toBe(12);
+  });
+
+  it("cuts the flaps off the nose between them", () => {
+    const quads: Parameters<typeof model>[0] = [
+      [-8, -2, 2, 0, 5],
+      [-2, -1, 2, 0, 5],
+      [-1, 1, 2, 0, 50],
+      [1, 2, 2, 0, 5],
+      [2, 8, 2, 0, 5],
+    ];
+    // The nose shares its front corners with the strips on either side.
+    expect(cut(model(quads)).children).toHaveLength(0);
+    const flap = cut(model(quads), undefined, 1.5).children[0];
+    expect(flap.geometry.index.count).toBe(24);
   });
 });
 

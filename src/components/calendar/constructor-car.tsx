@@ -41,6 +41,13 @@ const MODEL_AERO_VIEW: CarView = {
   yaw: 0.62, pitch: 0.5, dist: 0.8, tx: 0, ty: 14, tz: -25,
 };
 
+/** Said about the rear wings that turn over, once open. */
+const FLIPPING_WINGS: Partial<Record<CarSpec["key"], string>> = {
+  FER: "Particularité de la Ferrari : à l'arrière, les volets basculent vers l'arrière et se retournent complètement. C'est l'aileron «\u00a0Macarena\u00a0».",
+  RBR: "Particularité de la Red Bull : à l'arrière, les volets basculent vers l'avant et finissent à l'envers, au-dessus de l'aileron.",
+  MCL: "Particularité de la McLaren : à l'arrière, les volets basculent vers l'avant et finissent à l'envers. L'écurie l'appelle «\u00a0H-Wing\u00a0».",
+};
+
 const VIEWS: readonly { id: ViewId; label: string; view: CarView }[] = [
   {
     id: "front",
@@ -534,10 +541,9 @@ export function ConstructorCar({
                   ? "Les volets avant et arrière (en turquoise) se couchent pour laisser filer l'air. La voiture gagne en vitesse de pointe."
                   : "Les volets avant et arrière (en turquoise) se redressent et plaquent la voiture au sol. Elle passe plus vite en courbe."}
               </p>
-              {straight && shownModel && spec.key === "FER" && (
+              {straight && shownModel && FLIPPING_WINGS[spec.key] && (
                 <p className="text-[13px] leading-relaxed text-slate-300">
-                  Particularité de la Ferrari : à l&apos;arrière, les volets se
-                  retournent complètement. C&apos;est l&apos;aileron «&nbsp;Macarena&nbsp;».
+                  {FLIPPING_WINGS[spec.key]}
                 </p>
               )}
             </Box>
