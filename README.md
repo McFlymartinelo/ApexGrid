@@ -179,7 +179,7 @@ curl -fsS https://votre-domaine/api/health
 
 ### Voitures 3D
 
-Sept écuries utilisent un modèle 3D externe (Dave Love / Tyler_Dave, CC BY 4.0,
+Neuf écuries utilisent un modèle 3D externe (Dave Love / Tyler_Dave, CC BY 4.0,
 crédité dans la fiche). Les fichiers ne vont **ni dans Git, ni dans l'image
 Docker** : ils se copient à la main sur le serveur, dans `car-models/` à côté de
 `docker-compose.yml`, et ne sont servis qu'aux joueurs connectés.

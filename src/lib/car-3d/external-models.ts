@@ -10,7 +10,9 @@ export const EXTERNAL_MODELS: Partial<Record<CarSpec["key"], string>> = {
   FER: "https://sketchfab.com/3d-models/2026-ferrari-sf-26-e5ca6cecdc42449283f4bed27360f2a7",
   RBR: "https://sketchfab.com/3d-models/2026-redbull-rb22-0a3d24a58e0549d591a5a48c22eec383",
   MCL: "https://sketchfab.com/3d-models/2026-mclaren-mcl40-96214ad5624f42a0861f77008f8d29e7",
+  HAA: "https://sketchfab.com/3d-models/2026-haas-vf-26-1f41e03886724bc6acd16c92402989bc",
   AUD: "https://sketchfab.com/3d-models/2026-audi-r26-32bf228264b047669b100b0f1b8769ac",
+  WIL: "https://sketchfab.com/3d-models/2026-williams-fw48-4efa51e6d64a4192a83418f1b715c671",
   AST: "https://sketchfab.com/3d-models/2026-aston-martin-amr26-a50d1c7bc086455c9412470d93fc3fc7",
   CAD: "https://sketchfab.com/3d-models/2026-cadillac-mac-26-95bcd37aa7c649779efc33b90b6c023e",
 };

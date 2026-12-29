@@ -10,6 +10,7 @@ import path from "node:path";
 const TEAMS = {
   mer: /mercedes/i, fer: /ferrari/i, rbr: /red_?bull/i, mcl: /mclaren/i,
   aud: /audi/i, ast: /aston/i, cad: /cadillac/i,
+  haa: /haas/i, wil: /williams/i,
 };
 const source = process.argv[2];
 if (!source) throw new Error('Usage: npm run car:models -- "<folder of .glb files>"');
