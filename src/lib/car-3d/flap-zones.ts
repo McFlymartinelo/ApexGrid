@@ -20,8 +20,9 @@ export const FLAP_ZONES: Partial<Record<CarSpec["key"], readonly FlapZone[]>> = 
   FER: [
     // Front: both flaps lie down together behind the main plane.
     { y: [21.5, 39], z: [-252, -205], span: 60.5, hinge: [25, -240], angle: 0.28 },
-    // Rear: each flap turns about its trailing edge, which opens the slots.
-    { y: [83.5, 94.5], z: [220, 236.5], hinge: [92.3, 235.3], angle: 0.36 },
-    { y: [91, 100], z: [230, 242], hinge: [98.6, 239.3], angle: 0.55 },
+    // Rear: the "Macarena" wing. Both flaps swing up and over, about 225
+    // degrees, and end upside down behind the main plane. The real hinge is not
+    // published: this one clears the main plane all the way.
+    { y: [83.5, 100], z: [220, 242], hinge: [94, 238], angle: 1.25 * Math.PI },
   ],
 };

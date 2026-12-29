@@ -7,6 +7,8 @@ import * as THREE from "three";
 import { ThreeCar } from "./studio.mjs";
 
 const VIEW = ["yaw", "pitch", "dist", "tx", "ty", "tz"];
+/** Slower than the real 0.4 s, to let the movement be seen. */
+const FLAP_SECONDS = 1;
 
 export class DetailedCar extends ThreeCar {
   constructor(canvas, options = {}) {
@@ -67,8 +69,9 @@ export class DetailedCar extends ThreeCar {
       const swing = this.tf - this.flap;
       if (swing) {
         moving += Math.abs(swing);
-        this.flap = Math.abs(swing) < 0.0008 ? this.tf : this.flap + swing * ease;
-        this.openFlaps(this.flap);
+        const step = this.o.still ? 1 : dt / FLAP_SECONDS;
+        this.flap += THREE.MathUtils.clamp(swing, -step, step);
+        this.openFlaps(THREE.MathUtils.smoothstep(this.flap, 0, 1));
       }
       this.flapTint.value = this.mark ? 1 : 0;
       this.draw(this.view);

@@ -534,6 +534,12 @@ export function ConstructorCar({
                   ? "Les volets avant et arrière (en turquoise) se couchent pour laisser filer l'air. La voiture gagne en vitesse de pointe."
                   : "Les volets avant et arrière (en turquoise) se redressent et plaquent la voiture au sol. Elle passe plus vite en courbe."}
               </p>
+              {straight && shownModel && spec.key === "FER" && (
+                <p className="text-[13px] leading-relaxed text-slate-300">
+                  Particularité de la Ferrari : à l&apos;arrière, les volets se
+                  retournent complètement. C&apos;est l&apos;aileron «&nbsp;Macarena&nbsp;».
+                </p>
+              )}
             </Box>
             <Facts
               rows={[
