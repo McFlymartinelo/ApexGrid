@@ -2,7 +2,14 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
-import type { Car3D, CarView } from "@/lib/car-3d/renderer.mjs";
+import type { CarViewer } from "@/lib/car-3d/detailed.mjs";
+import {
+  carModelUrl,
+  EXTERNAL_MODELS,
+  MODEL_AUTHOR,
+  MODEL_LICENSE,
+} from "@/lib/car-3d/external-models";
+import type { CarOptions, CarView } from "@/lib/car-3d/renderer.mjs";
 import {
   DRIVER_ACCENTS,
   ENGINE_PARTS,
@@ -51,6 +58,27 @@ const VIEWS: readonly { id: ViewId; label: string; view: CarView }[] = [
   },
 ];
 
+async function createViewer(
+  canvas: HTMLCanvasElement,
+  options: CarOptions,
+  model: string | undefined,
+  signal: AbortSignal,
+): Promise<CarViewer> {
+  if (model) {
+    const { DetailedCar } = await import("@/lib/car-3d/detailed.mjs");
+    const viewer = new DetailedCar(canvas, options);
+    try {
+      await viewer.open(model, signal);
+      return viewer;
+    } catch (error) {
+      viewer.stop();
+      throw error;
+    }
+  }
+  const { Car3D } = await import("@/lib/car-3d/renderer.mjs");
+  return new Car3D(canvas, options);
+}
+
 const choice = (active: boolean) =>
   active
     ? "border-telemetry bg-telemetry/10 text-textMain"
@@ -80,9 +108,16 @@ export function ConstructorCar({
   const [status, setStatus] = useState<"loading" | "ready" | "failed">(
     "loading",
   );
-  const [car, setCar] = useState<Car3D | null>(null);
+  const [car, setCar] = useState<CarViewer | null>(null);
   /** Bumped to rebuild the viewer after the browser dropped its context. */
   const [attempt, setAttempt] = useState(0);
+
+  /** External model, on the body tab only: the other tabs need our own car. */
+  const source = EXTERNAL_MODELS[spec.key];
+  const model =
+    mode === "body" && source ? carModelUrl(spec.key) : undefined;
+  const [missingModel, setMissingModel] = useState<string | null>(null);
+  const shownModel = model === missingModel ? undefined : model;
 
   const stageRef = useRef<HTMLDivElement>(null);
   const pinsRef = useRef<HTMLDivElement>(null);
@@ -97,35 +132,45 @@ export function ConstructorCar({
     const stage = stageRef.current;
     if (!stage) return;
     let cancelled = false;
-    let viewer: Car3D | null = null;
+    // Leaving the team also stops its download.
+    const download = new AbortController();
+    let viewer: CarViewer | null = null;
     let retry: ReturnType<typeof setTimeout> | undefined;
     // A stopped WebGL canvas cannot be reused, so each viewer owns its canvas.
     const canvas = document.createElement("canvas");
     canvas.className = "absolute inset-0 h-full w-full";
     setStatus("loading");
 
-    import("@/lib/car-3d/renderer.mjs")
-      .then(({ Car3D: Viewer }) => {
-        if (cancelled) return;
-        stage.append(canvas);
-        viewer = new Viewer(canvas, {
-          still: window.matchMedia("(prefers-reduced-motion: reduce)").matches,
-          font: getComputedStyle(document.body).fontFamily,
-          onTurn: () => setView(null),
-          onLost: () => {
-            retry = setTimeout(() => setAttempt((count) => count + 1), 300);
-          },
-          onDraw: (current, width, height) => {
-            const pins = pinsRef.current?.children;
-            if (!pins) return;
-            ENGINE_PARTS.forEach((entry, index) => {
-              const pin = pins[index];
-              if (!(pin instanceof HTMLElement)) return;
-              const [x, y] = current.proj(entry.point, width, height);
-              pin.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
-            });
-          },
-        });
+    stage.append(canvas);
+    createViewer(
+      canvas,
+      {
+        still: window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+        font: getComputedStyle(document.body).fontFamily,
+        onTurn: () => setView(null),
+        onLost: () => {
+          retry = setTimeout(() => setAttempt((count) => count + 1), 300);
+        },
+        onDraw: (current, width, height) => {
+          const pins = pinsRef.current?.children;
+          if (!pins) return;
+          ENGINE_PARTS.forEach((entry, index) => {
+            const pin = pins[index];
+            if (!(pin instanceof HTMLElement)) return;
+            const [x, y] = current.proj(entry.point, width, height);
+            pin.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+          });
+        },
+      },
+      shownModel,
+      download.signal,
+    )
+      .then((created) => {
+        if (cancelled) {
+          created.stop();
+          return;
+        }
+        viewer = created;
         if (!viewer.gl) {
           setStatus("failed");
           return;
@@ -136,17 +181,21 @@ export function ConstructorCar({
         setStatus("ready");
       })
       .catch(() => {
-        if (!cancelled) setStatus("failed");
+        if (cancelled) return;
+        // Not installed on this server, or unreadable: show our own car.
+        if (shownModel) setMissingModel(shownModel);
+        else setStatus("failed");
       });
 
     return () => {
       cancelled = true;
+      download.abort();
       clearTimeout(retry);
       viewer?.stop();
       canvas.remove();
       setCar(null);
     };
-  }, [attempt]);
+  }, [attempt, shownModel]);
 
   useEffect(() => {
     car?.paint(
@@ -320,6 +369,20 @@ export function ConstructorCar({
                 ["Base", spec.base],
               ]}
             />
+            {shownModel && source && (
+              <Note>
+                Modèle 3D :{" "}
+                <CreditLink href={source}>{spec.chassis}</CreditLink> par{" "}
+                <CreditLink href={MODEL_AUTHOR.url}>
+                  {MODEL_AUTHOR.name}
+                </CreditLink>
+                , licence{" "}
+                <CreditLink href={MODEL_LICENSE.url}>
+                  {MODEL_LICENSE.name}
+                </CreditLink>
+                . Fichier allégé et couleurs ajustées pour l&apos;app.
+              </Note>
+            )}
             <Box title="Gabarit 2026">
               <dl className="grid grid-cols-3 gap-2">
                 {[
@@ -533,6 +596,19 @@ function Box({ title, children }: { title: string; children: ReactNode }) {
       <h3 className="text-sm font-extrabold text-textMain">{title}</h3>
       {children}
     </section>
+  );
+}
+
+function CreditLink({ href, children }: { href: string; children: ReactNode }) {
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="underline underline-offset-2 hover:text-textMain"
+    >
+      {children}
+    </a>
   );
 }
 

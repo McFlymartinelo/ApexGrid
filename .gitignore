@@ -29,3 +29,6 @@ yarn-debug.log*
 yarn-error.log*
 .vercel
 *.tsbuildinfo
+
+# External 3D models: installed by hand on the server, never committed
+/car-models/

@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ferrari : rendu actuel et Three.js</title>
+<style>
+  body{margin:0;background:#15171c;color:#f1f2f4;font:15px/1.45 system-ui,sans-serif}
+  main{max-width:1500px;margin:auto;padding:16px}
+  .pair{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,520px),1fr))}
+  figure{margin:0} figcaption{padding:6px 2px;font-weight:700}
+  canvas{display:block;width:100%;aspect-ratio:16/9;cursor:grab;touch-action:pan-y}
+  nav{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+  button{min-height:44px;padding:0 16px;border:1px solid #4a4f5a;border-radius:10px;background:#22252c;color:inherit;font:inherit}
+  button:hover{background:#2f333c} button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+</style>
+</head>
+<body><main>
+<div class="pair">
+  <figure><figcaption>Actuel</figcaption><canvas id="before"></canvas></figure>
+  <figure><figcaption id="name">Three.js</figcaption><canvas id="after"></canvas></figure>
+</div>
+<nav>
+  <button data-view="carte">Vue de la carte</button><button data-view="nez">Nez</button>
+  <button data-view="roue">Roue</button><button data-view="flanc">Flanc</button>
+  <button data-view="arriere">Arrière</button><button id="measure">Mesurer la fluidité</button>
+</nav>
+<p><label>Charger un modèle GLB à droite : <input type="file" id="file" accept=".glb"></label>
+<button id="turn">Faire demi-tour</button></p>
+<p id="result" role="status">Fais glisser une voiture : les deux tournent ensemble.</p>
+</main>
+<script>/*BUNDLE*/</script>
+</body></html>
