@@ -38,26 +38,11 @@ export function serverEnv(): ServerEnv {
 
 /** `ADMIN_EMAILS` as a lowercase set, ready for comparisons (§2.3, §6). */
 export function adminEmails(): ReadonlySet<string> {
-  return emailSet(process.env.ADMIN_EMAILS);
-}
-
-function emailSet(raw = ""): ReadonlySet<string> {
+  const raw = process.env.ADMIN_EMAILS ?? "";
   return new Set(
     raw
       .split(",")
       .map((email) => email.trim().toLowerCase())
       .filter(Boolean),
-  );
-}
-
-/**
- * Whether a new account may be created for this e-mail. An empty
- * `SIGNUP_EMAILS` leaves sign-up open. Existing accounts are never concerned.
- */
-export function maySignUp(email: string): boolean {
-  const allowed = emailSet(process.env.SIGNUP_EMAILS);
-  const target = email.trim().toLowerCase();
-  return (
-    allowed.size === 0 || allowed.has(target) || adminEmails().has(target)
   );
 }

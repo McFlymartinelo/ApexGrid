@@ -9,7 +9,7 @@ import {
   requestOtp,
   verifyOtp,
 } from "@/lib/auth/service";
-import { maySignUp } from "@/lib/env";
+import { signupCode } from "@/lib/auth/signup-code";
 import type {
   CompleteSignupDeps,
   RequestOtpDeps,
@@ -28,16 +28,15 @@ const NOW = new Date("2026-01-01T10:00:00.000Z");
 const IP = "203.0.113.42";
 
 function setup(options?: {
-  maySignUp?: (email: string) => boolean;
   users?: ReturnType<typeof makeUser>[];
   codes?: string[];
+  signupCode?: string;
 }) {
   const { repo, users, challenges } = createMemoryAuthRepository(
     options?.users ?? [],
   );
   const { limiter, calls } = createMemoryRateLimiter();
   const sender = createSendSpy();
-  const maySignUp = options?.maySignUp ?? (() => true);
   const codes = [...(options?.codes ?? ["123456"])];
 
   const requestDeps: RequestOtpDeps = {
@@ -50,17 +49,16 @@ function setup(options?: {
   };
 
   function verifyDeps(now: Date = NOW): VerifyOtpDeps {
+    return { repo, rateLimiter: limiter, now, otpSecret: TEST_OTP_SECRET };
+  }
+
+  function signupDeps(now: Date = NOW): CompleteSignupDeps {
     return {
       repo,
       rateLimiter: limiter,
       now,
-      otpSecret: TEST_OTP_SECRET,
-      maySignUp,
+      signupCode: options?.signupCode ?? null,
     };
-  }
-
-  function signupDeps(now: Date = NOW): CompleteSignupDeps {
-    return { repo, rateLimiter: limiter, now, maySignUp };
   }
 
   return {
@@ -341,7 +339,6 @@ describe("verifyOtp (§5)", () => {
       rateLimiter: createDeniedRateLimiter(),
       now: NOW,
       otpSecret: TEST_OTP_SECRET,
-      maySignUp: () => true,
     };
 
     await expect(
@@ -424,7 +421,7 @@ describe("completeSignup (§5)", () => {
       repo: ctx.repo,
       rateLimiter: createDeniedRateLimiter(),
       now: NOW,
-      maySignUp: () => true,
+      signupCode: null,
     };
 
     await expect(
@@ -439,48 +436,37 @@ describe("completeSignup (§5)", () => {
   });
 });
 
-describe("invitation list (SIGNUP_EMAILS)", () => {
-  const closed = () => false;
-  const email = "florian@example.com";
+describe("invitation code (SIGNUP_CODE)", () => {
+  const input = { email: "florian@example.com", displayName: "Florian", ip: IP };
 
-  it("refuses a new account, but only once the code is verified", async () => {
-    const ctx = setup({ maySignUp: closed });
-    await requestOtp(ctx.requestDeps, { email, ip: IP });
-    expect(ctx.sender.sent).toHaveLength(1);
-
+  it.each([undefined, "", "mauvais"])("refuses %j", async (inviteCode) => {
+    const ctx = setup({ signupCode: "Monza-2026" });
     await expect(
-      verifyOtp(ctx.verifyDeps(), { email, code: "999999", ip: IP }),
-    ).rejects.toMatchObject({ code: "CODE_INVALID" });
-    await expect(
-      verifyOtp(ctx.verifyDeps(), { email, code: "123456", ip: IP }),
-    ).rejects.toMatchObject({ code: "SIGNUP_CLOSED", status: 403 });
-  });
-
-  it("checks again when the account is created", async () => {
-    const ctx = setup({ maySignUp: closed });
-    await expect(
-      completeSignup(ctx.signupDeps(), { email, displayName: "Florian", ip: IP }),
-    ).rejects.toMatchObject({ code: "SIGNUP_CLOSED" });
+      completeSignup(ctx.signupDeps(), { ...input, inviteCode }),
+    ).rejects.toMatchObject({ code: "INVITE_INVALID", status: 403 });
     expect(ctx.users.size).toBe(0);
   });
 
-  it("never locks out an existing account", async () => {
-    const user = makeUser();
-    const ctx = setup({ users: [user], maySignUp: closed });
-    await requestOtp(ctx.requestDeps, { email: user.email, ip: IP });
-    await expect(
-      verifyOtp(ctx.verifyDeps(), { email: user.email, code: "123456", ip: IP }),
-    ).resolves.toMatchObject({ kind: "session" });
+  it("accepts the code whatever the case and outer spaces", async () => {
+    const ctx = setup({ signupCode: "Monza-2026" });
+    await completeSignup(ctx.signupDeps(), {
+      ...input,
+      inviteCode: " monza-2026 ",
+    });
+    expect(ctx.users.size).toBe(1);
   });
 
-  it("reads the list, always lets admins in and stays open when empty", () => {
-    vi.stubEnv("ADMIN_EMAILS", "admin@example.com");
-    vi.stubEnv("SIGNUP_EMAILS", " Ami@Example.com, ");
-    expect(maySignUp("ami@example.com")).toBe(true);
-    expect(maySignUp("ADMIN@example.com")).toBe(true);
-    expect(maySignUp("autre@example.com")).toBe(false);
-    vi.stubEnv("SIGNUP_EMAILS", "");
-    expect(maySignUp("autre@example.com")).toBe(true);
+  it("is never asked of an existing account", async () => {
+    const user = makeUser();
+    const ctx = setup({ users: [user], signupCode: "Monza-2026" });
+    await expect(
+      completeSignup(ctx.signupDeps(), { ...input, email: user.email }),
+    ).resolves.toEqual(user);
+  });
+
+  it("treats a blank setting as open sign-up", () => {
+    vi.stubEnv("SIGNUP_CODE", "  ");
+    expect(signupCode()).toBeNull();
     vi.unstubAllEnvs();
   });
 });

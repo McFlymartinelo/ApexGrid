@@ -12,6 +12,7 @@ import {
 } from "@/lib/auth/session";
 import { otpSecret, sessionSecret } from "@/lib/auth/secrets";
 import { verifyOtp } from "@/lib/auth/service";
+import { signupCode } from "@/lib/auth/signup-code";
 import { getDb } from "@/lib/db";
 import {
   ensureSameOrigin,
@@ -21,7 +22,7 @@ import {
   parseBody,
 } from "@/lib/http/api";
 import { getClientIp, trustedProxyHeaders } from "@/lib/http/client-ip";
-import { maySignUp, serverEnv } from "@/lib/env";
+import { serverEnv } from "@/lib/env";
 
 const bodySchema = z.object({
   email: z.string().trim().toLowerCase().email().max(EMAIL_MAX_LENGTH),
@@ -43,7 +44,6 @@ export async function POST(request: Request): Promise<NextResponse> {
         repo: createAuthRepository(db),
         rateLimiter: createDrizzleRateLimiter(db),
         now,
-        maySignUp,
         otpSecret: otpSecret(),
       },
       {
@@ -75,7 +75,11 @@ export async function POST(request: Request): Promise<NextResponse> {
       secret,
       now,
     });
-    return noStoreJson({ status: "signup", ticket });
+    return noStoreJson({
+      status: "signup",
+      ticket,
+      inviteRequired: signupCode() !== null,
+    });
   } catch (error) {
     return handleApiError(error);
   }

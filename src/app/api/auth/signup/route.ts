@@ -11,8 +11,9 @@ import {
 } from "@/lib/auth/session";
 import { sessionSecret } from "@/lib/auth/secrets";
 import { completeSignup } from "@/lib/auth/service";
+import { signupCode } from "@/lib/auth/signup-code";
 import { getDb } from "@/lib/db";
-import { maySignUp, serverEnv } from "@/lib/env";
+import { serverEnv } from "@/lib/env";
 import {
   ensureSameOrigin,
   handleApiError,
@@ -25,6 +26,7 @@ import { getClientIp, trustedProxyHeaders } from "@/lib/http/client-ip";
 const bodySchema = z.object({
   ticket: z.string().min(20).max(4096),
   displayName: z.string().trim().min(2).max(32),
+  inviteCode: z.string().max(100).optional(),
 });
 
 export async function POST(request: Request): Promise<NextResponse> {
@@ -48,11 +50,12 @@ export async function POST(request: Request): Promise<NextResponse> {
         repo: createAuthRepository(db),
         rateLimiter: createDrizzleRateLimiter(db),
         now,
-        maySignUp,
+        signupCode: signupCode(),
       },
       {
         email: ticket.email,
         displayName: body.displayName,
+        inviteCode: body.inviteCode,
         ip: getClientIp(request.headers, trustedProxyHeaders()),
       },
     );

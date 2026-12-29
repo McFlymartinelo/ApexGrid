@@ -86,17 +86,14 @@ export type RequestOtpDeps = AuthBaseDeps & {
   codeGenerator?: () => string;
 };
 
-type SignupGate = {
-  /** Decides whether a new account may be created for a verified e-mail. */
-  maySignUp: (email: string) => boolean;
+export type VerifyOtpDeps = AuthBaseDeps & {
+  otpSecret: string;
 };
 
-export type VerifyOtpDeps = AuthBaseDeps &
-  SignupGate & {
-    otpSecret: string;
-  };
-
-export type CompleteSignupDeps = AuthBaseDeps & SignupGate;
+export type CompleteSignupDeps = AuthBaseDeps & {
+  /** Shared invitation code; null = open sign-up. */
+  signupCode: string | null;
+};
 
 export type VerifyOtpResult =
   | { kind: "session"; user: AuthUser }
@@ -110,7 +107,7 @@ export type AuthErrorCode =
   | "SEND_FAILED"
   | "INVALID_DISPLAY_NAME"
   | "INVALID_TICKET"
-  | "SIGNUP_CLOSED";
+  | "INVITE_INVALID";
 
 export class AuthError extends Error {
   constructor(

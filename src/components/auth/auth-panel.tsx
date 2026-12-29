@@ -41,8 +41,8 @@ const ERROR_MESSAGES: Record<string, string> = {
     "L'envoi de l'e-mail a échoué. Réessaie dans un instant.",
   INVALID_TICKET:
     "La vérification a expiré. Recommence depuis l'adresse e-mail.",
-  SIGNUP_CLOSED:
-    "Les inscriptions sont sur invitation. Demande à l'administrateur d'ajouter ton adresse.",
+  INVITE_INVALID:
+    "Code d'invitation incorrect. Vérifie-le auprès de la personne qui t'invite.",
   INVALID_DISPLAY_NAME: "Choisis un nom entre 2 et 32 caractères.",
   INVALID_INPUT: "Vérifie les informations saisies.",
   FORBIDDEN_ORIGIN: "Requête refusée. Recharge la page et réessaie.",
@@ -87,6 +87,8 @@ export function AuthPanel({
   const [code, setCode] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [ticket, setTicket] = useState<string | null>(null);
+  const [inviteRequired, setInviteRequired] = useState(false);
+  const [inviteCode, setInviteCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<Message | null>(null);
   const [resendIn, setResendIn] = useState(0);
@@ -174,10 +176,11 @@ export function AuthPanel({
 
     if (data.status === "signup" && typeof data.ticket === "string") {
       setTicket(data.ticket);
+      setInviteRequired(data.inviteRequired === true);
       setStep("signup");
       setMessage({
         tone: "success",
-        text: "Adresse vérifiée. Il ne reste plus qu'à choisir ton nom.",
+        text: "Adresse vérifiée. Plus qu'une étape pour créer ton compte.",
       });
       return;
     }
@@ -198,6 +201,7 @@ export function AuthPanel({
     const { response, data } = await postJson("/api/auth/signup", {
       ticket,
       displayName,
+      ...(inviteRequired ? { inviteCode } : {}),
     });
     setBusy(false);
 
@@ -226,6 +230,7 @@ export function AuthPanel({
     setEmail("");
     setCode("");
     setDisplayName("");
+    setInviteCode("");
     setTicket(null);
     setMessage({ tone: "success", text: "Tu es déconnecté." });
     router.refresh();
@@ -443,9 +448,51 @@ export function AuthPanel({
                       className="min-h-touch w-full rounded-xl border border-borderSubtle bg-bgMain pl-9 pr-3 text-xs text-textMain placeholder:text-textMuted focus:border-telemetry focus:outline-none"
                     />
                   </div>
+                  {inviteRequired && (
+                    <>
+                      <label
+                        htmlFor="auth-invite-code"
+                        className="block text-[11px] font-bold text-textMain"
+                      >
+                        Code d&apos;invitation
+                      </label>
+                      <div className="relative">
+                        <KeyRound
+                          className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-textMuted"
+                          aria-hidden="true"
+                        />
+                        <input
+                          id="auth-invite-code"
+                          type="text"
+                          autoComplete="off"
+                          autoCapitalize="none"
+                          spellCheck={false}
+                          required
+                          maxLength={100}
+                          aria-describedby="auth-invite-hint"
+                          value={inviteCode}
+                          onChange={(event) =>
+                            setInviteCode(event.target.value)
+                          }
+                          className="min-h-touch w-full rounded-xl border border-borderSubtle bg-bgMain pl-9 pr-3 text-xs text-textMain placeholder:text-textMuted focus:border-telemetry focus:outline-none"
+                        />
+                      </div>
+                      <p
+                        id="auth-invite-hint"
+                        className="text-[11px] leading-relaxed text-textMuted"
+                      >
+                        Demande-le à la personne qui t&apos;invite. Ce
+                        n&apos;est pas le code d&apos;une ligue.
+                      </p>
+                    </>
+                  )}
                   <button
                     type="submit"
-                    disabled={busy || displayName.trim().length < 2}
+                    disabled={
+                      busy ||
+                      displayName.trim().length < 2 ||
+                      (inviteRequired && !inviteCode.trim())
+                    }
                     className="flex min-h-touch w-full items-center justify-center gap-2 rounded-xl bg-racingRed text-xs font-extrabold text-white transition hover:bg-[#c00500] disabled:opacity-60"
                   >
                     {busy && (

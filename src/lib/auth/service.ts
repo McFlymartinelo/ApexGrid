@@ -5,6 +5,7 @@ import {
 } from "./constants";
 import { generateOtpCode, hashOtpCode, isOtpExpired, otpExpiresAt, verifyOtpHash } from "./otp";
 import { AUTH_RATE_LIMITS, emailRateLimitKey, type RateLimitPolicy } from "./rate-limit";
+import { isSignupCodeValid } from "./signup-code";
 import {
   AuthError,
   type AuthBaseDeps,
@@ -161,18 +162,18 @@ export async function verifyOtp(
     if (user) return { kind: "session", user };
   }
 
-  // Only said once the e-mail is verified: a stranger cannot probe the list.
-  if (!deps.maySignUp(challenge.email)) {
-    throw new AuthError("SIGNUP_CLOSED", 403);
-  }
-
   return { kind: "signup", email: challenge.email };
 }
 
 /** Creates the account once the e-mail has been verified (signup ticket). */
 export async function completeSignup(
   deps: CompleteSignupDeps,
-  input: { email: string; displayName: string; ip: string },
+  input: {
+    email: string;
+    displayName: string;
+    ip: string;
+    inviteCode?: string;
+  },
 ): Promise<AuthUser> {
   const email = normalizeEmail(input.email);
   const displayName = normalizeDisplayName(input.displayName);
@@ -190,8 +191,10 @@ export async function completeSignup(
   const existing = await deps.repo.findUserByEmail(email);
   if (existing) return existing;
 
-  // The list may have changed since the ticket was issued.
-  if (!deps.maySignUp(email)) throw new AuthError("SIGNUP_CLOSED", 403);
+  // After the rate limit above, which slows down guessing.
+  if (!isSignupCodeValid(deps.signupCode, input.inviteCode)) {
+    throw new AuthError("INVITE_INVALID", 403);
+  }
 
   return deps.repo.createUser({
     email,
