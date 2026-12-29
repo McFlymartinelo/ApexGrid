@@ -25,6 +25,8 @@
     "db:enrich": "tsx scripts/enrich.ts",
     "db:studio": "drizzle-kit studio",
     "car:ao": "node scripts/car-ambient-occlusion.mjs",
+    "car:models": "node scripts/car-models.mjs",
+    "demo:car-three": "node prototypes/car-three/build.mjs",
     "demo:paddock": "tsx scripts/paddock-demo.ts",
     "demo:openf1": "tsx scripts/openf1-demo.ts",
     "demo:paddock-ui": "tsx scripts/paddock-ui-demo.ts",
@@ -43,6 +45,7 @@
     "postgres": "4.2.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "three": "0.188.0",
     "web-push": "^4.0.0",
     "zod": "4.6.7"
   },

@@ -176,6 +176,23 @@ curl -fsS https://votre-domaine/api/health
   verrous consultatifs PostgreSQL empêchent un double traitement.
 - `db` conserve ses données dans le volume `db_data`.
 
+### Voitures 3D
+
+Sept écuries utilisent un modèle 3D externe (Dave Love / Tyler_Dave, CC BY 4.0,
+crédité dans la fiche). Les fichiers ne vont **ni dans Git, ni dans l'image
+Docker** : ils se copient à la main sur le serveur, dans `car-models/` à côté de
+`docker-compose.yml`, et ne sont servis qu'aux joueurs connectés.
+
+```bash
+npm run car:models -- "F:/Modeles 3D/F1/2026"        # allège les .glb (≈ 3,5 Mo téléchargés par voiture)
+scp -r car-models utilisateur@serveur:chemin/ApexGrid/   # copie sur le serveur
+```
+
+Le dossier doit exister avant `docker compose up -d`. Un fichier manquant ou
+supprimé fait revenir la voiture dessinée par l'app, sans redémarrage. Pour une
+nouvelle écurie, compléter `src/lib/car-3d/external-models.ts` et
+`scripts/car-models.mjs`.
+
 ### Classements des essais libres
 
 Les classements EL/QS viennent d'OpenF1 et sont stockés en base

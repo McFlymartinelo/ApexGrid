@@ -40,6 +40,9 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    volumes:
+      # External 3D cars (README, « Voitures 3D »). Empty folder = our own cars.
+      - ./car-models:/app/car-models:ro
     ports:
       - "${APP_PORT:-3000}:3000"
     healthcheck:
