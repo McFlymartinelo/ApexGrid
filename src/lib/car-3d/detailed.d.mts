@@ -2,11 +2,17 @@ import type { EngineView } from "./engine-views";
 import type { FlapZone } from "./flap-zones";
 import type { Car3D, CarOptions } from "./renderer.mjs";
 
+export type WindStyle = "lines" | "smoke" | "off";
+
 /** The part of Car3D that the constructor sheet drives. */
 export type CarViewer = Pick<
   Car3D,
   "tg" | "tf" | "sel" | "mark" | "paint" | "proj" | "go" | "wake" | "bind" | "stop"
-> & { readonly gl: unknown };
+> & {
+  readonly gl: unknown;
+  /** Only on external models: our own car has no wind. */
+  wind?: WindStyle;
+};
 
 export class DetailedCar implements CarViewer {
   constructor(canvas: HTMLCanvasElement, options?: CarOptions);
@@ -15,6 +21,7 @@ export class DetailedCar implements CarViewer {
   tf: number;
   sel: string;
   mark: number;
+  wind: WindStyle;
   /** Rejects when the file is missing or unreadable. */
   open(
     url: string,

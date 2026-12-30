@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
-import type { CarViewer } from "@/lib/car-3d/detailed.mjs";
+import type { CarViewer, WindStyle } from "@/lib/car-3d/detailed.mjs";
 import {
   carModelUrl,
   EXTERNAL_MODELS,
@@ -37,10 +37,25 @@ const HOME_VIEWS: Record<Mode, CarView> = {
   aero: { yaw: 1.05, pitch: 0.3, dist: 0.86, tx: 0, ty: 14, tz: -32 },
 };
 
-/** Higher up: the endplates of the external models hide the front flaps. */
+/**
+ * Higher up: the endplates of the external models hide the front flaps. Further
+ * back too, like the views below, to keep the wake of the rear wing in sight.
+ */
 const MODEL_AERO_VIEW: CarView = {
-  yaw: 0.62, pitch: 0.5, dist: 0.8, tx: 0, ty: 14, tz: -25,
+  yaw: 0.62, pitch: 0.5, dist: 0.92, tx: 0, ty: 34, tz: 25,
 };
+
+const WIND_VIEWS: Partial<Record<ViewId, CarView>> = {
+  side: { yaw: 1.571, pitch: 0.07, dist: 1.02, tx: 0, ty: 50, tz: 75 },
+  back: { yaw: 2.3, pitch: 0.24, dist: 0.95, tx: 0, ty: 45, tz: 110 },
+  top: { yaw: 1.571, pitch: 1.5, dist: 1.02, tx: 0, ty: 14, tz: 75 },
+};
+
+const WINDS: readonly { id: WindStyle; label: string }[] = [
+  { id: "lines", label: "Filets d'air" },
+  { id: "smoke", label: "Fumée" },
+  { id: "off", label: "Sans vent" },
+];
 
 /** Said about the rear wings that turn over, once open. */
 const FLIPPING_WINGS: Partial<Record<CarSpec["key"], string>> = {
@@ -119,6 +134,7 @@ export function ConstructorCar({
   const [mode, setMode] = useState<Mode>("body");
   const [part, setPart] = useState<EnginePartId>("ice");
   const [straight, setStraight] = useState(false);
+  const [wind, setWind] = useState<WindStyle>("lines");
   const [view, setView] = useState<ViewId | null>(null);
   const [driverId, setDriverId] = useState<string | null>(null);
   const [status, setStatus] = useState<"loading" | "ready" | "failed">(
@@ -236,8 +252,9 @@ export function ConstructorCar({
     car.tf = mode === "aero" && straight ? 1 : 0;
     car.sel = mode === "engine" ? part : "";
     car.mark = mode === "aero" ? -1 : 0;
+    if (shownModel) car.wind = mode === "aero" ? wind : "off";
     car.wake();
-  }, [car, mode, straight, part]);
+  }, [car, mode, straight, part, wind, shownModel]);
 
   const label = `Voiture ${teamName} ${spec.chassis} en 3D. Fais glisser ou utilise les flèches pour la tourner.`;
 
@@ -322,7 +339,10 @@ export function ConstructorCar({
                   aria-pressed={view === entry.id}
                   onClick={() => {
                     setView(entry.id);
-                    car?.go(entry.view);
+                    car?.go(
+                      (mode === "aero" && shownModel && WIND_VIEWS[entry.id]) ||
+                        entry.view,
+                    );
                   }}
                   className={`min-h-touch px-2.5 text-xs font-bold transition hover:text-textMain ${
                     view === entry.id ? "text-textMain" : "text-textMuted"
@@ -551,7 +571,43 @@ export function ConstructorCar({
                   {FLIPPING_WINGS[spec.key]}
                 </p>
               )}
+              {shownModel && wind !== "off" && (
+                <p className="text-[13px] leading-relaxed text-slate-300">
+                  {straight
+                    ? "L'air file presque à plat au-dessus de l'aileron arrière et laisse un sillage calme."
+                    : "L'air que les volets touchent, en turquoise lui aussi, est rejeté vers le haut et tourbillonne derrière la voiture."}
+                </p>
+              )}
             </Box>
+            {shownModel && (
+              <div>
+                <p className="text-[13px] font-bold text-textMain">Vent</p>
+                <div
+                  role="group"
+                  aria-label="Style du vent"
+                  className="mt-2 grid grid-cols-3 gap-1 rounded-2xl border border-borderSubtle bg-bgMain p-1"
+                >
+                  {WINDS.map((entry) => (
+                    <button
+                      key={entry.id}
+                      type="button"
+                      aria-pressed={wind === entry.id}
+                      onClick={() => setWind(entry.id)}
+                      className={`min-h-touch rounded-xl px-1 text-[13px] font-bold transition ${
+                        wind === entry.id
+                          ? "bg-surfaceAlt text-textMain"
+                          : "text-textMuted hover:text-textMain"
+                      }`}
+                    >
+                      {entry.label}
+                    </button>
+                  ))}
+                </div>
+                <p className="mt-2 text-xs leading-relaxed text-textMuted">
+                  Une illustration, pas un calcul de soufflerie.
+                </p>
+              </div>
+            )}
             <Facts
               rows={[
                 ["Appui", "env. 30 % de moins"],

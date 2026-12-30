@@ -190,7 +190,8 @@ scp -r car-models utilisateur@serveur:chemin/ApexGrid/   # copie sur le serveur
 ```
 
 Les ailerons mobiles sont découpés à l'ouverture du modèle, d'après les zones de
-`src/lib/car-3d/flap-zones.ts`. L'onglet Moteur rend la carrosserie transparente
+`src/lib/car-3d/flap-zones.ts`. Le vent de l'onglet Ailerons part des mêmes zones
+et de la forme de la voiture (`src/lib/car-3d/wind.mjs`). L'onglet Moteur rend la carrosserie transparente
 et complète le moteur du modèle avec les pièces de l'app, d'après
 `src/lib/car-3d/engine-views.ts`.
 
