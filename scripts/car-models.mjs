@@ -1,7 +1,7 @@
 /**
  * Shrinks downloaded Sketchfab cars into car-models/<team>.glb:
  *   npm run car:models -- "F:/Modeles 3D/F1/2026"
- * Beyond 0.0002 of simplification, the rims buckle and small logos vanish.
+ * Every triangle is kept: removing some crumples the reflections on the paint.
  */
 import { spawn } from "node:child_process";
 import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
@@ -24,7 +24,7 @@ const optimize = (input, output) =>
   new Promise((resolve, reject) => {
     const args = ["-y", "@gltf-transform/cli@4", "optimize", input, output,
       "--compress", "quantize", "--texture-compress", "webp",
-      "--texture-size", "1024", "--simplify-error", "0.0002"];
+      "--texture-size", "1024", "--simplify", "false"];
     // npx is a .cmd on Windows and needs a shell there, hence the quotes.
     const child = spawn("npx", args.map((a) => `"${a}"`), { shell: true, stdio: ["ignore", "ignore", "inherit"] });
     child.on("error", reject);

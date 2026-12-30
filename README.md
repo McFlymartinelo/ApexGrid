@@ -185,7 +185,7 @@ Docker** : ils se copient à la main sur le serveur, dans `car-models/` à côt�
 `docker-compose.yml`, et ne sont servis qu'aux joueurs connectés.
 
 ```bash
-npm run car:models -- "F:/Modeles 3D/F1/2026"        # allège les .glb (≈ 3,5 Mo téléchargés par voiture)
+npm run car:models -- "F:/Modeles 3D/F1/2026"        # allège les .glb (≈ 6 Mo téléchargés par voiture)
 scp -r car-models utilisateur@serveur:chemin/ApexGrid/   # copie sur le serveur
 ```
 
