@@ -69,7 +69,8 @@ function split(mesh, zone) {
 /** Same look, turned turquoise by the shared `tint` uniform (0 or 1). */
 function tinted(material, tint) {
   const copy = material.clone();
-  copy.onBeforeCompile = (shader) => {
+  copy.onBeforeCompile = (shader, renderer) => {
+    material.onBeforeCompile(shader, renderer);
     shader.uniforms.flapTint = tint;
     shader.fragmentShader = shader.fragmentShader
       .replace("void main() {", "uniform float flapTint;\nvoid main() {")
@@ -81,7 +82,7 @@ totalEmissiveRadiance += diffuseColor.rgb * .35 * flapTint;
 metalnessFactor *= 1. - flapTint;`,
       );
   };
-  copy.customProgramCacheKey = () => "flap";
+  copy.customProgramCacheKey = () => `flap|${material.customProgramCacheKey()}`;
   return copy;
 }
 

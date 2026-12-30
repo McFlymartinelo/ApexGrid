@@ -26,6 +26,7 @@
     "db:studio": "drizzle-kit studio",
     "car:ao": "node scripts/car-ambient-occlusion.mjs",
     "car:models": "node scripts/car-models.mjs",
+    "car:shade": "node scripts/model-occlusion.mjs",
     "demo:car-three": "node prototypes/car-three/build.mjs",
     "demo:paddock": "tsx scripts/paddock-demo.ts",
     "demo:openf1": "tsx scripts/openf1-demo.ts",

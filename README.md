@@ -194,6 +194,11 @@ Les ailerons mobiles sont découpés à l'ouverture du modèle, d'après les zon
 et complète le moteur du modèle avec les pièces de l'app, d'après
 `src/lib/car-3d/engine-views.ts`.
 
+Les ombres des creux (prises d'air, roues, suspensions) sont calculées par
+`car:models` et enregistrées dans chaque `.glb`. Pour les ajouter à des fichiers
+déjà allégés : `npm run car:shade -- fer mer`. Un fichier sans ces ombres
+s'affiche normalement.
+
 Le dossier doit exister avant `docker compose up -d`. Un fichier manquant ou
 supprimé fait revenir la voiture dessinée par l'app, sans redémarrage. Pour une
 nouvelle écurie, compléter `src/lib/car-3d/external-models.ts` et

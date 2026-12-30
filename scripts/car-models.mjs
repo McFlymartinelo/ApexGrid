@@ -7,6 +7,8 @@ import { spawn } from "node:child_process";
 import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
+import { bakeOcclusion } from "./model-occlusion.mjs";
+
 const TEAMS = {
   mer: /mercedes/i, fer: /ferrari/i, rbr: /red_?bull/i, mcl: /mclaren/i,
   aud: /audi/i, ast: /aston/i, cad: /cadillac/i,
@@ -81,6 +83,7 @@ async function convert([team, name]) {
   const glb = path.join(out, `${team}.glb`);
   await optimize(path.join(source, file), glb);
   if (team === "haa") fixHaasWheels(glb);
+  bakeOcclusion(glb);
   console.log(`${team}: ${file}, ${(size(file) / 1e6).toFixed(1)} → ${(statSync(glb).size / 1e6).toFixed(2)} MB`);
 }
 

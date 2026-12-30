@@ -7,6 +7,8 @@ import * as THREE from "three";
 /** The window spreads both ways from here. */
 const CENTRE = 85;
 const WINDOW = [30, 192];
+/** Baked occlusion left on the engine of the model, from 0 to 1. */
+const OPEN_SHADE = 0.3;
 /** Ahead of this, the model has its fuel tank: it hides the battery. */
 const TANK = 50;
 /** Written per vertex, from 1; 0 is no part. */
@@ -40,6 +42,9 @@ function patched(material, role, uniforms) {
   copy.onBeforeCompile = (shader, renderer) => {
     material.onBeforeCompile(shader, renderer);
     Object.assign(shader.uniforms, uniforms);
+    // Baked with the bodywork closed: too dark once it is open.
+    if (role === "engine" && shader.uniforms.shade)
+      shader.uniforms.shade.value = OPEN_SHADE;
     shader.vertexShader = shader.vertexShader
       .replace("void main() {", "attribute float part; varying vec3 vStudio; varying float vPart;\nvoid main() {")
       .replace(

@@ -21,6 +21,8 @@ const AO_VALUES = Float32Array.from(
 const GROUPS = ["body", "solid", "fwing", "rwing"];
 /** Nose to rear wing, in centimetres. */
 const CAR_LENGTH = 520;
+/** Strength of the baked occlusion on external models, from 0 to 1. */
+const MODEL_SHADE = 0.7;
 const KEY_LIGHT = new THREE.Vector3(0.4, 0.86, -0.32).normalize();
 
 // Khronos Neutral minus its black offset, which crushes carbon and tyres.
@@ -165,8 +167,8 @@ if (weave > .5) normal = bump(normal, -vViewPosition, tow.x * .02 * tow.z, side)
 `;
 
 // Three has no per-vertex occlusion, so the baked one goes in here.
-const OCCLUSION = `
-float occ = mix(clamp(vOcc * 1.35, 0., 1.), 1., .04);
+const occlude = (amount) => `
+float occ = ${amount};
 float so = clamp(pow(saturate(dot(geometryNormal, geometryViewDir)) + occ, exp2(-16. * material.roughness - 1.)) - 1. + occ, 0., 1.);
 reflectedLight.indirectDiffuse *= occ;
 reflectedLight.indirectSpecular *= so;
@@ -174,6 +176,26 @@ reflectedLight.indirectSpecular *= so;
 clearcoatSpecularIndirect *= occ;
 #endif
 `;
+const OCCLUSION = occlude("mix(clamp(vOcc * 1.35, 0., 1.), 1., .04)");
+
+/** Applies the occlusion that model-occlusion.mjs baked into an external model. */
+function shaded(material) {
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.shade = { value: MODEL_SHADE };
+    shader.vertexShader = shader.vertexShader.replace(
+      "void main() {",
+      "attribute float _ao; varying float vOcc;\nvoid main() {\nvOcc = _ao;",
+    );
+    // The file stores square roots.
+    shader.fragmentShader = shader.fragmentShader
+      .replace("void main() {", "uniform float shade; varying float vOcc;\nvoid main() {")
+      .replace(
+        "#include <aomap_fragment>",
+        occlude("mix(1., clamp(vOcc * vOcc * 1.35, 0., 1.), shade)"),
+      );
+  };
+  material.customProgramCacheKey = () => "shaded";
+}
 
 const GROUND = `
 uniform vec3 team; varying vec3 vP;
@@ -447,6 +469,8 @@ export class ThreeCar {
           metalness: Math.min(mesh.material.metalness, 0.15),
           roughness: 0.38,
         });
+      // Absent from the files made before the bake: they show as they did.
+      if (mesh.geometry.attributes._ao) shaded(mesh.material);
       for (const key of ["map", "normalMap", "roughnessMap", "metalnessMap"])
         if (mesh.material[key]) mesh.material[key].anisotropy = 8;
     });
